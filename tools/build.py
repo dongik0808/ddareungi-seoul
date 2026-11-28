@@ -1,0 +1,613 @@
+"""Build Seoul bike-game data from Overture Maps parquet + terrarium DEM tiles."""
+import math, struct, json, gzip, re, hashlib, collections, os, sys, time
+import numpy as np, pyarrow.parquet as pq, shapely
+from shapely.ops import substring
+from shapely.strtree import STRtree
+from PIL import Image, ImageDraw, ImageFilter
+
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+D = str(ROOT / 'raw')
+OUT = str(ROOT / 'web' / 'data')
+os.makedirs(OUT, exist_ok=True)
+T0 = time.time()
+def log(*a): print(f'[{time.time()-T0:6.1f}s]', *a, flush=True)
+
+LAT0, LON0 = 37.5665, 126.978
+phi = math.radians(LAT0)
+KY = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
+KX = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
+W, S, E, N = 126.76, 37.41, 127.19, 37.72
+TS = 1000  # tile size m
+PACK = 8
+XMIN = math.floor((W - LON0) * KX / TS) * TS
+XMAX = math.ceil((E - LON0) * KX / TS) * TS
+YMIN = math.floor((S - LAT0) * KY / TS) * TS
+YMAX = math.ceil((N - LAT0) * KY / TS) * TS
+log('extent', XMIN, XMAX, YMIN, YMAX)
+
+def proj_xy(c):
+    o = np.empty_like(c)
+    o[:, 0] = (c[:, 0] - LON0) * KX
+    o[:, 1] = (c[:, 1] - LAT0) * KY
+    return o
+
+def load(name, cols):
+    t = pq.read_table(f'{D}/{name}.parquet', columns=cols)
+    geoms = shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False))
+    geoms = shapely.transform(geoms, proj_xy)
+    rows = t.drop(['geometry']).to_pylist()
+    return geoms, rows
+
+HANGUL = re.compile('[\uac00-\ud7a3]')
+def common_ko(names):
+    c = names.get('common') if names else None
+    if not c: return None
+    items = c.items() if isinstance(c, dict) else c
+    for k, v in items:
+        if k == 'ko' and v: return v
+    return None
+def pick_name(names):
+    if not names: return ''
+    p = names.get('primary') or ''
+    if p and HANGUL.search(p): return p
+    return common_ko(names) or p
+def name_rules(names):
+    out = []
+    for r in (names or {}).get('rules') or []:
+        if r.get('variant') in ('common', None) and r.get('language') in ('ko', None) and r.get('value') and HANGUL.search(r['value']):
+            out.append((r['between'] or [0.0, 1.0], r['value']))
+    return out
+def name_at(names, m, rules):
+    for (a, b), v in rules:
+        if a <= m <= b: return v
+    return pick_name(names)
+
+def h32(s):
+    return int(hashlib.md5(s.encode()).hexdigest()[:8], 16)
+
+# ---------------------------------------------------------------- DEM
+STEP = 20
+NX = (XMAX - XMIN) // STEP + 1
+NY = (YMAX - YMIN) // STEP + 1
+log('dem grid', NX, NY)
+Z = 13; NT = 2 ** Z
+TX0, TY0 = 6980, 3167
+mos = np.zeros((10 * 256, 11 * 256), dtype=np.float32)
+for i in range(11):
+    for j in range(10):
+        im = np.asarray(Image.open(f'{D}/dem/{TX0+i}_{TY0+j}.png').convert('RGB')).astype(np.float32)
+        mos[j*256:(j+1)*256, i*256:(i+1)*256] = im[:, :, 0] * 256 + im[:, :, 1] + im[:, :, 2] / 256 - 32768
+gx = XMIN + np.arange(NX) * STEP
+gy = YMIN + np.arange(NY) * STEP
+lon = gx / KX + LON0
+lat = gy / KY + LAT0
+px = ((lon + 180) / 360 * NT - TX0) * 256 - 0.5
+lr = np.radians(lat)
+py = ((1 - np.log(np.tan(lr) + 1 / np.cos(lr)) / math.pi) / 2 * NT - TY0) * 256 - 0.5
+PX, PY = np.meshgrid(px, py)
+x0 = np.floor(PX).astype(int); y0 = np.floor(PY).astype(int)
+fx = PX - x0; fy = PY - y0
+x0 = np.clip(x0, 0, mos.shape[1] - 2); y0 = np.clip(y0, 0, mos.shape[0] - 2)
+dem = (mos[y0, x0] * (1 - fx) * (1 - fy) + mos[y0, x0 + 1] * fx * (1 - fy)
+       + mos[y0 + 1, x0] * (1 - fx) * fy + mos[y0 + 1, x0 + 1] * fx * fy)
+# light smoothing (3x3 binomial)
+k = np.array([1, 2, 1], np.float32) / 4
+pad = np.pad(dem, 1, mode='edge')
+dem = (pad[:, :-2] * k[0] + pad[:, 1:-1] * k[1] + pad[:, 2:] * k[2])
+pad = dem
+dem = (pad[:-2] * k[0] + pad[1:-1] * k[1] + pad[2:] * k[2])
+dem = np.maximum(dem, 0.0)
+# --- remove building tops baked into the radar DSM: grey opening in built-up areas, keep natural terrain
+from scipy import ndimage
+def raster_mask(gs):
+    im = Image.new('L', (NX, NY), 0); dr = ImageDraw.Draw(im)
+    for g in gs:
+        if g is None: continue
+        for p in ([g] if g.geom_type == 'Polygon' else [x for x in getattr(g, 'geoms', []) if x.geom_type == 'Polygon']):
+            c = (np.asarray(p.exterior.coords)[:, :2] - (XMIN, YMIN)) / STEP
+            if len(c) >= 3: dr.polygon([tuple(v) for v in c], fill=255)
+    return np.asarray(im) > 0
+_nat = []
+_g, _r = load('land_cover', ['geometry', 'subtype'])
+_nat += [g for g, r in zip(_g, _r) if r['subtype'] in ('forest', 'shrub', 'barren', 'grass', 'wetland')]
+_g, _r = load('land', ['geometry', 'subtype'])
+_nat += [g for g, r in zip(_g, _r) if r['subtype'] in ('forest', 'shrub', 'rock', 'grass')]
+_g, _r = load('land_use', ['geometry', 'class'])
+_nat += [g for g, r in zip(_g, _r) if r['class'] in ('nature_reserve', 'forest', 'wood', 'cemetery', 'golf_course', 'fairway')]
+natural = raster_mask(_nat)
+del _g, _r, _nat
+opened = ndimage.grey_opening(dem, size=(11, 11))
+opened = ndimage.gaussian_filter(opened, 2.5)
+wn = ndimage.gaussian_filter(natural.astype(np.float32), 3.0)
+wn = np.clip(wn * 1.6, 0, 1)
+dem_nat = ndimage.gaussian_filter(dem, 1.0)
+dem = np.minimum(dem_nat, wn * dem_nat + (1 - wn) * opened).astype(np.float32)
+dem = np.maximum(dem, 0.0)
+# dense high-rise districts: wider opening weighted by large-footprint density
+_bg = shapely.transform(shapely.from_wkb(pq.read_table(f'{D}/building.parquet', columns=['geometry'])['geometry'].to_numpy(zero_copy_only=False)), proj_xy)
+dens = ndimage.gaussian_filter(raster_mask(_bg[shapely.area(_bg) > 400]).astype(np.float32), 4)
+del _bg
+o21 = ndimage.gaussian_filter(ndimage.grey_opening(dem_nat, size=(21, 21)), 3)
+wb = np.clip((dens - 0.12) * 4, 0, 1) * (1 - wn)
+dem = np.minimum(dem, wb * o21 + (1 - wb) * dem).astype(np.float32)
+log('dem range', dem.min(), dem.max(), 'natural share', natural.mean())
+
+def H(x, y):
+    gxf = (np.asarray(x) - XMIN) / STEP; gyf = (np.asarray(y) - YMIN) / STEP
+    ix = np.clip(np.floor(gxf).astype(int), 0, NX - 2); iy = np.clip(np.floor(gyf).astype(int), 0, NY - 2)
+    ax = np.clip(gxf - ix, 0, 1); ay = np.clip(gyf - iy, 0, 1)
+    return (dem[iy, ix] * (1 - ax) * (1 - ay) + dem[iy, ix + 1] * ax * (1 - ay)
+            + dem[iy + 1, ix] * (1 - ax) * ay + dem[iy + 1, ix + 1] * ax * ay)
+
+q = np.round(dem * 10).astype(np.int32)
+dq = np.diff(q, axis=1, prepend=0)
+assert np.abs(dq).max() < 32767
+hdr = json.dumps({'nx': NX, 'ny': NY, 'x0': XMIN, 'y0': YMIN, 'step': STEP}).encode()
+with gzip.open(f'{OUT}/dem.bin', 'wb', 9) as f:
+    f.write(struct.pack('<I', len(hdr)) + hdr + dq.astype('<i2').tobytes())
+log('dem written', os.path.getsize(f'{OUT}/dem.bin'))
+
+# ---------------------------------------------------------------- tile store
+class Tile:
+    __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts')
+    def __init__(self):
+        self.roads = []; self.blds = []; self.areas = []; self.lines = []; self.pts = []
+tiles = collections.defaultdict(Tile)
+def tkey(x, y): return (int(math.floor(x / TS)), int(math.floor(y / TS)))
+search = []  # [name, kind, x, y, extra]
+
+# ---------------------------------------------------------------- roads
+CLS = {'motorway': 1, 'trunk': 2, 'primary': 3, 'secondary': 4, 'tertiary': 5, 'residential': 6,
+       'unclassified': 7, 'unknown': 7, 'living_street': 8, 'service': 9, 'pedestrian': 10, 'footway': 11,
+       'path': 12, 'bridleway': 12, 'cycleway': 13, 'steps': 14, 'track': 15}
+RAIL = {'subway': 20, 'standard_gauge': 21, 'unknown': 21, 'light_rail': 22, 'monorail': 22, 'tram': 22, 'funicular': 22}
+geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'names', 'road_flags', 'access_restrictions', 'level_rules'])
+log('segments', len(rows))
+geoms = shapely.segmentize(geoms, 120.0)
+road_name_best = {}  # (name, pack) -> (len, x, y, heading)
+nroad = 0
+for g, r in zip(geoms, rows):
+    if g is None or g.geom_type != 'LineString':
+        continue
+    if r['subtype'] == 'road':
+        cls = CLS.get(r['class'] or 'unknown', 7)
+    elif r['subtype'] == 'rail':
+        cls = RAIL.get(r['class'] or 'unknown', 21)
+    else:
+        continue
+    oneway = 0
+    for a in (r['access_restrictions'] or []):
+        w = a.get('when') or {}
+        if a.get('access_type') == 'denied' and w.get('heading') == 'backward' and not w.get('mode') and not w.get('vehicle') and not w.get('using') and not w.get('recognized'):
+            oneway = 4
+    base = oneway
+    ranges = []
+    for f in (r['road_flags'] or []):
+        bit = 0
+        for v in f['values']:
+            if v == 'is_bridge': bit |= 1
+            elif v == 'is_tunnel': bit |= 2
+            elif v == 'is_link': bit |= 8
+            elif v == 'is_under_construction': bit |= 16
+        if not bit: continue
+        if f['between'] is None:
+            base |= bit
+        else:
+            ranges.append((f['between'][0], f['between'][1], bit))
+    for lv in (r.get('level_rules') or []):
+        v = lv.get('value')
+        if v is None or v >= 0: continue
+        if lv.get('between') is None: base |= 2
+        else: ranges.append((lv['between'][0], lv['between'][1], 2))
+    for f in (r['road_flags'] or []):
+        if any(v in ('is_covered', 'is_indoor') for v in f['values']) and cls >= 20:
+            if f['between'] is None: base |= 2
+            else: ranges.append((f['between'][0], f['between'][1], 2))
+    pieces = []
+    nrules = name_rules(r['names'])
+    if ranges or any(rr[0] != [0.0, 1.0] for rr in nrules):
+        cuts = sorted(set([0.0, 1.0] + [x for a, b, _ in ranges for x in (a, b)] + [x for (a, b), _ in nrules for x in (a, b)]))
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            if b - a < 1e-6: continue
+            m = (a + b) / 2
+            fl = base
+            for ra, rb, bit in ranges:
+                if ra <= m <= rb: fl |= bit
+            sub = substring(g, a, b, normalized=True)
+            if sub.geom_type == 'LineString' and len(sub.coords) >= 2:
+                pieces.append((np.asarray(sub.coords)[:, :2], fl, name_at(r['names'], m, nrules)))
+    else:
+        pieces.append((np.asarray(g.coords)[:, :2], base, name_at(r['names'], 0.5, nrules)))
+    for pts, fl, name in pieces:
+        if cls >= 20 and (fl & 2):
+            continue  # skip rail tunnels
+        z = None
+        if fl & 1:
+            dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+            L = dd[-1] if dd[-1] > 0 else 1
+            h0 = float(H(pts[0, 0], pts[0, 1])); h1 = float(H(pts[-1, 0], pts[-1, 1]))
+            z = h0 + (h1 - h0) * dd / L
+        if name and cls < 20 and not (fl & 2):
+            L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
+            mid = len(pts) // 2
+            mx, my = pts[mid] if len(pts) > 2 else pts.mean(axis=0)
+            tk = tkey(mx, my); pk = (tk[0] // PACK, tk[1] // PACK)
+            k2 = (name, pk)
+            if k2 not in road_name_best or road_name_best[k2][0] < L:
+                d = pts[-1] - pts[0]
+                road_name_best[k2] = (L, mx, my, math.atan2(d[1], d[0]), cls)
+        # split by tile
+        tk = [tkey(x, y) for x, y in pts]
+        start = 0
+        for i in range(1, len(pts)):
+            if tk[i] != tk[start] or i == len(pts) - 1:
+                tiles[tk[start]].roads.append((cls, fl, name, pts[start:i + 1], None if z is None else z[start:i + 1]))
+                nroad += 1
+                start = i
+for (name, pk), (L, x, y, hd, cls) in road_name_best.items():
+    search.append([name, 'road', round(x), round(y), round(hd, 2), cls])
+log('road pieces', nroad)
+del geoms, rows
+
+# ---------------------------------------------------------------- land use (needed for building heuristics)
+lu_geoms, lu_rows = load('land_use', ['geometry', 'subtype', 'class', 'names'])
+NOT_APT = re.compile(r'(빌라|연립|주택|빌$|하우스|맨션|타운하우스|다세대|다가구|원룸|오피스텔|빌리지$)')
+apt_polys = []
+for g, r in zip(lu_geoms, lu_rows):
+    nm = pick_name(r['names'])
+    if r['class'] == 'residential' and nm and g is not None and g.geom_type in ('Polygon', 'MultiPolygon'):
+        if not NOT_APT.search(nm) and g.area > 4000:
+            apt_polys.append(g)
+apt_tree = STRtree(apt_polys)
+log('apt complexes', len(apt_polys))
+
+# ---------------------------------------------------------------- buildings
+geoms, rows = load('building', ['id', 'geometry', 'names', 'height', 'num_floors', 'class', 'subtype'])
+log('buildings', len(rows))
+geoms = shapely.simplify(geoms, 0.4, preserve_topology=True)
+cent = shapely.centroid(geoms)
+in_apt = np.zeros(len(geoms), bool)
+apt_id = np.full(len(geoms), -1, np.int64)
+idx = apt_tree.query(cent, predicate='within')
+in_apt[idx[0]] = True
+apt_id[idx[0]] = idx[1]
+NUMNAME = re.compile(r'^(제?\s?\d{1,4}\s?동?|[A-Z]동|\d{1,4}-\d)$')
+KIND_OF = {'residential': 2, 'commercial': 3, 'education': 4, 'civic': 5, 'religious': 5, 'medical': 5,
+           'industrial': 6, 'agricultural': 6, 'outbuilding': 7, 'transportation': 3, 'entertainment': 3, 'service': 6, 'military': 6}
+CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terrace': 2, 'semidetached_house': 2,
+            'commercial': 3, 'retail': 3, 'office': 3, 'hotel': 3, 'school': 4, 'university': 4, 'college': 4, 'kindergarten': 4,
+            'church': 5, 'public': 5, 'hospital': 5, 'temple': 5, 'government': 5, 'civic': 5,
+            'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
+nb = 0
+for i, (g, r) in enumerate(zip(geoms, rows)):
+    if g is None or g.is_empty: continue
+    polys = [g] if g.geom_type == 'Polygon' else (list(g.geoms) if g.geom_type == 'MultiPolygon' else [])
+    nm = pick_name(r['names'])
+    rnd = h32(r['id']) / 2 ** 32
+    for p in polys:
+        a = p.area
+        if a < 12: continue
+        ext = np.asarray(p.exterior.coords)[:-1, :2]
+        if len(ext) < 3: continue
+        if len(ext) > 2000: continue
+        kind = CLS_KIND.get(r['class'] or '', 0) or KIND_OF.get(r['subtype'] or '', 7)
+        numeric = bool(nm and NUMNAME.match(nm.strip()))
+        h = r['height']
+        fl = r['num_floors']
+        measured = bool((h and 0 < h <= 600) or (fl and 0 < fl < 130))
+        c0 = p.centroid
+        cell = h32(f'{int(c0.x // 150)}_{int(c0.y // 150)}') / 2 ** 32  # neighbourhood-consistent variation
+        jit = 1 if rnd < 0.15 else (-1 if rnd > 0.88 else 0)
+        is_tower = (in_apt[i] and a > 220) or (numeric and a > 250) or (kind == 1 and a > 450)
+        if is_tower: kind = 1
+        elif kind == 1: kind = 2  # small "apartments" are 빌라
+        if h is None or h <= 0 or h > 600:
+            if fl and 0 < fl < 130:
+                h = fl * 3.0 + 1.5
+            elif kind == 1:
+                base = h32(f'apt{apt_id[i]}') / 2 ** 32 if apt_id[i] >= 0 else cell
+                h = (13 + int(base * 12) + (jit if rnd < 0.3 or rnd > 0.88 else 0)) * 2.9 + 2
+            elif kind == 2:
+                f0 = 2 if a < 110 else 3 if a < 200 else 4 if a < 320 else 5
+                h = (f0 + (jit if rnd < 0.15 else 0)) * 3.0 + 0.5
+            elif kind == 3:
+                f0 = 3 if a < 250 else 5 if a < 700 else 8 if a < 1800 else 12
+                h = (f0 + int(cell * 3) + jit) * 3.6
+            elif kind == 4:
+                h = 4 * 3.6
+            elif kind == 6:
+                h = 7 + cell * 3
+            elif kind == 7:
+                h = 3.5
+            else:
+                f0 = 2 if a < 150 else 3 if a < 300 else 4 if a < 800 else 6
+                h = (f0 + jit) * 3.3
+        if h > 120 and kind != 1: kind = 8
+        c = p.centroid
+        tk = tkey(c.x, c.y)
+        lab = ''
+        if nm and (numeric and kind == 1 or (not numeric and a > 900)):
+            lab = nm.strip()
+        tiles[tk].blds.append((h, kind | (0 if measured else 0x80), lab, ext))
+        nb += 1
+        if lab and not numeric:
+            tiles[tk].pts.append((10, lab, c.x, c.y, min(65535, int(h * 10))))
+            if a > 2500: search.append([lab, 'bldg', round(c.x), round(c.y)])
+        elif lab:
+            tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
+log('building polys', nb)
+del geoms, rows, cent
+
+# ---------------------------------------------------------------- areas
+AREA_ORDER = {}
+def add_area(g, kind):
+    if g is None or g.is_empty: return
+    if g.geom_type not in ('Polygon', 'MultiPolygon'): return
+    g = shapely.simplify(g, 0.8, preserve_topology=True)
+    minx, miny, maxx, maxy = g.bounds
+    for tx in range(int(math.floor(minx / TS)), int(math.floor(maxx / TS)) + 1):
+        for ty in range(int(math.floor(miny / TS)), int(math.floor(maxy / TS)) + 1):
+            if tx * TS < XMIN or tx * TS >= XMAX or ty * TS < YMIN or ty * TS >= YMAX: continue
+            c = shapely.clip_by_rect(g, tx * TS - 2, ty * TS - 2, (tx + 1) * TS + 2, (ty + 1) * TS + 2)
+            if c.is_empty: continue
+            ps = [c] if c.geom_type == 'Polygon' else [x for x in getattr(c, 'geoms', []) if x.geom_type == 'Polygon']
+            for p in ps:
+                if p.area < 4: continue
+                rings = [np.asarray(p.exterior.coords)[:-1, :2]] + [np.asarray(h.coords)[:-1, :2] for h in p.interiors]
+                rings = [rr for rr in rings if len(rr) >= 3]
+                if rings: tiles[(tx, ty)].areas.append((kind, rings))
+
+# kinds: 1 water 2 forest 3 grass 4 park 5 residential 6 commercial 7 industrial 8 pitch 9 farmland 10 cemetery
+# 11 education 12 medical 13 military 14 golf 15 plaza 16 railway 17 bare 18 sand 19 construction 20 scrub
+g_lc, r_lc = load('land_cover', ['geometry', 'subtype'])
+LC = {'forest': 2, 'shrub': 20, 'grass': 3, 'crop': 9, 'barren': 17, 'wetland': 3}
+for g, r in zip(g_lc, r_lc):
+    k = LC.get(r['subtype'])
+    if k: add_area(g, k)
+log('land_cover done')
+g_l, r_l = load('land', ['geometry', 'subtype', 'class', 'names'])
+LAND = {'forest': 2, 'grass': 3, 'rock': 17, 'sand': 18, 'shrub': 20, 'wetland': 3}
+tree_pts = []
+for g, r in zip(g_l, r_l):
+    if r['subtype'] in LAND and g.geom_type in ('Polygon', 'MultiPolygon'):
+        add_area(g, LAND[r['subtype']])
+    elif r['subtype'] == 'physical' and r['class'] == 'peak' and r['names'] and g.geom_type == 'Point':
+        nm = pick_name(r['names'])
+        el = float(H(g.x, g.y))
+        tiles[tkey(g.x, g.y)].pts.append((8, nm, g.x, g.y, int(el * 10)))
+        search.append([nm, 'peak', round(g.x), round(g.y)])
+    elif r['subtype'] == 'tree' and r['class'] == 'tree' and g.geom_type == 'Point':
+        tiles[tkey(g.x, g.y)].pts.append((12, '', g.x, g.y, 0))
+log('land done')
+LU = {('park', 'park'): 4, 'grass': 3, 'garden': 4, 'pitch': 8, 'playground': 8, 'track': 8, 'recreation_ground': 4,
+      'farmland': 9, 'meadow': 3, 'orchard': 9, 'allotments': 9, 'cemetery': 10, 'residential': 5, 'commercial': 6,
+      'retail': 6, 'industrial': 7, 'school': 11, 'kindergarten': 11, 'university': 11, 'college': 11, 'hospital': 12,
+      'military': 13, 'golf_course': 14, 'fairway': 14, 'pedestrian': 15, 'plaza': 15, 'railway': 16, 'construction': 19,
+      'brownfield': 19, 'flowerbed': 3, 'village_green': 3, 'nature_reserve': 2, 'forest': 2, 'wood': 2}
+def dedupe_add(lst, kind, nm, x, y, rad):
+    for e in lst:
+        if e[0] == nm and (e[1] - x) ** 2 + (e[2] - y) ** 2 < rad * rad: return False
+    lst.append((nm, x, y)); return True
+seen = collections.defaultdict(list)
+for g, r in zip(lu_geoms, lu_rows):
+    k = LU.get((r['subtype'], r['class'])) or LU.get(r['class'])
+    if k: add_area(g, k)
+    nm = pick_name(r['names'])
+    if not nm or g is None or g.geom_type not in ('Polygon', 'MultiPolygon'): continue
+    rp = g.point_on_surface(); a = g.area
+    imp = min(65535, int(math.sqrt(a)))
+    pk = None
+    if r['class'] == 'residential' and a > 1500: pk = 3
+    elif r['class'] in ('school', 'kindergarten'): pk = 4
+    elif r['class'] in ('university', 'college'): pk = 5
+    elif r['class'] == 'park' and a > 3000: pk = 6
+    elif r['class'] == 'hospital': pk = 7
+    if pk and dedupe_add(seen[pk], pk, nm, rp.x, rp.y, 150):
+        tiles[tkey(rp.x, rp.y)].pts.append((pk, nm, rp.x, rp.y, imp))
+        search.append([nm, {3: 'apt', 4: 'school', 5: 'univ', 6: 'park', 7: 'hospital'}[pk], round(rp.x), round(rp.y)])
+log('land_use done')
+
+g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
+WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
+for g, r in zip(g_w, r_w):
+    if g is None: continue
+    if g.geom_type in ('Polygon', 'MultiPolygon'):
+        if r['class'] == 'swimming_pool': continue
+        add_area(g, 1)
+    elif g.geom_type in ('LineString', 'MultiLineString'):
+        wdm = WL.get(r['class'], 25)
+        ls = [g] if g.geom_type == 'LineString' else list(g.geoms)
+        for l in ls:
+            l = shapely.segmentize(l, 150)
+            pts = np.asarray(l.coords)[:, :2]
+            tk = [tkey(x, y) for x, y in pts]
+            st = 0
+            for i in range(1, len(pts)):
+                if tk[i] != tk[st] or i == len(pts) - 1:
+                    tiles[tk[st]].lines.append((1, wdm, pts[st:i + 1])); st = i
+log('water done')
+
+# ---------------------------------------------------------------- infra points
+g_i, r_i = load('infra', ['geometry', 'subtype', 'class', 'names'])
+for g, r in zip(g_i, r_i):
+    c = r['class']
+    if c not in ('bicycle_rental', 'subway_station', 'railway_station'): continue
+    p = g if g.geom_type == 'Point' else g.centroid
+    nm = pick_name(r['names'])
+    if c == 'bicycle_rental':
+        nm = nm or '자전거 대여소'
+        if dedupe_add(seen[1], 1, nm, p.x, p.y, 60):
+            tiles[tkey(p.x, p.y)].pts.append((1, nm, p.x, p.y, 0))
+            search.append([nm, 'bike', round(p.x), round(p.y)])
+    else:
+        if not nm: continue
+        nm2 = nm if nm.endswith('역') else nm + '역'
+        if dedupe_add(seen[2], 2, nm2, p.x, p.y, 500):
+            tiles[tkey(p.x, p.y)].pts.append((2, nm2, p.x, p.y, 0))
+            search.append([nm2, 'subway', round(p.x), round(p.y)])
+log('infra done; bike', len(seen[1]), 'stations', len(seen[2]))
+
+# places: schools not already covered
+g_p, r_p = load('place', ['geometry', 'basic_category', 'names', 'confidence'])
+for g, r in zip(g_p, r_p):
+    bc = r['basic_category']
+    if bc in ('elementary_school', 'middle_school', 'high_school') and (r['confidence'] or 0) > 0.6:
+        nm = pick_name(r['names'])
+        if not nm or not nm.endswith('학교'): continue
+        if dedupe_add(seen[4], 4, nm, g.x, g.y, 400):
+            tiles[tkey(g.x, g.y)].pts.append((4, nm, g.x, g.y, 80))
+            search.append([nm, 'school', round(g.x), round(g.y)])
+log('places done; schools', len(seen[4]))
+
+# ---------------------------------------------------------------- admin
+g_d, r_d = load('division_area', ['geometry', 'subtype', 'names', 'admin_level'])
+REG_SHORT = {'서울특별시': '서울', '인천광역시': '인천', '경기도': '경기'}
+regions = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'region']
+counties = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'county']
+locs = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'locality']
+admin = []
+bbox_poly = shapely.box(XMIN, YMIN, XMAX, YMAX)
+for g, nm in locs:
+    if not g.intersects(bbox_poly): continue
+    rp = g.point_on_surface()
+    reg = next((REG_SHORT.get(n, n) for gg, n in regions if gg.contains(rp)), '')
+    cty = [n for gg, n in counties if gg.contains(rp)]
+    mid = [n for gg, n in locs if n != nm and n.endswith('구') and gg.area > g.area and gg.contains(rp)]
+    full = ' '.join([reg] + cty[:1] + mid[:1] + [nm]).strip()
+    gs = shapely.simplify(g, 6)
+    ps = [gs] if gs.geom_type == 'Polygon' else [x for x in getattr(gs, 'geoms', []) if x.geom_type == 'Polygon']
+    rings = [np.round(np.asarray(p.exterior.coords)[:-1, :2]).astype(int).ravel().tolist() for p in ps]
+    admin.append({'n': full, 's': nm, 'a': round(g.area), 'r': rings})
+    if not nm.endswith('구') and not nm.endswith('시'):
+        tiles[tkey(rp.x, rp.y)].pts.append((9, nm, rp.x, rp.y, min(65535, int(math.sqrt(g.area)))))
+        search.append([nm, 'dong', round(rp.x), round(rp.y), full])
+with gzip.open(f'{OUT}/admin.bin', 'wb', 9) as f:
+    f.write(json.dumps(admin, ensure_ascii=False, separators=(',', ':')).encode())
+log('admin', len(admin), os.path.getsize(f'{OUT}/admin.bin'))
+with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
+    f.write(json.dumps(search, ensure_ascii=False, separators=(',', ':')).encode())
+log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
+
+# ---------------------------------------------------------------- encode packs
+def enc_pts(buf, pts, ox, oy):
+    q = np.round((pts - (ox, oy)) * 10).astype(np.int64)
+    d = np.diff(q, axis=0, prepend=[[0, 0]])
+    if len(d) > 1:
+        keep = np.ones(len(d), bool); keep[1:] = np.any(d[1:] != 0, axis=1)
+        if not keep.all():
+            q = q[keep]; d = np.diff(q, axis=0, prepend=[[0, 0]])
+    if np.abs(d).max() > 32767 or np.abs(q[0]).max() > 32767:
+        return None
+    return d.astype('<i2'), q
+
+packs = collections.defaultdict(dict)
+for tk in tiles:
+    if XMIN <= tk[0] * TS < XMAX and YMIN <= tk[1] * TS < YMAX:
+        packs[(tk[0] // PACK, tk[1] // PACK)][tk] = tiles[tk]
+index = {}
+total = 0
+for pk, tl in packs.items():
+    names = {}; nlist = []
+    def nid(s):
+        if not s: return 0
+        if s not in names: names[s] = len(nlist) + 1; nlist.append(s)
+        return names[s]
+    body = bytearray(); toff = {}
+    for (tx, ty), t in tl.items():
+        ox, oy = tx * TS, ty * TS
+        b = bytearray()
+        recs = []
+        for cls, fl, nm, pts, z in t.roads:
+            e = enc_pts(b, pts, ox, oy)
+            if e is None or len(e[0]) < 2: continue
+            d, qq = e
+            if z is not None and len(z) != len(d): z = None; fl &= ~1
+            r = struct.pack('<BBIH', cls, fl, nid(nm), len(d)) + d.tobytes()
+            if z is not None: r += np.round(np.asarray(z) * 10).astype('<i2').tobytes()
+            recs.append(r)
+        b += struct.pack('<I', len(recs)) + b''.join(recs)
+        recs = []
+        for h, kind, lab, ext in t.blds:
+            e = enc_pts(b, ext, ox, oy)
+            if e is None or len(e[0]) < 3: continue
+            recs.append(struct.pack('<HBIH', min(65535, int(h * 10)), kind, nid(lab), len(e[0])) + e[0].tobytes())
+        b += struct.pack('<I', len(recs)) + b''.join(recs)
+        recs = []
+        for kind, rings in t.areas:
+            rr = []
+            for ring in rings:
+                e = enc_pts(b, ring, ox, oy)
+                if e is None or len(e[0]) < 3: continue
+                rr.append(struct.pack('<H', len(e[0])) + e[0].tobytes())
+            if rr: recs.append(struct.pack('<BH', kind, len(rr)) + b''.join(rr))
+        b += struct.pack('<I', len(recs)) + b''.join(recs)
+        recs = []
+        for kind, wdm, pts in t.lines:
+            e = enc_pts(b, pts, ox, oy)
+            if e is None or len(e[0]) < 2: continue
+            recs.append(struct.pack('<BHH', kind, wdm, len(e[0])) + e[0].tobytes())
+        b += struct.pack('<I', len(recs)) + b''.join(recs)
+        recs = []
+        for kind, nm, x, y, hh in t.pts:
+            qx, qy = round((x - ox) * 10), round((y - oy) * 10)
+            if abs(qx) > 32767 or abs(qy) > 32767: continue
+            recs.append(struct.pack('<BIhhH', kind, nid(nm), qx, qy, hh))
+        b += struct.pack('<I', len(recs)) + b''.join(recs)
+        toff[f'{tx}_{ty}'] = [len(body), len(b)]
+        body += b
+    hdr = json.dumps({'names': nlist, 'tiles': toff}, ensure_ascii=False, separators=(',', ':')).encode()
+    fn = f'p_{pk[0]}_{pk[1]}.bin'
+    with gzip.open(f'{OUT}/{fn}', 'wb', 9) as f:
+        f.write(struct.pack('<I', len(hdr)) + hdr + bytes(body))
+    sz = os.path.getsize(f'{OUT}/{fn}'); total += sz
+    index[f'{pk[0]}_{pk[1]}'] = sz
+log('packs', len(packs), 'total bytes', total)
+meta = {'lat0': LAT0, 'lon0': LON0, 'kx': KX, 'ky': KY, 'ts': TS, 'pack': PACK,
+        'xmin': XMIN, 'xmax': XMAX, 'ymin': YMIN, 'ymax': YMAX, 'packs': index,
+        'source': 'Overture Maps Foundation release 2026-11-18.0 (OpenStreetMap contributors, ODbL et al.); terrain: AWS Terrain Tiles (Mapzen terrarium)'}
+json.dump(meta, open(f'{OUT}/meta.json', 'w'), ensure_ascii=False)
+
+# ---------------------------------------------------------------- overview map
+MPP = 10
+OW, OH = (XMAX - XMIN) // MPP, (YMAX - YMIN) // MPP
+log('overview', OW, OH)
+# hillshade from dem
+dzdx = np.gradient(dem, STEP, axis=1); dzdy = np.gradient(dem, STEP, axis=0)
+az, alt = math.radians(315), math.radians(40)
+slope = np.arctan(np.hypot(dzdx, dzdy) * 1.5); aspect = np.arctan2(dzdy, -dzdx)
+hs = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - math.pi / 2 + aspect)
+hs = np.clip(hs, 0, 1)
+hsimg = Image.fromarray((hs[::-1] * 255).astype(np.uint8)).resize((OW, OH), Image.BILINEAR)
+img = Image.new('RGB', (OW, OH), (236, 232, 222))
+dr = ImageDraw.Draw(img)
+COL = {1: (156, 196, 230), 2: (170, 205, 150), 3: (200, 225, 170), 4: (180, 220, 160), 5: (240, 232, 220), 6: (245, 222, 222),
+       7: (225, 220, 232), 8: (170, 215, 170), 9: (232, 236, 190), 10: (200, 215, 190), 11: (248, 236, 200), 12: (245, 215, 215),
+       13: (215, 210, 200), 14: (175, 225, 160), 15: (232, 228, 236), 16: (225, 220, 215), 17: (215, 210, 200), 18: (240, 230, 190),
+       19: (225, 215, 195), 20: (190, 210, 160)}
+ORDER = [17, 9, 20, 3, 2, 5, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1]
+def P(xy):
+    return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
+for kind in ORDER:
+    for t in tiles.values():
+        for k, rings in t.areas:
+            if k != kind: continue
+            dr.polygon(P(rings[0]), fill=COL[k])
+            for hole in rings[1:]:
+                if kind == 1: dr.polygon(P(hole), fill=(236, 232, 222))
+for t in tiles.values():
+    for k, wdm, pts in t.lines:
+        dr.line(P(pts), fill=COL[1], width=max(1, int(wdm / 10 / MPP * 2)))
+RW = {1: 4, 2: 4, 3: 3, 4: 3, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1}
+RC = {1: (232, 140, 90), 2: (240, 170, 100), 3: (250, 205, 120), 4: (255, 230, 150), 5: (255, 255, 255)}
+for lvl in [9, 8, 7, 6, 5, 4, 3, 2, 1]:
+    for t in tiles.values():
+        for cls, fl, nm, pts, z in t.roads:
+            if cls != lvl or (fl & 2): continue
+            dr.line(P(pts), fill=RC.get(cls, (255, 255, 255)), width=RW[cls])
+for t in tiles.values():
+    for cls, fl, nm, pts, z in t.roads:
+        if cls in (21, 22) and not (fl & 2): dr.line(P(pts), fill=(120, 120, 130), width=1)
+arr = np.asarray(img).astype(np.float32) * (0.55 + 0.45 * np.asarray(hsimg).astype(np.float32)[..., None] / 255)
+Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(f'{OUT}/overview.jpg', quality=84, optimize=True)
+log('overview written', os.path.getsize(f'{OUT}/overview.jpg'))
