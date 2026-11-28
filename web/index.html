@@ -62,7 +62,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 #mission .mx { grid-column: 1 / -1; justify-self: start; margin-top: 4px; font-size: 11px; background: none; border: 0; color: var(--muted); padding: 0; text-decoration: underline; }
 
 /* bottom-left: gauges */
-#bl { left: calc(12px + var(--safe-l)); bottom: calc(12px + var(--safe-b)); display: flex; gap: 10px; align-items: flex-end; }
+#bl { left: calc(12px + var(--safe-l)); bottom: calc(12px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+#veh { display: inline-flex; background: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#veh button { border: 0; background: none; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; }
+#veh button svg { width: 16px; height: 16px; flex: none; }
+#veh button:hover { color: var(--paper); }
+#veh button.on { background: var(--ddr); color: #fff; }
+#veh kbd { font-family: var(--f-num); font-size: 10px; color: var(--muted); padding: 0 6px 0 4px; align-self: center; }
 .gauge { background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; grid-template-columns: auto auto; gap: 2px 18px; align-items: baseline; }
 .spd { grid-row: span 3; display: grid; justify-items: start; }
 .spd b { font-family: var(--f-num); font-weight: 600; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -160,6 +166,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .tb { width: 66px; height: 66px; border-radius: 50%; border: 2px solid rgba(242,245,240,.35); background: rgba(14,21,18,.55); font-size: 24px; display: grid; place-items: center; touch-action: none; }
 .tb.on { background: rgba(26,163,90,.7); }
 .tb.ped { width: 82px; height: 82px; background: rgba(26,163,90,.5); }
+.tb.fly { display: none; } body.v-plane .tb.fly { display: grid; }
 
 @media (max-width: 720px) {
   #tl { max-width: calc(100vw - 160px); }
@@ -170,6 +177,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   #br { grid-template-columns: repeat(3, auto); } .act { min-width: 50px; padding: 5px 6px; } .act kbd { display: none; }
   #hint { display: none; }
   #bl { bottom: calc(12px + var(--safe-b)); }
+  #veh button span { display: none; } #veh button { padding: 6px 9px; } #veh kbd { display: none; }
 }
 @media (max-width: 520px) { .gauge .kv:nth-of-type(n+4) { display: none; } }
 @media (prefers-reduced-motion: reduce) { #toast, #hint, #marrow { transition: none; } }
@@ -201,9 +209,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 </div>
 
 <div class="hud" id="bl">
+  <div id="veh" role="radiogroup" aria-label="탈것">
+    <button data-veh="bike" aria-label="따릉이"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-7h6l3 7M9.5 9l3 7h-7M13 5h3"/></svg><span>따릉이</span></button>
+    <button data-veh="car" aria-label="자동차"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15v-3l2-5h14l2 5v3z"/><path d="M3 12h18"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>자동차</span></button>
+    <button data-veh="plane" aria-label="종이비행기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3L2 11l7 3 3 7z"/><path d="M22 3L9 14"/></svg><span>종이비행기</span></button>
+    <button data-veh="boat" aria-label="보트"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h18l-3 5H6z"/><path d="M8 14V9h6l3 5"/><path d="M2 21c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1"/></svg><span>보트</span></button>
+    <kbd>C</kbd>
+  </div>
   <div class="gauge">
     <div class="spd"><b id="spd">0</b><span>km/h <span id="mult"></span></span></div>
-    <div class="kv">경사 <b id="grade">0.0%</b></div>
+    <div class="kv"><span id="gradeL">경사</span> <b id="grade">0.0%</b></div>
     <div class="kv">해발 <b id="alt">0 m</b></div>
     <div class="kv">주행 <b id="odo">0.00 km</b></div>
     <div class="kv">이용 <b id="ride">00:00</b></div>
@@ -221,14 +236,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   <button class="act" id="bSet"><i>≡</i>설정<kbd>O</kbd></button>
 </div>
 
-<div class="hud" id="hint"><kbd>W</kbd><kbd>S</kbd> 페달·브레이크 · <kbd>A</kbd><kbd>D</kbd> 조향 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 따릉 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 배속 · <kbd>R</kbd> 도로로 · <kbd>T</kbd> 도로명 가리기 · <kbd>U</kbd> 음악 · 드래그로 둘러보기</div>
+<div class="hud" id="hint"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="loadpill" hidden>지도 불러오는 중…</div>
 <div class="hud" id="credit">지도 © OpenStreetMap 기여자 · Overture Maps Foundation · 지형 AWS Terrain Tiles</div>
 
 <div id="touch">
   <div class="grp"><button class="tb" data-k="left" aria-label="왼쪽">◀</button><button class="tb" data-k="right" aria-label="오른쪽">▶</button></div>
-  <div class="grp"><button class="tb" data-k="back" aria-label="브레이크">■</button><button class="tb ped" data-k="fwd" aria-label="페달">▲</button></div>
+  <div class="grp"><button class="tb fly" data-k="down" aria-label="하강">⤓</button><button class="tb fly" data-k="up" aria-label="상승">⤒</button><button class="tb" data-k="back" aria-label="브레이크">■</button><button class="tb ped" data-k="fwd" aria-label="페달">▲</button></div>
 </div>
 
 <div class="ov" id="start">
@@ -239,13 +254,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       </div>
       <div><h1>따릉이 서울 임장</h1><p>실제 서울 도로망 위를 따릉이로 달리며 동네를 익히는 3D 라이딩</p></div>
     </div>
-    <p class="lead">오버추어·오픈스트리트맵의 실제 도로 27만여 조각, 건물 50만 동, 따릉이 대여소 2,877곳과 20m 격자 지형을 그대로 옮겼습니다. 언덕은 실제로 힘들고, 한강 다리는 실제로 높습니다. 출발할 동네를 고르세요.</p>
+    <p class="lead">오버추어·오픈스트리트맵의 실제 도로 27만여 조각, 건물 50만 동, 따릉이 대여소 2,877곳과 20m 격자 지형을 그대로 옮겼습니다. 언덕은 실제로 힘들고, 한강 다리는 실제로 높습니다. 따릉이가 답답하면 자동차·종이비행기·보트로 갈아탈 수 있어요. 출발할 동네를 고르세요.</p>
     <div class="spots" id="spots"></div>
     <div class="keys">
       <div><kbd>W</kbd>/<kbd>↑</kbd> 페달</div><div><kbd>S</kbd>/<kbd>↓</kbd> 브레이크</div><div><kbd>A</kbd><kbd>D</kbd> 조향</div>
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
+      <div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -285,6 +301,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow"><div>이동 배속<small>넓은 지역을 빨리 둘러볼 때</small></div><div class="seg" data-set="mult"><button data-v="1">1×</button><button data-v="3">3×</button><button data-v="8">8×</button></div></div>
     <div class="setrow"><div>도로명 가리기<small>외우기 연습용. 표지판과 미니맵 이름을 숨겨요</small></div><div class="seg" data-set="hideNames"><button data-v="0">보이기</button><button data-v="1">가리기</button></div></div>
     <div class="setrow"><div>배경음악<small>U 키로도 켜고 끌 수 있어요</small></div><div class="seg" data-set="music"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
+    <div class="setrow" id="trkRow" hidden><div>지금 나오는 곡<small id="trk">-</small></div><button class="btn" id="trkNext">다음 곡</button></div>
     <div class="setrow"><div>자전거·거리 효과음<small>페달, 체인, 바람, 차 소리, 새소리</small></div><div class="seg" data-set="sfx"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>추정 높이 건물<small>높이 정보가 없어 층수를 추정한 건물을 흐리게 칠해요</small></div><div class="seg" data-set="estTint"><button data-v="0">구분 안 함</button><button data-v="1">흐리게</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -870,6 +887,10 @@ function collectLabels(t) {
       case 9: t.labels.push({ k: 'd' + p.name, text: p.name, st: 'dong', x, y, z: g + 130, maxd: 1900, w: 2.6 }); break;
       case 10: t.labels.push({ k: 'n' + p.name + (x | 0), text: p.name, st: 'bldg', x, y, z: g + p.h / 10 + 4, maxd: 320, w: 0.9 }); break;
       case 11: t.labels.push({ k: 'o' + p.name + (x | 0) + (y | 0), text: p.name.replace(/\s/g, '').replace(/^(\d+)$/, '$1동'), st: 'aptno', x, y, z: g + p.h / 10 + 3, maxd: 170, w: 0.7 }); break;
+      case 13: t.labels.push({ k: 'm' + p.name + (x | 0), text: p.name, st: 'mart', x, y, z: g + 20, maxd: 900, w: 1.6 }); break;
+      case 14: t.labels.push({ k: 'q' + p.name + (x | 0), text: p.name, st: 'dept', x, y, z: g + 34, maxd: 1100, w: 1.7 }); break;
+      case 15: t.labels.push({ k: 'g' + p.name + (x | 0), text: p.name, st: 'kinder', x, y, z: g + 8, maxd: 300, w: 1.1 }); break;
+      case 16: t.labels.push({ k: 'l' + p.name + (x | 0), text: p.name, st: 'lib', x, y, z: g + 12, maxd: 450, w: 1.1 }); break;
     }
   }
 }
@@ -908,7 +929,7 @@ async function requestTile(t) {
   t.data = parseTile(pack, t.tx, t.ty); t.state = 'parsed'; buildQueue.push(t);
 }
 function updateTiles(force) {
-  const ctx = Math.floor(bike.x / TS), cty = Math.floor(bike.y / TS), R = settings.view;
+  const ctx = Math.floor(bike.x / TS), cty = Math.floor(bike.y / TS), R = veh === 'plane' && bike.agl > 120 ? Math.max(settings.view, 3) : settings.view;
   if (!force && ctx === updateTiles.lx && cty === updateTiles.ly && R === updateTiles.lr) return;
   updateTiles.lx = ctx; updateTiles.ly = cty; updateTiles.lr = R;
   for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) {
@@ -949,6 +970,10 @@ const LST = {
   dong: { size: 26, bg: null, fg: '#ffffff', stroke: 'rgba(11,106,76,.95)', font: DISPLAY, weight: 400, pad: 6, r: 0, depth: false },
   bldg: { size: 12, bg: 'rgba(20,28,24,.82)', fg: '#fff', border: 'rgba(255,255,255,.3)', weight: 500, pad: 7, r: 5, depth: true },
   aptno: { size: 14, bg: '#2e4f86', fg: '#fff', border: '#fff', font: DISPLAY, weight: 400, pad: 7, r: 3, depth: true },
+  mart: { size: 13, bg: '#d9480f', fg: '#fff', border: '#ffe8d9', weight: 700, pad: 8, r: 6, depth: false, pre: '🛒 ' },
+  dept: { size: 13, bg: '#5f3dc4', fg: '#fff', border: '#e5dbff', weight: 700, pad: 8, r: 6, depth: false },
+  kinder: { size: 12, bg: '#fff4e6', fg: '#a34400', border: '#e8590c', weight: 700, pad: 7, r: 10, depth: false },
+  lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, depth: false },
 };
 function makeLabelTex(text, stName) {
   const S = LST[stName], dpr = 2, c = document.createElement('canvas'), g = c.getContext('2d');
@@ -1098,17 +1123,20 @@ function poseRider(M, crankA) {
 }
 
 // ------------------------------------------------------------------ state
-const bike = { x: 0, y: 0, z: 0, h: Math.PI / 2, v: 0, steer: 0, lean: 0, pitch: 0, crank: 0, odo: 0, ride: 0, onDeck: false, ghost: false, grade: 0 };
-const M = makeBike(); scene.add(M.root);
-const inp = { fwd: 0, back: 0, left: 0, right: 0, sprint: 0 };
+const bike = { x: 0, y: 0, z: 0, h: Math.PI / 2, v: 0, vz: 0, vh: Math.PI / 2, agl: 0, steer: 0, lean: 0, pitch: 0, crank: 0, odo: 0, ride: 0, onDeck: false, ghost: false, grade: 0 };
+const M = makeBike();
+const MODELS = { bike: M, car: makeCar(), plane: makePlane(), boat: makeBoat() };
+for (const k in MODELS) { scene.add(MODELS[k].root); MODELS[k].root.visible = k === 'bike'; }
+const inp = { fwd: 0, back: 0, left: 0, right: 0, sprint: 0, up: 0, down: 0 };
 let camMode = 0, camDist = 6.2, camYaw = 0, camPitch = 0.24, dragging = false, lastDrag = 0;
 let frame = 0, started = false, curRoad = null, curAdmin = null, mission = null;
 const stats = Object.assign({ missions: 0, qOk: 0, qAll: 0 }, store.get('stats', {}));
 
 function teleport(x, y, h) {
   bike.x = Math.max(META.xmin + 50, Math.min(META.xmax - 50, x)); bike.y = Math.max(META.ymin + 50, Math.min(META.ymax - 50, y));
-  if (h != null) bike.h = h; bike.v = 0; bike.z = H(bike.x, bike.y); bike.onDeck = false; bike.ghost = true; bike.snapPending = true;
-  camYaw = 0; snapCam = true;
+  if (h != null) bike.h = h; bike.v = 0; bike.vz = 0; bike.z = H(bike.x, bike.y); bike.onDeck = false; bike.ghost = true; bike.snapPending = true;
+  if (veh === 'plane') { bike.z += 40; bike.v = 8; bike.snapPending = false; }
+  bike.vh = bike.h; camYaw = 0; snapCam = true;
   updateTiles(true);
 }
 let snapCam = true;
@@ -1123,19 +1151,47 @@ function snapToRoad(rad = 60) {
 }
 
 // ------------------------------------------------------------------ physics
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const WB = 1.06;
+function gradeAhead() {
+  const cx = Math.cos(bike.h), cy = Math.sin(bike.h);
+  const hereRoad = roadAt(bike.x, bike.y, 0);
+  if (bike.onDeck && hereRoad && !isNaN(hereRoad.z)) { const s = hereRoad.s; const L = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1; return ((s.zb - s.za) / L) * (((s.bx - s.ax) * cx + (s.by - s.ay) * cy) / L); }
+  return (H(bike.x + cx * 3, bike.y + cy * 3) - H(bike.x - cx * 3, bike.y - cy * 3)) / 6;
+}
+// Shared by bike and car: building / water collisions, bridge decks, terrain height. Returns true when blocked.
+function groundMove(dt, dist, probe) {
+  const nx = bike.x + Math.cos(bike.h) * dist, ny = bike.y + Math.sin(bike.h) * dist;
+  let blocked = false;
+  const sg = Math.sign(dist || 1), fx = nx + Math.cos(bike.h) * probe * sg, fy = ny + Math.sin(bike.h) * probe * sg;
+  const rd = roadAt(nx, ny, 0);
+  const onBridge = rd && !isNaN(rd.z) && rd.d < 1.5 && (bike.onDeck || Math.abs(rd.z - bike.z) < 2.5);
+  if (bike.ghost) { if (!bldAt(bike.x, bike.y) && (!(maskAt(bike.x, bike.y) & 1) || bike.onDeck)) bike.ghost = false; }
+  else if (settings.collide && Math.abs(dist) > 0) {
+    const hb = bldAt(fx, fy);
+    if (hb && !(onBridge && rd.z > hb.top)) { blocked = true; toastOnce('건물에 막혔어요', 'R 키로 가까운 도로에 올라가거나 B로 건물 통과를 켜세요'); }
+    else if ((maskAt(fx, fy) & 1) && !onBridge && !(rd && rd.d < 0.5)) { blocked = true; toastOnce('물이에요!', '한강은 다리로 건너거나 C를 눌러 보트로 갈아타세요'); }
+  }
+  if (blocked) { if (Math.abs(bike.v) > 0.6) sfxThud(Math.abs(bike.v) * (veh === 'car' ? 0.5 : 1)); bike.v *= -0.15; }
+  else {
+    bike.x = clamp(nx, META.xmin + 20, META.xmax - 20); bike.y = clamp(ny, META.ymin + 20, META.ymax - 20);
+    bike.odo += Math.abs(dist);
+  }
+  const r2 = roadAt(bike.x, bike.y, 0);
+  let zt = H(bike.x, bike.y);
+  if (r2 && !isNaN(r2.z) && r2.d < 1.2 && (bike.onDeck || Math.abs(r2.z + 0.3 - bike.z) < 2.5)) { zt = r2.z + RLIFT[r2.s.r.cls] + 0.05; bike.onDeck = true; }
+  else { if (bike.onDeck && r2 && !isNaN(r2.z) && r2.d < 4) zt = r2.z + 0.35; else bike.onDeck = false; if (!bike.onDeck) zt += (r2 && r2.d < 0 ? RLIFT[r2.s.r.cls] : 0.05); }
+  bike.z += (zt - bike.z) * Math.min(1, dt * 14);
+  bike.agl = 0;
+  curRoad = r2 && r2.d < 3 ? r2 : null;
+  return blocked;
+}
 function stepBike(dt) {
   const mult = settings.mult;
   const target = inp.left - inp.right;
   bike.steer += (target - bike.steer) * Math.min(1, dt * 7);
   const vmax = inp.sprint ? 8.4 : 5.6;
-  const cx = Math.cos(bike.h), cy = Math.sin(bike.h);
-  // grade along heading
-  let g;
-  const hereRoad = roadAt(bike.x, bike.y, 0);
-  if (bike.onDeck && hereRoad && !isNaN(hereRoad.z)) { const s = hereRoad.s; const L = Math.hypot(s.bx - s.ax, s.by - s.ay) || 1; g = ((s.zb - s.za) / L) * (((s.bx - s.ax) * cx + (s.by - s.ay) * cy) / L); }
-  else g = (H(bike.x + cx * 3, bike.y + cy * 3) - H(bike.x - cx * 3, bike.y - cy * 3)) / 6;
-  bike.grade += (g - bike.grade) * Math.min(1, dt * 4);
+  bike.grade += (gradeAhead() - bike.grade) * Math.min(1, dt * 4);
   let a = 0;
   if (inp.fwd) a += 2.3 * Math.max(0, 1 - bike.v / vmax) + (bike.v > vmax ? -0.9 : 0);
   if (inp.back) a += bike.v > 0.15 ? -5.5 : -1.4 * (1 + bike.v / 1.4);
@@ -1143,77 +1199,311 @@ function stepBike(dt) {
   a -= 9.81 * bike.grade * 0.82;
   bike.v += a * dt;
   if (!inp.fwd && !inp.back && Math.abs(bike.v) < 0.08 && Math.abs(bike.grade) < 0.03) bike.v = 0;
-  bike.v = Math.max(-1.6, Math.min(17, bike.v));
+  bike.v = clamp(bike.v, -1.6, 17);
   const dist = bike.v * dt * mult;
   let yaw;
   if (Math.abs(bike.v) < 0.35) yaw = bike.steer * 1.1 * dt;
   else { const sa = bike.steer * 0.6 / (1 + Math.abs(bike.v) * 0.16); yaw = dist / WB * Math.tan(sa); }
   bike.h += yaw;
-  const nx = bike.x + Math.cos(bike.h) * dist, ny = bike.y + Math.sin(bike.h) * dist;
-  // collisions
-  let blocked = false;
-  const fx = nx + Math.cos(bike.h) * 0.8 * Math.sign(dist || 1), fy = ny + Math.sin(bike.h) * 0.8 * Math.sign(dist || 1);
-  const rd = roadAt(nx, ny, 0);
-  const onBridge = rd && !isNaN(rd.z) && rd.d < 1.5 && (bike.onDeck || Math.abs(rd.z - bike.z) < 2.5);
-  if (bike.ghost) { if (!bldAt(bike.x, bike.y) && !(maskAt(bike.x, bike.y) & 1)) bike.ghost = false; }
-  else if (settings.collide && Math.abs(dist) > 0) {
-    const hb = bldAt(fx, fy);
-    if (hb && !(onBridge && rd.z > hb.top)) { blocked = true; toastOnce('건물에 막혔어요', 'R 키로 가까운 도로에 올라갈 수 있어요'); }
-    else if ((maskAt(fx, fy) & 1) && !onBridge && !(rd && rd.d < 0.5)) { blocked = true; toastOnce('물이에요!', '한강은 다리로 건너세요'); }
-  }
-  if (blocked) { if (Math.abs(bike.v) > 0.6) sfxThud(Math.abs(bike.v)); bike.v *= -0.15; }
-  else {
-    bike.x = Math.max(META.xmin + 20, Math.min(META.xmax - 20, nx)); bike.y = Math.max(META.ymin + 20, Math.min(META.ymax - 20, ny));
-    bike.odo += Math.abs(dist);
-  }
-  // height
-  const r2 = roadAt(bike.x, bike.y, 0);
-  let zt = H(bike.x, bike.y);
-  if (r2 && !isNaN(r2.z) && r2.d < 1.2 && (bike.onDeck || Math.abs(r2.z + 0.3 - bike.z) < 2.5)) { zt = r2.z + RLIFT[r2.s.r.cls] + 0.05; bike.onDeck = true; }
-  else { if (bike.onDeck && r2 && !isNaN(r2.z) && r2.d < 4) zt = r2.z + 0.35; else bike.onDeck = false; if (!bike.onDeck) zt += (r2 && r2.d < 0 ? RLIFT[r2.s.r.cls] : 0.05); }
-  bike.z += (zt - bike.z) * Math.min(1, dt * 14);
+  groundMove(dt, dist, 0.8);
   bike.pitch += (Math.atan(bike.grade) - bike.pitch) * Math.min(1, dt * 6);
   const yawRate = yaw / Math.max(dt, 1e-3);
-  const tl = Math.max(-0.38, Math.min(0.38, -yawRate * Math.abs(bike.v) * 0.09));
+  const tl = clamp(-yawRate * Math.abs(bike.v) * 0.09, -0.38, 0.38);
   bike.lean += (tl - bike.lean) * Math.min(1, dt * 5);
   bike.crank += dist / (2 * Math.PI * M.R) * 2.1 * Math.PI * (inp.fwd || Math.abs(bike.v) > 0.3 ? 1 : 0) / Math.max(1, mult) * (mult > 1 ? 1.5 : 1);
   if (Math.abs(bike.v) > 0.05 || inp.fwd) bike.ride += dt;
-  curRoad = r2 && r2.d < 3 ? r2 : null;
 }
+const CWB = 2.65;
+function stepCar(dt) {
+  const mult = settings.mult;
+  bike.steer += ((inp.left - inp.right) - bike.steer) * Math.min(1, dt * 4);
+  const vmax = inp.sprint ? 30 : 16.7; // 108 / 60 km/h
+  bike.grade += (gradeAhead() - bike.grade) * Math.min(1, dt * 4);
+  let a = 0;
+  if (inp.fwd) a += bike.v < -0.3 ? 9 : 4.6 * Math.max(0, 1 - bike.v / vmax) + (bike.v > vmax ? -2.5 : 0);
+  if (inp.back) a += bike.v > 0.3 ? -9.5 : -3.2 * Math.max(0, 1 + bike.v / 5.5);
+  a -= 0.0012 * bike.v * Math.abs(bike.v) + 0.16 * Math.sign(bike.v);
+  a -= 9.81 * bike.grade * 0.55;
+  bike.v += a * dt;
+  if (!inp.fwd && !inp.back && Math.abs(bike.v) < 0.25) bike.v = 0; // parking brake: no creeping on slopes
+  bike.v = clamp(bike.v, -5.5, 34);
+  const dist = bike.v * dt * mult;
+  const sa = bike.steer * 0.55 / (1 + Math.abs(bike.v) * 0.07);
+  const yaw = dist / CWB * Math.tan(sa);
+  bike.h += yaw;
+  groundMove(dt, dist, 2.3);
+  bike.pitch += (Math.atan(bike.grade) - bike.pitch) * Math.min(1, dt * 6);
+  const yawRate = yaw / Math.max(dt, 1e-3);
+  bike.lean += (clamp(yawRate * Math.abs(bike.v) * 0.012, -0.07, 0.07) - bike.lean) * Math.min(1, dt * 4); // body roll, outward
+  if (Math.abs(bike.v) > 0.05) bike.ride += dt;
+}
+function stepPlane(dt) {
+  const mult = settings.mult;
+  bike.steer += ((inp.left - inp.right) - bike.steer) * Math.min(1, dt * 3.5);
+  const vmax = inp.sprint ? 75 : 40;
+  if (inp.fwd) bike.v += (bike.v < vmax ? 11 : -6) * dt;
+  else if (inp.back) bike.v -= 16 * dt;
+  else if (bike.v > vmax) bike.v -= 8 * dt;
+  bike.v = clamp(bike.v, 0, 80);
+  const climb = (inp.up ? 1 : 0) - (inp.down ? 1 : 0);
+  bike.vz += (climb * (5 + bike.v * 0.45) - bike.vz) * Math.min(1, dt * 2.5);
+  const yawRate = bike.steer * 1.25 / (1 + bike.v / 45);
+  bike.h += yawRate * dt;
+  const dist = bike.v * dt * mult, dz = bike.vz * dt * mult;
+  const nx = bike.x + Math.cos(bike.h) * dist, ny = bike.y + Math.sin(bike.h) * dist, nz = bike.z + dz;
+  if (bike.ghost && !bldAt(bike.x, bike.y)) bike.ghost = false;
+  let blocked = false;
+  if (settings.collide && !bike.ghost) {
+    const b = bldAt(nx, ny);
+    if (b && nz < b.top + 0.7 && bike.z < b.top + 0.4) blocked = true; // side hit; from above we skim the roof
+  }
+  if (blocked) { if (bike.v > 3) sfxThud(bike.v * 0.4); bike.v *= 0.25; toastOnce('건물에 부딪혔어요', 'Space로 올라가거나 B로 건물 통과를 켜세요'); }
+  else { bike.x = clamp(nx, META.xmin + 20, META.xmax - 20); bike.y = clamp(ny, META.ymin + 20, META.ymax - 20); bike.odo += dist; }
+  const g = H(bike.x, bike.y);
+  let floor = g + 0.7;
+  if (settings.collide && !bike.ghost) { const b = bldAt(bike.x, bike.y); if (b) floor = Math.max(floor, b.top + 0.7); }
+  let z = blocked ? bike.z + dz : nz;
+  if (z < floor) { z = floor; if (bike.vz < 0) bike.vz = 0; }
+  bike.z = Math.min(1500, z); bike.agl = bike.z - g;
+  bike.pitch += (Math.atan2(bike.vz, Math.max(4, bike.v)) - bike.pitch) * Math.min(1, dt * 4);
+  bike.lean += (-bike.steer * 0.65 * Math.min(1, bike.v / 10 + 0.2) - bike.lean) * Math.min(1, dt * 3);
+  bike.grade = 0; bike.onDeck = false;
+  if (bike.agl < 80) { const r = roadAt(bike.x, bike.y, 0); curRoad = r && r.d < 3 ? r : null; } else curRoad = null;
+  if (bike.v > 0.3) bike.ride += dt;
+}
+const isWater = (x, y) => !!(maskAt(x, y) & 1);
+function stepBoat(dt) {
+  const mult = settings.mult;
+  bike.steer += ((inp.left - inp.right) - bike.steer) * Math.min(1, dt * 3);
+  const vmax = inp.sprint ? 19.5 : 12.5; // 70 / 45 km/h
+  let a = 0;
+  if (inp.fwd) a += 3.4 * Math.max(0, 1 - bike.v / vmax) + (bike.v > vmax ? -1.5 : 0);
+  if (inp.back) a += bike.v > 0.3 ? -4.5 : -1.8 * Math.max(0, 1 + bike.v / 3.5);
+  a -= 0.012 * bike.v * Math.abs(bike.v) + 0.12 * Math.sign(bike.v);
+  bike.v = clamp(bike.v + a * dt, -3.5, 22);
+  if (!inp.fwd && !inp.back && Math.abs(bike.v) < 0.1) bike.v = 0;
+  const yawRate = bike.steer * 0.85 * Math.min(1, Math.abs(bike.v) / 4 + 0.12) * (bike.v < 0 ? -1 : 1);
+  bike.h += yawRate * dt;
+  let dh = bike.h - bike.vh; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  bike.vh += dh * Math.min(1, dt * 2.2); // the hull slides: travel direction lags behind the bow
+  const dist = bike.v * dt * mult;
+  const nx = bike.x + Math.cos(bike.vh) * dist, ny = bike.y + Math.sin(bike.vh) * dist;
+  const sg = Math.sign(dist || 1);
+  const blocked = Math.abs(dist) > 0 && !(isWater(nx + Math.cos(bike.h) * 2.6 * sg, ny + Math.sin(bike.h) * 2.6 * sg) && isWater(nx, ny));
+  if (blocked) { if (Math.abs(bike.v) > 1.5) sfxThud(Math.abs(bike.v) * 0.5); bike.v *= -0.2; toastOnce('물가에 닿았어요', '보트는 물 위에서만 달려요 · C로 탈것 바꾸기'); }
+  else { bike.x = nx; bike.y = ny; bike.odo += Math.abs(dist); }
+  bike.z += (H(bike.x, bike.y) + 0.05 - bike.z) * Math.min(1, dt * 3);
+  const t = performance.now() / 1000;
+  bike.pitch += (Math.min(0.09, Math.abs(bike.v) * 0.006) + Math.sin(t * 1.7) * 0.012 - bike.pitch) * Math.min(1, dt * 3);
+  bike.lean += (clamp(-yawRate * Math.abs(bike.v) * 0.02, -0.15, 0.15) + Math.sin(t * 1.3) * 0.012 - bike.lean) * Math.min(1, dt * 3);
+  bike.grade = 0; bike.onDeck = false; bike.agl = 0; bike.ghost = false; curRoad = null;
+  if (Math.abs(bike.v) > 0.05) bike.ride += dt;
+}
+// nearest open water (not a single wet pixel) in loaded tiles; returns [x, y, heading along the shore-free direction]
+function findWater(x, y, maxR) {
+  for (let r = 0; r <= maxR; r += 20) {
+    const n = Math.max(1, Math.round(2 * Math.PI * r / 20));
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 2 * Math.PI, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+      if (!isWater(px, py)) continue;
+      let ok = 0, bh = 0, bl = -1;
+      for (let k = 0; k < 8; k++) {
+        const ka = k / 8 * 2 * Math.PI; let L = 0;
+        while (L < 60 && isWater(px + Math.cos(ka) * (L + 6), py + Math.sin(ka) * (L + 6))) L += 6;
+        if (L >= 12) ok++; if (L > bl) { bl = L; bh = ka; }
+      }
+      if (ok >= 5) return [px, py, bh];
+    }
+  }
+  return null;
+}
+const STEP = { bike: stepBike, car: stepCar, plane: stepPlane, boat: stepBoat };
 const toastOnceT = {};
 function toastOnce(a, b) { const now = performance.now(); if (toastOnceT[a] && now - toastOnceT[a] < 4000) return; toastOnceT[a] = now; toast(a, b); }
 
-function placeBike() {
-  M.root.position.set(bike.x, bike.z, -bike.y);
-  M.root.rotation.y = bike.h; M.pitch.rotation.z = bike.pitch; M.roll.rotation.x = bike.lean;
-  const wa = -bike.odo / M.R; M.wf.rotation.z = wa; M.wr.rotation.z = wa;
-  M.crank.rotation.z = -bike.crank; poseRider(M, bike.crank);
-  M.roll.rotation.y = 0;
+// ------------------------------------------------------------------ vehicles
+const VEH = {
+  bike: { name: '따릉이', cam: 6.2, eye: 1.62, look: 1.25, help: 'W/S 페달·브레이크 · A/D 조향 · Shift 질주',
+    hint: '<kbd>W</kbd><kbd>S</kbd> 페달·브레이크 · <kbd>A</kbd><kbd>D</kbd> 조향 · <kbd>Shift</kbd> 질주 · <kbd>Space</kbd> 따릉 · <kbd>C</kbd> 탈것 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 배속 · <kbd>R</kbd> 도로로 · <kbd>T</kbd> 도로명 가리기 · 드래그로 둘러보기' },
+  car: { name: '자동차', cam: 10, eye: 1.3, look: 1.2, help: 'W 가속 · S 브레이크·후진 · A/D 핸들 · Shift 부스트',
+    hint: '<kbd>W</kbd> 가속 · <kbd>S</kbd> 브레이크·후진 · <kbd>A</kbd><kbd>D</kbd> 핸들 · <kbd>Shift</kbd> 부스트 · <kbd>C</kbd> 탈것 · <kbd>R</kbd> 도로로 · <kbd>B</kbd> 건물 통과 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 배속' },
+  plane: { name: '종이비행기', cam: 6.5, eye: 0.3, look: 0.3, help: 'W/S 속도 · A/D 선회 · Space 상승 · X 하강 · B 건물 통과',
+    hint: '<kbd>W</kbd><kbd>S</kbd> 속도 · <kbd>A</kbd><kbd>D</kbd> 선회 · <kbd>Space</kbd> 상승 · <kbd>X</kbd> 하강 · <kbd>Shift</kbd> 고속 · <kbd>B</kbd> 건물 통과 · <kbd>C</kbd> 탈것 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 배속' },
+  boat: { name: '보트', cam: 13, eye: 1.9, look: 1.3, help: 'W 가속 · S 후진 · A/D 방향 · 물 위에서만 달려요',
+    hint: '<kbd>W</kbd> 가속 · <kbd>S</kbd> 후진 · <kbd>A</kbd><kbd>D</kbd> 방향 · <kbd>Shift</kbd> 전속 · <kbd>R</kbd> 가까운 물로 · <kbd>C</kbd> 탈것 · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 배속' },
+};
+const VORDER = ['bike', 'car', 'plane', 'boat'];
+let veh = 'bike', hintT = 0;
+function makeCar() {
+  const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
+  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const paint = L(0xf1f2ee), dark = L(0x22272e), glass = L(0x2a3d52), tyre = L(0x191a1b), rimM = L(0xb7bbbf), accent = L(0x1aa35a);
+  const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; roll.add(b); return b; };
+  box(4.1, 0.6, 1.78, paint, 0, 0.64, 0);
+  box(4.16, 0.16, 1.82, dark, 0, 0.38, 0);
+  box(4.12, 0.07, 1.8, accent, 0, 0.8, 0);
+  const cab = new THREE.BoxGeometry(2.3, 0.62, 1.62), pa = cab.attributes.position;
+  for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 0) { pa.setX(i, pa.getX(i) * 0.74 - 0.12); pa.setZ(i, pa.getZ(i) * 0.88); }
+  cab.computeVertexNormals();
+  const cabin = new THREE.Mesh(cab, glass); cabin.position.set(-0.25, 1.25, 0); cabin.castShadow = true; roll.add(cabin);
+  box(1.62, 0.07, 1.44, paint, -0.37, 1.58, 0);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff4d2 }), tail = new THREE.MeshBasicMaterial({ color: 0x8a1c16 });
+  for (const z of [-0.62, 0.62]) { box(0.05, 0.13, 0.34, lamp, 2.06, 0.76, z); box(0.05, 0.13, 0.3, tail, -2.06, 0.78, z); }
+  const wheels = [], fronts = [];
+  for (const [x, z, front] of [[1.32, 0.82, 1], [1.32, -0.82, 1], [-1.3, 0.82, 0], [-1.3, -0.82, 0]]) {
+    const steerG = new THREE.Group(); steerG.position.set(x, 0.34, z); roll.add(steerG);
+    const spin = new THREE.Group(); steerG.add(spin);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18), tyre); t.rotation.x = Math.PI / 2; t.castShadow = true; spin.add(t);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.25, 6), rimM); rim.rotation.x = Math.PI / 2; spin.add(rim);
+    wheels.push(spin); if (front) fronts.push(steerG);
+  }
+  return { root, pitch, roll, wheels, fronts, tail, R: 0.34 };
+}
+function makePlane() {
+  const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
+  const N = [0.78, 0, 0], LT = [-0.46, 0.08, 0.52], RT = [-0.46, 0.08, -0.52], LR = [-0.46, 0.02, 0.05], RR = [-0.46, 0.02, -0.05], K = [-0.46, -0.17, 0];
+  const tri = [N, LR, LT, N, RT, RR, N, K, LR, N, RR, K].flat();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); g.computeVertexNormals();
+  const paper = new THREE.MeshLambertMaterial({ color: 0xfbfaf4, side: THREE.DoubleSide, flatShading: true });
+  const body = new THREE.Mesh(g, paper); body.castShadow = true; roll.add(body);
+  const fold = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...N, ...LR, ...N, ...RR, ...N, ...K], 3)), new THREE.LineBasicMaterial({ color: 0x9aa3a0 }));
+  roll.add(fold);
+  // a 따릉이-green stripe printed on each wing
+  const sg = new THREE.BufferGeometry(); const s = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
+  const st = [s(N, LT, 0.55), s(N, LR, 0.55), s(N, LR, 0.68), s(N, LT, 0.55), s(N, LR, 0.68), s(N, LT, 0.68), s(N, RT, 0.55), s(N, RR, 0.68), s(N, RR, 0.55), s(N, RT, 0.55), s(N, RT, 0.68), s(N, RR, 0.68)].flat();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(st.map((v, i) => (i % 3 === 1 ? v + 0.004 : v)), 3)); sg.computeVertexNormals();
+  roll.add(new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ color: 0x1aa35a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
+  roll.scale.setScalar(1.7);
+  return { root, pitch, roll };
+}
+function makeBoat() {
+  const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
+  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const hullShape = (k) => { const sh = new THREE.Shape(); sh.moveTo(-2.3 * k, -1 * k); sh.lineTo(1.2 * k, -1 * k); sh.quadraticCurveTo(2.4 * k, -0.8 * k, 2.9 * k, 0); sh.quadraticCurveTo(2.4 * k, 0.8 * k, 1.2 * k, 1 * k); sh.lineTo(-2.3 * k, 1 * k); sh.closePath(); return sh; };
+  const ext = (k, depth, m, y) => { const g = new THREE.ExtrudeGeometry(hullShape(k), { depth, bevelEnabled: false, curveSegments: 8 }); g.rotateX(-Math.PI / 2); const me = new THREE.Mesh(g, m); me.position.y = y; me.castShadow = true; roll.add(me); return me; };
+  ext(1, 0.8, L(0xf4f4f0), -0.3);
+  ext(1.012, 0.12, L(0x1f56a6), 0.18);
+  ext(0.93, 0.05, L(0xb58a5a), 0.5);
+  const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; roll.add(b); return b; };
+  box(0.7, 0.6, 1.1, L(0xf4f4f0), 0.25, 0.85, 0);
+  const ws = box(0.06, 0.42, 1.2, L(0x2a3d52), 0.6, 1.32, 0); ws.rotation.z = 0.45;
+  box(0.5, 0.35, 0.5, L(0x22272e), -0.6, 0.72, 0.35); box(0.5, 0.35, 0.5, L(0x22272e), -0.6, 0.72, -0.35);
+  box(0.4, 0.95, 0.34, L(0x22272e), -2.45, 0.42, 0);
+  // wake: a fading V behind the stern, stays flat on the water (child of root, not of the rolling hull)
+  const wg = new THREE.BufferGeometry();
+  wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.9, 0, 0, -0.9, -1, 0, -2.6, -1, 0, 2.6], 3));
+  wg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 0.55, 1, 1, 1, 0.55, 1, 1, 1, 0, 1, 1, 1, 0], 4));
+  wg.setIndex([0, 1, 2, 0, 2, 3]);
+  const wake = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  wake.position.set(-2.3, 0.06, 0); root.add(wake);
+  return { root, pitch, roll, wake };
+}
+function syncVehUI() {
+  document.querySelectorAll('#veh button').forEach((b) => { const on = b.dataset.veh === veh; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.setAttribute('role', 'radio'); });
+  document.body.classList.remove('v-bike', 'v-car', 'v-plane', 'v-boat'); document.body.classList.add('v-' + veh);
+  $('hint').innerHTML = VEH[veh].hint;
+}
+function showHint(ms) { const h = $('hint'); h.style.opacity = '1'; clearTimeout(hintT); hintT = setTimeout(() => { h.style.opacity = '0'; }, ms); }
+function setVehicle(k, quiet) {
+  if (k === 'boat' && !isWater(bike.x, bike.y)) {
+    const w = findWater(bike.x, bike.y, 3000);
+    if (!w) return false;
+    bike.x = w[0]; bike.y = w[1]; bike.h = w[2]; snapCam = true; camYaw = 0;
+  }
+  const prev = veh; veh = k;
+  for (const kk in MODELS) MODELS[kk].root.visible = kk === k;
+  bike.vh = bike.h; bike.vz = 0; bike.steer = 0; bike.lean = 0;
+  if (k === 'plane') { if (prev !== 'plane') bike.z += 3; bike.v = Math.max(Math.abs(bike.v), 8); bike.onDeck = false; }
+  else if (k === 'boat') { bike.v = 0; bike.onDeck = false; bike.z = H(bike.x, bike.y); }
+  else {
+    if (prev === 'plane' || prev === 'boat') { bike.v = 0; bike.onDeck = false; bike.z = H(bike.x, bike.y); bike.ghost = true; bike.snapPending = true; }
+    if (k === 'bike') bike.v = clamp(bike.v, -1.6, 8);
+  }
+  camDist = VEH[k].cam; snapCam = true;
+  syncVehUI(); showHint(9000);
+  if (!quiet) toast(VEH[k].name, VEH[k].help);
+  updateTiles(true);
+  return true;
+}
+function cycleVehicle() {
+  const n = VORDER[(VORDER.indexOf(veh) + 1) % VORDER.length];
+  if (!setVehicle(n)) { setVehicle('bike', true); toast('보트는 물 근처에서만 탈 수 있어요', '한강 근처에서 다시 골라 보세요 · 따릉이로 돌아왔어요'); }
+}
+
+function placeVehicle() {
+  const Mv = MODELS[veh];
+  let z = bike.z;
+  if (veh === 'plane') z += Math.sin(performance.now() / 420) * 0.08 * (1 - Math.min(1, bike.v / 15));
+  Mv.root.position.set(bike.x, z, -bike.y);
+  Mv.root.rotation.y = bike.h; Mv.pitch.rotation.z = bike.pitch; Mv.roll.rotation.x = bike.lean;
+  if (veh === 'bike') {
+    const wa = -bike.odo / M.R; M.wf.rotation.z = wa; M.wr.rotation.z = wa;
+    M.crank.rotation.z = -bike.crank; poseRider(M, bike.crank); M.roll.rotation.y = 0;
+  } else if (veh === 'car') {
+    const wa = -bike.odo / Mv.R; for (const w of Mv.wheels) w.rotation.z = wa; for (const f of Mv.fronts) f.rotation.y = bike.steer * 0.45;
+    Mv.tail.color.setHex(inp.back && bike.v > 0.3 ? 0xff3b2b : 0x8a1c16);
+  } else if (veh === 'boat') {
+    const sp = Math.abs(bike.v); Mv.wake.visible = sp > 0.8; Mv.wake.scale.set(Math.min(40, 3 + sp * 2.2), 1, 1 + Math.min(1.2, sp * 0.06));
+    Mv.wake.rotation.y = bike.vh - bike.h; Mv.pitch.position.y = Math.sin(performance.now() / 600) * 0.04;
+  }
 }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function updateCamera(dt) {
   const fwd = new THREE.Vector3(Math.cos(bike.h), 0, -Math.sin(bike.h));
   const bpos = new THREE.Vector3(bike.x, bike.z, -bike.y);
-  const fp = camMode === 1;
-  M.headM.visible = M.helmet.visible = M.torso.visible = !fp;
-  for (const k in M.limbs) if (k.startsWith('ua') || k.startsWith('fa')) M.limbs[k].visible = !fp;
+  const fp = camMode === 1, VC = VEH[veh];
+  if (veh === 'bike') {
+    M.headM.visible = M.helmet.visible = M.torso.visible = !fp;
+    for (const k in M.limbs) if (k.startsWith('ua') || k.startsWith('fa')) M.limbs[k].visible = !fp;
+  } else MODELS[veh].root.visible = !fp;
   let want, look;
   if (fp) {
-    want = bpos.clone().add(new THREE.Vector3(0, 1.62, 0)).addScaledVector(fwd, 0.05);
-    const yaw = bike.h + camYaw; look = want.clone().add(new THREE.Vector3(Math.cos(yaw), -0.12 - camPitch * 0.6 + 0.15, -Math.sin(yaw)).multiplyScalar(10));
+    want = bpos.clone().add(new THREE.Vector3(0, VC.eye, 0)).addScaledVector(fwd, veh === 'bike' ? 0.05 : veh === 'car' ? 0.3 : 0.6);
+    const yaw = bike.h + camYaw; look = want.clone().add(new THREE.Vector3(Math.cos(yaw), -0.12 - camPitch * 0.6 + 0.15 + (veh === 'plane' ? Math.tan(bike.pitch) : 0), -Math.sin(yaw)).multiplyScalar(10));
   } else {
     const dist = camMode === 2 ? 70 : camDist, pit = camMode === 2 ? 0.95 : camPitch, yaw = bike.h + camYaw + Math.PI;
     want = bpos.clone().add(new THREE.Vector3(Math.cos(yaw) * Math.cos(pit) * dist, Math.sin(pit) * dist + 1.4, -Math.sin(yaw) * Math.cos(pit) * dist));
     const gh = H(want.x, -want.z) + 1.2; if (want.y < gh) want.y = gh;
-    look = bpos.clone().add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(fwd, camMode === 2 ? 8 : 2.5);
+    if (veh === 'plane') { const b = bldAt(want.x, -want.z); if (b && want.y < b.top + 1.5) want.y = b.top + 1.5; }
+    look = bpos.clone().add(new THREE.Vector3(0, VC.look, 0)).addScaledVector(fwd, camMode === 2 ? 8 : veh === 'car' ? 3.5 : 2.5);
   }
   const k = snapCam ? 1 : 1 - Math.exp(-dt * (fp ? 25 : 7));
   camPos.lerp(want, k); camLook.lerp(look, snapCam ? 1 : 1 - Math.exp(-dt * 12)); snapCam = false;
   camera.position.copy(camPos); camera.lookAt(camLook);
   if (!dragging && performance.now() - lastDrag > 1500 && Math.abs(bike.v) > 1) camYaw *= Math.exp(-dt * 1.5);
   // sun follows
-  sun.target.position.copy(bpos); sun.position.copy(bpos).addScaledVector(SUN_DIR, 400);
+  sun.target.position.set(bike.x, veh === 'plane' ? Math.min(bike.z, H(bike.x, bike.y) + 60) : bike.z, -bike.y); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 400);
   scene.userData.sky.position.copy(camera.position);
+}
+
+// ------------------------------------------------------------------ bridges (named footprints from data/bridges.bin)
+const bridgeHash = new Map(), BCELL = 100, lastBridge = { n: '', t: 0 };
+function indexBridges(list) {
+  for (const b of list) {
+    b.r = b.r.map((r) => Float32Array.from(r)); const bb = [1e9, 1e9, -1e9, -1e9];
+    for (const q of b.r) for (let i = 0; i < q.length; i += 2) { bb[0] = Math.min(bb[0], q[i]); bb[1] = Math.min(bb[1], q[i + 1]); bb[2] = Math.max(bb[2], q[i]); bb[3] = Math.max(bb[3], q[i + 1]); }
+    b.bb = bb; b.isBr = /교$/.test(b.n) && !/호선/.test(b.n);
+    for (let cx = Math.floor(bb[0] / BCELL); cx <= Math.floor(bb[2] / BCELL); cx++) for (let cy = Math.floor(bb[1] / BCELL); cy <= Math.floor(bb[3] / BCELL); cy++) {
+      const k = hk(cx, cy); let a = bridgeHash.get(k); if (!a) bridgeHash.set(k, (a = [])); a.push(b);
+    }
+  }
+}
+function bridgeAt(x, y) {
+  const a = bridgeHash.get(hk(Math.floor(x / BCELL), Math.floor(y / BCELL))); if (!a) return null;
+  let best = null, bs = 1e18;
+  for (const b of a) {
+    if (x < b.bb[0] || x > b.bb[2] || y < b.bb[1] || y > b.bb[3] || !b.r.some((r) => pip(r, x, y))) continue;
+    const sc = (b.isBr ? 0 : 1e9) + b.l; if (sc < bs) { bs = sc; best = b; }
+  }
+  return best;
+}
+// The bridge the player is on / under / low over. Road segments carry the road name (동작대로), so we look up the structure.
+function currentBridge() {
+  if (veh === 'boat') return isWater(bike.x, bike.y) ? bridgeAt(bike.x, bike.y) : null;
+  if (veh === 'plane') return bike.agl < 150 ? bridgeAt(bike.x, bike.y) : null;
+  if (!curRoad || !curRoad.s.r.z) return null;
+  const nm = curRoad.s.r.name; if (/교$/.test(nm)) return null; // the road already is the bridge (잠수교)
+  const b = bridgeAt(bike.x, bike.y); return b && b.n !== nm ? b : null;
 }
 
 // ------------------------------------------------------------------ HUD
@@ -1231,23 +1521,36 @@ const fmtT = (s) => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Mat
 function updateHUD() {
   $('spd').textContent = Math.round(Math.abs(bike.v) * 3.6);
   $('mult').textContent = settings.mult > 1 ? `×${settings.mult} 배속` : '';
-  const gp = bike.grade * 100; const ge = $('grade'); ge.textContent = (gp >= 0 ? '+' : '') + gp.toFixed(1) + '%'; ge.className = gp > 2 ? 'up' : gp < -2 ? 'down' : '';
+  const gp = bike.grade * 100; const ge = $('grade');
+  if (veh === 'plane') { $('gradeL').textContent = '지면 위'; ge.textContent = Math.round(bike.agl) + ' m'; ge.className = ''; }
+  else if (veh === 'boat') { $('gradeL').textContent = '속력'; ge.textContent = (Math.abs(bike.v) * 1.944).toFixed(1) + ' kn'; ge.className = ''; }
+  else { $('gradeL').textContent = '경사'; ge.textContent = (gp >= 0 ? '+' : '') + gp.toFixed(1) + '%'; ge.className = gp > 2 ? 'up' : gp < -2 ? 'down' : ''; }
   $('alt').textContent = Math.round(bike.z) + ' m';
   $('odo').textContent = (bike.odo / 1000).toFixed(2) + ' km';
   $('ride').textContent = fmtT(bike.ride);
   $('mscore').textContent = stats.missions; $('qscore').textContent = `${stats.qOk}/${stats.qAll}`;
   const pl = $('plate'), chips = [];
+  const br = currentBridge();
+  if (br && br.l >= 200 && br.n !== lastBridge.n && !settings.hideNames) toast(br.n, `길이 약 ${br.l.toLocaleString()}m` + (veh === 'boat' ? ' · 다리 아래를 지나요' : curRoad && curRoad.s.r.name ? ` · ${curRoad.s.r.name}` : ''));
+  if (br) { lastBridge.n = br.n; lastBridge.t = performance.now(); } else if (performance.now() - lastBridge.t > 2500) lastBridge.n = '';
   if (curRoad) {
     const r = curRoad.s.r; pl.classList.remove('off');
-    const hidden = settings.hideNames && r.name;
+    const hidden = settings.hideNames && (r.name || br);
     pl.classList.toggle('hidden-name', !!hidden);
-    $('pname').textContent = hidden ? '? ? ?' : (r.name || '이름 없는 길');
-    $('pcls').textContent = CLS_NAME[r.cls] || '도로';
+    $('pname').textContent = hidden ? '? ? ?' : br ? br.n : (r.name || '이름 없는 길');
+    $('pcls').textContent = br && r.name && !hidden ? `${r.name} · 교량` : (CLS_NAME[r.cls] || '도로');
     if (r.fl & 4) chips.push(['일방통행', '']); if (r.z) chips.push(['교량', '']); if (r.fl & 8) chips.push(['연결로', '']);
     if (r.cls <= 2) chips.push(['자동차 전용', 'warn']); if (r.cls === 13) chips.push(['자전거 우선', '']);
+  } else if (veh === 'boat') {
+    pl.classList.remove('off'); pl.classList.toggle('hidden-name', !!(settings.hideNames && br));
+    $('pname').textContent = br ? (settings.hideNames ? '? ? ?' : br.n + ' 아래') : '물 위'; $('pcls').textContent = br ? '교량 아래' : '수상';
+  } else if (veh === 'plane' && bike.agl >= 80) {
+    pl.classList.add('off'); pl.classList.remove('hidden-name'); $('pname').textContent = br && !settings.hideNames ? br.n + ' 상공' : '비행 중'; $('pcls').textContent = '상공';
   } else { pl.classList.add('off'); pl.classList.remove('hidden-name'); $('pname').textContent = '도로 밖'; $('pcls').textContent = '—'; }
   if (Math.abs(gp) >= 6) chips.push([gp > 0 ? `급경사 오르막` : `급경사 내리막`, 'warn']);
-  if (bike.ghost) chips.push(['통과 모드', 'warn']);
+  if (bike.ghost && settings.collide) chips.push(['통과 모드', 'warn']);
+  if (!settings.collide) chips.push(['건물 통과', 'warn']);
+  if (veh === 'plane' && bike.v < 0.5) chips.push(['정지 비행', '']);
   const ce = $('chips'); ce.textContent = '';
   for (const [t, c] of chips) { const s = document.createElement('span'); s.className = 'chip ' + c; s.textContent = t; ce.append(s); }
   if (frame % 30 === 0) {
@@ -1262,7 +1565,7 @@ function updateHUD() {
     const dx = mission.x - bike.x, dy = mission.y - bike.y, d = Math.hypot(dx, dy);
     $('mdist').textContent = d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
     const rel = Math.atan2(dy, dx) - bike.h; $('marrow').style.transform = `rotate(${-rel}rad)`;
-    if (d < 22) {
+    if (d < 22 && (veh !== 'plane' || bike.agl < 30)) {
       const dt = (performance.now() - mission.t0) / 1000; stats.missions++; store.set('stats', stats);
       toast('반납 완료!', `${mission.name} · ${fmtT(dt)} · 직선거리 ${(mission.d0 / 1000).toFixed(2)}km`); sfxJingle();
       mission = null; $('mission').hidden = true;
@@ -1315,8 +1618,9 @@ const KIND = {
   subway: ['지하철역', '#1f56a6', 'M'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
   school: ['학교', '#a77d00', '학'], univ: ['대학교', '#a77d00', '대'], park: ['공원', '#2c7a45', '공'], bike: ['따릉이 대여소', '#1aa35a', '따'],
   hospital: ['병원', '#b3261e', '병'], peak: ['산', '#6b5136', '산'], bldg: ['건물', '#4f5a62', '건'],
+  mart: ['대형마트', '#d9480f', '마'], dept: ['백화점·아울렛', '#5f3dc4', '백'], kinder: ['유치원·어린이집', '#e8590c', '유'], library: ['도서관', '#5c7cfa', '도'],
 };
-const KORD = { subway: 0, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, bike: 7, hospital: 8, peak: 9, bldg: 10 };
+const KORD = { subway: 0, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, bike: 12, peak: 13, bldg: 14 };
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
 let searchIdx = null, selIdx = 0, lastRes = [];
 function runSearch(q) {
@@ -1511,13 +1815,41 @@ function audioInit() {
   const cl = c.createBuffer(1, Math.floor(c.sampleRate * 0.012), c.sampleRate), cd = cl.getChannelData(0);
   for (let i = 0; i < cd.length; i++) cd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.0012));
   SND.click = cl; SND.clickHP = filt('highpass', 2500); SND.clickHP.connect(SND.sfx);
+  // engine for car / boat: sawtooth + sub square through a lowpass
+  SND.engO = c.createOscillator(); SND.engO.type = 'sawtooth'; SND.engO.frequency.value = 40;
+  SND.engO2 = c.createOscillator(); SND.engO2.type = 'square'; SND.engO2.frequency.value = 20;
+  SND.engF = filt('lowpass', 500, 1.2); SND.engG = gain0(); const e2 = c.createGain(); e2.gain.value = 0.35;
+  SND.engO.connect(SND.engF); SND.engO2.connect(e2); e2.connect(SND.engF); chain(SND.engF, SND.engG, SND.sfx); SND.engO.start(); SND.engO2.start();
   SND.tickPh = 0; SND.crankPh = 0; SND.groove = 0; SND.thudT = 0; SND.traffic = 0; SND.water = 0;
-  startMusic();
+  loadPlaylist().then((ok) => { if (!ok) startMusic(); });
+}
+// Real music: drop audio files into web/music/ and list them in web/music/playlist.json
+// (["a.mp3", ...] or [{"file": "a.mp3", "title": "곡 제목"}, ...]). Without it the synth loop plays.
+async function loadPlaylist() {
+  let list;
+  try { const r = await fetch('music/playlist.json', { cache: 'no-cache' }); if (!r.ok) return false; list = await r.json(); } catch (e) { return false; }
+  list = (Array.isArray(list) ? list : []).map((t) => (typeof t === 'string' ? { file: t } : t)).filter((t) => t && t.file);
+  if (!list.length) return false;
+  const c = SND.ctx, el = new Audio(); el.preload = 'auto';
+  c.createMediaElementSource(el).connect(SND.music);
+  for (let i = list.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [list[i], list[j]] = [list[j], list[i]]; }
+  let i = 0, fails = 0;
+  const play = () => {
+    const t = list[i % list.length]; el.src = 'music/' + t.file.split('/').map(encodeURIComponent).join('/');
+    SND.trackTitle = t.title || t.file.replace(/\.[a-z0-9]+$/i, ''); $('trk').textContent = SND.trackTitle;
+    if (settings.music && !document.hidden) el.play().catch(() => {});
+  };
+  el.onended = () => { fails = 0; i++; play(); };
+  el.onerror = () => { if (++fails < list.length) { i++; play(); } };
+  SND.track = el; SND.nextTrack = () => { i++; play(); toast('♪ ' + SND.trackTitle); };
+  $('trkRow').hidden = false; play();
+  return true;
 }
 function applyAudioSettings() {
   if (!SND.ctx) return; const t = SND.ctx.currentTime;
   SND.master.gain.setTargetAtTime(settings.mute ? 0 : 1, t, 0.05);
-  SND.music.gain.setTargetAtTime(settings.music ? 0.5 : 0, t, 0.3);
+  SND.music.gain.setTargetAtTime(settings.music ? (SND.track ? 0.8 : 0.5) : 0, t, 0.3);
+  if (SND.track) { if (settings.music && !settings.mute) SND.track.play().catch(() => {}); else SND.track.pause(); }
   SND.sfx.gain.setTargetAtTime(settings.sfx ? 1 : 0, t, 0.05);
 }
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
@@ -1584,16 +1916,27 @@ function chirp(t) {
 }
 function audioUpdate(dt) {
   const c = SND.ctx; if (!c || c.state !== 'running') return;
-  const now = c.currentTime, v = openOv ? 0 : Math.abs(bike.v), pedal = !openOv && !!inp.fwd;
+  const now = c.currentTime, v = openOv ? 0 : Math.abs(bike.v), isBike = veh === 'bike', pedal = !openOv && !!inp.fwd && isBike;
   const sm = (p, val, tc = 0.08) => p.setTargetAtTime(val, now, tc);
-  sm(SND.windG.gain, Math.min(0.45, 0.009 * v * v)); sm(SND.windF.frequency, 220 + v * 85);
+  if (veh === 'plane') { sm(SND.windG.gain, openOv ? 0 : Math.min(0.5, 0.03 + 0.00016 * v * v)); sm(SND.windF.frequency, 260 + v * 22); }
+  else { sm(SND.windG.gain, Math.min(0.45, (veh === 'car' ? 0.0011 : 0.009) * v * v)); sm(SND.windF.frequency, 220 + Math.min(v, 12) * 85); }
   const cls = curRoad ? curRoad.s.r.cls : 15, rough = cls === 15 || cls === 12 ? 2.6 : cls >= 10 ? 1.4 : 1;
-  sm(SND.tyreG.gain, Math.min(0.07, 0.0055 * v) * rough); sm(SND.tyreF.frequency, rough > 2 ? 500 : 900);
+  const onWheels = isBike || veh === 'car';
+  sm(SND.tyreG.gain, onWheels ? Math.min(veh === 'car' ? 0.09 : 0.07, (veh === 'car' ? 0.003 : 0.0055) * v) * rough : 0); sm(SND.tyreF.frequency, veh === 'car' ? 420 : rough > 2 ? 500 : 900);
   sm(SND.chainG.gain, pedal && v > 0.3 ? 0.01 + v * 0.0018 : 0, 0.05);
-  sm(SND.brakeG.gain, !openOv && inp.back && bike.v > 1.5 ? Math.min(0.045, bike.v * 0.007) : 0, 0.03);
+  sm(SND.brakeG.gain, isBike && !openOv && inp.back && bike.v > 1.5 ? Math.min(0.045, bike.v * 0.007) : 0, 0.03);
+  if (!openOv && (veh === 'car' || veh === 'boat')) {
+    const thr = inp.fwd ? 1 : 0; let f, cut, gn;
+    if (veh === 'car') {
+      const G = [0, 4.5, 9, 14, 20, 27, 40]; let gi = 1; while (gi < G.length - 1 && v > G[gi]) gi++;
+      const rpm = 0.22 + 0.78 * Math.min(1, (v - G[gi - 1]) / (G[gi] - G[gi - 1]));
+      f = 34 + rpm * 58 + thr * 5; cut = 260 + rpm * 900 + thr * 500; gn = 0.05 + thr * 0.05 + rpm * 0.02;
+    } else { f = 30 + v * 2.6 + thr * 4; cut = 300 + v * 45 + thr * 300; gn = 0.045 + thr * 0.06; }
+    sm(SND.engO.frequency, f, 0.06); sm(SND.engO2.frequency, f / 2, 0.06); sm(SND.engF.frequency, cut, 0.08); sm(SND.engG.gain, gn, 0.12);
+  } else sm(SND.engG.gain, 0, 0.1);
   SND.groove += ((v > 1.2 ? 1 : 0.25) - SND.groove) * Math.min(1, dt * 0.5);
-  sm(SND.drums.gain, SND.groove * 0.85, 0.3);
-  if (!pedal && v > 0.5) {
+  if (SND.drums) sm(SND.drums.gain, SND.groove * 0.85, 0.3);
+  if (isBike && !pedal && v > 0.5) {
     SND.tickPh += v / (2 * Math.PI * 0.33) * 24 * dt;
     let n = 0;
     while (SND.tickPh >= 1 && n < 5) {
@@ -1609,16 +1952,20 @@ function audioUpdate(dt) {
   }
   if (frame % 10 === 0) {
     const [d, mc] = nearestMajor(bike.x, bike.y, 90);
-    SND.traffic = d < 90 ? Math.pow(1 - d / 90, 1.6) * (mc <= 2 ? 0.32 : 0.22) : 0;
+    SND.traffic = (d < 90 ? Math.pow(1 - d / 90, 1.6) * (mc <= 2 ? 0.32 : 0.22) : 0) * Math.max(0, 1 - bike.agl / 120);
     let wn = 0; for (const [ox, oy] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]]) if (maskAt(bike.x + ox, bike.y + oy) & 1) wn++;
-    SND.water = wn / 5 * 0.05;
+    SND.water = veh === 'boat' ? 0.06 + Math.min(0.12, v * 0.008) : wn / 5 * 0.05 * Math.max(0, 1 - bike.agl / 150);
   }
   sm(SND.trafG.gain, SND.traffic, 0.6); sm(SND.waterG.gain, SND.water, 0.8);
-  if ((maskAt(bike.x, bike.y) & 6) && Math.random() < dt * 0.55) chirp(now + Math.random() * 0.2);
+  if ((maskAt(bike.x, bike.y) & 6) && bike.agl < 40 && veh !== 'car' && Math.random() < dt * 0.55) chirp(now + Math.random() * 0.2);
 }
 function sfxThud(v) {
   if (!SND.ctx || performance.now() - SND.thudT < 400) return; SND.thudT = performance.now(); const t = SND.ctx.currentTime;
   tone(SND.sfx, 'sine', 75, t, 0.004, Math.min(0.5, 0.15 + v * 0.06), 0.25); noiseHit(SND.sfx, t, 400, 1, 0.12, 0.12);
+}
+function sfxHorn() {
+  if (!SND.ctx || performance.now() - (SND.hornT || 0) < 350) return; SND.hornT = performance.now(); const t = SND.ctx.currentTime;
+  for (const f of [392, 494]) tone(SND.sfx, 'square', f, t, 0.01, 0.05, 0.32);
 }
 function sfxJingle() {
   if (!SND.ctx) return; const t = SND.ctx.currentTime;
@@ -1632,22 +1979,27 @@ function playBell() {
 }
 
 // ------------------------------------------------------------------ input
-const KEYMAP = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint' };
+const KEYMAP = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyX: 'down' };
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (!started) return;
   if (openOv) { if (e.code === 'Escape' || (e.code === 'KeyM' && openOv === 'mapOv')) closeOv(); return; }
+  if (e.code === 'Space' && veh === 'plane') { inp.up = 1; e.preventDefault(); return; }
   if (KEYMAP[e.code]) { inp[KEYMAP[e.code]] = 1; e.preventDefault(); return; }
-  if (e.repeat) return;
+  if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
   switch (e.code) {
-    case 'Space': playBell(); e.preventDefault(); break;
+    case 'Space': if (veh === 'bike') playBell(); else if (veh === 'car') sfxHorn(); e.preventDefault(); break;
+    case 'KeyC': cycleVehicle(); break;
     case 'KeyV': camMode = (camMode + 1) % 3; snapCam = true; toast(['3인칭 시점', '1인칭 시점', '드론 시점'][camMode]); break;
     case 'KeyM': showOv('mapOv'); break;
     case 'KeyF': case 'Slash': e.preventDefault(); showOv('searchOv'); break;
     case 'KeyN': startMission(); break;
     case 'KeyQ': startQuiz(); break;
     case 'KeyO': showOv('setOv'); break;
-    case 'KeyR': if (snapToRoad(80)) toast('가까운 도로로 이동했어요'); break;
+    case 'KeyR':
+      if (veh === 'boat') { const w = findWater(bike.x, bike.y, 1500); if (w) { bike.x = w[0]; bike.y = w[1]; bike.h = bike.vh = w[2]; bike.v = 0; snapCam = true; toast('넓은 물로 옮겼어요'); } }
+      else if (snapToRoad(80)) { if (veh === 'plane') bike.z = Math.max(bike.z, H(bike.x, bike.y) + 8); toast('가까운 도로로 이동했어요'); }
+      break;
     case 'KeyT': setSetting('hideNames', settings.hideNames ? 0 : 1); toast(settings.hideNames ? '도로명 가리기 켬' : '도로명 보이기', settings.hideNames ? '표지판을 보며 외워 보세요' : ''); break;
     case 'KeyU': setSetting('music', settings.music ? 0 : 1); toast(settings.music ? '배경음악 켬' : '배경음악 끔'); break;
     case 'KeyB': setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드'); break;
@@ -1657,7 +2009,13 @@ addEventListener('keydown', (e) => {
     case 'Digit3': setSetting('mult', 8); toast('8× 배속', '넓게 둘러볼 때 좋아요'); break;
   }
 });
-addEventListener('keyup', (e) => { if (KEYMAP[e.code]) inp[KEYMAP[e.code]] = 0; });
+addEventListener('keyup', (e) => { if (KEYMAP[e.code]) inp[KEYMAP[e.code]] = 0; if (e.code === 'Space') inp.up = 0; });
+document.querySelectorAll('#veh button').forEach((b) => (b.onclick = () => {
+  if (!started || b.dataset.veh === veh) return;
+  if (!setVehicle(b.dataset.veh)) toast('보트는 물 근처에서만 탈 수 있어요', '한강 근처로 이동한 뒤 다시 골라 보세요');
+  canvas.focus();
+}));
+$('trkNext').onclick = () => SND.nextTrack?.();
 addEventListener('blur', () => { for (const k in inp) inp[k] = 0; });
 {
   let px = 0, py = 0;
@@ -1674,7 +2032,7 @@ $('mrot').onclick = () => { setSetting('miniRot', settings.miniRot ? 0 : 1); $('
 $('msnd').onclick = () => { audioInit(); setSetting('mute', settings.mute ? 0 : 1); toast(settings.mute ? '소리 끔' : '소리 켬'); };
 $('msnd').textContent = settings.mute ? '✕' : '♪';
 uEst.value = settings.estTint;
-document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) SND.ctx.suspend(); else if (started) SND.ctx.resume(); }); toast(settings.miniRot ? '미니맵: 진행 방향 위로' : '미니맵: 북쪽 위로'); };
+document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) { SND.ctx.suspend(); SND.track?.pause(); } else if (started) { SND.ctx.resume(); applyAudioSettings(); } }); toast(settings.miniRot ? '미니맵: 진행 방향 위로' : '미니맵: 북쪽 위로'); };
 $('mrot').textContent = settings.miniRot ? '⇧' : 'N';
 if (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window) {
   $('touch').classList.add('on');
@@ -1702,10 +2060,15 @@ function loop(now) {
   const ct = tileAt(bike.x, bike.y), ready = ct && ct.state === 'ready';
   $('loadpill').hidden = !(started && (!ready || buildQueue.length > 3));
   if (started && ready && !openOv) {
-    if (bike.snapPending) { bike.snapPending = false; snapToRoad(60); }
-    stepBike(dt);
+    if (bike.snapPending) {
+      bike.snapPending = false;
+      if (veh === 'boat') {
+        if (!isWater(bike.x, bike.y)) { const w = findWater(bike.x, bike.y, 3000); if (w) { bike.x = w[0]; bike.y = w[1]; bike.h = bike.vh = w[2]; snapCam = true; } else { setVehicle('bike', true); toast('근처에 물이 없어 따릉이로 바꿨어요'); } }
+      } else if (veh !== 'plane') snapToRoad(60);
+    }
+    STEP[veh](dt);
   }
-  placeBike(); updateCamera(dt);
+  placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
   if (frame % 10 === 0) updateLabels();
   if (frame % 4 === 0) { updateHUD(); drawMini(); }
@@ -1723,8 +2086,8 @@ async function boot(hotData) {
     P('지도 정보…');
     META = await (await fetch('data/meta.json')).json();
     P('지형 고도 불러오는 중…');
-    const [demBuf, admBuf, srchBuf, img] = await Promise.all([
-      fetchBin('data/dem.bin'), fetchBin('data/admin.bin'), fetchBin('data/search.bin'),
+    const [demBuf, admBuf, srchBuf, brBuf, img] = await Promise.all([
+      fetchBin('data/dem.bin'), fetchBin('data/admin.bin'), fetchBin('data/search.bin'), fetchBin('data/bridges.bin').catch(() => null),
       new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = 'data/overview.jpg'; }),
     ]);
     DEM = decodeDem(demBuf); OVIMG = img;
@@ -1734,6 +2097,7 @@ async function boot(hotData) {
       return { n: a.n, s: a.s, a: a.a, r, bb };
     });
     SEARCH = JSON.parse(new TextDecoder().decode(srchBuf));
+    if (brBuf) indexBridges(JSON.parse(new TextDecoder().decode(brBuf)));
     buildFar();
   } catch (e) { console.error(e); P('데이터를 불러오지 못했어요. 새로고침해 주세요. (' + e.message + ')'); return; }
   const saved = hotData && hotData.pos ? hotData.pos : store.get('pos', null);
@@ -1753,10 +2117,11 @@ async function boot(hotData) {
   waitReady();
   go.onclick = () => {
     started = true; $('start').hidden = true; canvas.focus(); audioInit(); playBell();
-    setTimeout(() => { $('hint').style.opacity = '0'; }, 14000);
+    showHint(14000);
   };
 }
-window.__ddr = { bike, tiles, get admin() { return curAdmin; }, roadAt, H, teleport, setCam: (m) => { camMode = m; snapCam = true; } };
+syncVehUI();
+window.__ddr = { bike, tiles, inp, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, findWater, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

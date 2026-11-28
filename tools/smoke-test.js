@@ -1,12 +1,15 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
-const OUT = process.env.OUT;
+const OUT = process.env.OUT || 'shots';
+const path = require('path');
+// three is fetched from jsDelivr by the page; serve a local copy instead (exports map blocks require.resolve on the file)
+const THREE_JS = process.env.THREE_JS || path.join(path.dirname(require.resolve('three')), 'three.module.min.js');
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('CONSOLE', m.type(), m.text().slice(0, 300)); });
   p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
-  await p.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: fs.readFileSync('process.env.THREE_JS || require.resolve('three/build/three.module.min.js')'), contentType: 'application/javascript' }));
+  await p.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ body: fs.readFileSync(THREE_JS), contentType: 'application/javascript' }));
   await p.route('https://fonts.**', (r) => r.abort());
   const t0 = Date.now();
   await p.goto('http://localhost:8765/');

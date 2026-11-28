@@ -148,6 +148,25 @@ with gzip.open(f'{OUT}/dem.bin', 'wb', 9) as f:
     f.write(struct.pack('<I', len(hdr)) + hdr + dq.astype('<i2').tobytes())
 log('dem written', os.path.getsize(f'{OUT}/dem.bin'))
 
+# ---------------------------------------------------------------- water clearance for bridge decks
+# Bridge z used to be a straight line between the DEM at both ends, which left Han river decks ~1 m above the water.
+# Over water we now demand clearance that grows with distance to the shore (wide river → ~14 m, stream → ~4 m).
+_gw, _rw = load('water', ['geometry', 'class'])
+water_r = raster_mask([g for g, r in zip(_gw, _rw) if r['class'] != 'swimming_pool'])
+wdist = ndimage.distance_transform_edt(water_r) * STEP
+del _gw, _rw
+BRIDGE_SLOPE = 0.045
+def deck_profile(pts, z):
+    ix = np.clip(np.round((pts[:, 0] - XMIN) / STEP).astype(int), 0, NX - 1)
+    iy = np.clip(np.round((pts[:, 1] - YMIN) / STEP).astype(int), 0, NY - 1)
+    d = wdist[iy, ix]
+    if not (d > 0).any(): return z
+    need = np.where(d > 0, H(pts[:, 0], pts[:, 1]) + np.clip(4 + d * 0.06, 4, 14), -1e9)
+    dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+    env = (need[None, :] - BRIDGE_SLOPE * np.abs(dd[:, None] - dd[None, :])).max(axis=1)
+    return np.maximum(z, env)
+log('water raster for bridges', water_r.mean())
+
 # ---------------------------------------------------------------- tile store
 class Tile:
     __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts')
@@ -227,7 +246,7 @@ for g, r in zip(geoms, rows):
             dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
             L = dd[-1] if dd[-1] > 0 else 1
             h0 = float(H(pts[0, 0], pts[0, 1])); h1 = float(H(pts[-1, 0], pts[-1, 1]))
-            z = h0 + (h1 - h0) * dd / L
+            z = deck_profile(pts, h0 + (h1 - h0) * dd / L)
         if name and cls < 20 and not (fl & 2):
             L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
             mid = len(pts) // 2
@@ -460,12 +479,32 @@ for g, r in zip(g_p, r_p):
             search.append([nm, 'school', round(g.x), round(g.y)])
 log('places done; schools', len(seen[4]))
 
+# places: 입지 POIs (Overture's Korean coverage is partial — public-data APIs will replace these later)
+# kinds: 7 hospital (shared with land_use), 13 large mart, 14 department store/outlet, 15 kindergarten/daycare, 16 library
+MART = re.compile(r'^(이마트(?!\s*(24|에브리데이))|홈플러스(?!\s*익스프레스)|롯데마트|코스트코|트레이더스|(농협\s*)?하나로마트)')
+npoi = collections.Counter()
+for g, r in zip(g_p, r_p):
+    if g is None or g.geom_type != 'Point': continue
+    nm = pick_name(r['names']); bc = r['basic_category']; conf = r['confidence'] or 0
+    if not nm or conf < 0.5: continue
+    kind = st = None
+    if MART.search(nm): kind, st = 13, 'mart'
+    elif bc == 'department_store' and re.search('백화점|아울렛', nm): kind, st = 14, 'dept'
+    elif bc == 'hospital' and nm.endswith('병원'): kind, st = 7, 'hospital'
+    elif bc == 'preschool' and re.search('(유치원|어린이집)$', nm): kind, st = 15, 'kinder'
+    elif bc == 'library' and '도서관' in nm: kind, st = 16, 'library'
+    if kind and dedupe_add(seen[kind], kind, nm, g.x, g.y, 150):
+        tiles[tkey(g.x, g.y)].pts.append((kind, nm, g.x, g.y, 0))
+        search.append([nm, st, round(g.x), round(g.y)]); npoi[st] += 1
+log('poi', dict(npoi))
+
 # ---------------------------------------------------------------- admin
 g_d, r_d = load('division_area', ['geometry', 'subtype', 'names', 'admin_level'])
 REG_SHORT = {'서울특별시': '서울', '인천광역시': '인천', '경기도': '경기'}
 regions = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'region']
 counties = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'county']
-locs = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'locality']
+locs = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'locality'
+        and not re.fullmatch(r'\d+\s*(통|반)', r['names']['primary'] or '')]  # 통/반 sub-units clutter the sky
 admin = []
 bbox_poly = shapely.box(XMIN, YMIN, XMAX, YMAX)
 for g, nm in locs:
@@ -611,3 +650,7 @@ for t in tiles.values():
 arr = np.asarray(img).astype(np.float32) * (0.55 + 0.45 * np.asarray(hsimg).astype(np.float32)[..., None] / 255)
 Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(f'{OUT}/overview.jpg', quality=84, optimize=True)
 log('overview written', os.path.getsize(f'{OUT}/overview.jpg'))
+
+# ---------------------------------------------------------------- named bridge footprints (separate script, needs raw/infra.parquet)
+import runpy
+runpy.run_path(str(ROOT / 'tools' / 'build_bridges.py'), run_name='__main__')
