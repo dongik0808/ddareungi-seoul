@@ -9,6 +9,9 @@
   `PYTHON=$PWD/.venv/Scripts/python bash tools/fetch_all.sh && .venv/Scripts/python tools/build.py` (raw/ 는 git 제외, 다운로드 ~5분, 빌드 ~45초).
   build.py 끝에서 `tools/build_bridges.py`(교량 이름 → `bridges.bin`)도 자동 실행.
 - 브라우저 테스트: Playwright + 설치된 Chrome(`channel: 'chrome'`), three 는 jsDelivr 요청을 로컬 파일로 route. `tools/smoke-test.js` 참고.
+- 실거래가: 키는 `.env`(또는 `.env.txt`)의 `DATA_GO_KR_KEY` (git 제외, 화면·로그에 출력 금지).
+  `.venv/Scripts/python tools/fetch_rtms.py [개월=36]` → `raw/rtms/` 캐시, `tools/build_rtms.py` → `web/data/rtms.bin` + `web/data/rtms/{구코드}.bin`.
+  빌드 스크립트는 `RTMS_RAW`/`RTMS_OUT` 환경변수로 경로를 바꿀 수 있다(합성 데이터 테스트용).
 - 아티팩트 패키징: `./tools/package_artifact.sh` → `dist/artifact/`
 
 ## 아키텍처 (web/index.html 단일 파일)
@@ -28,6 +31,9 @@
   NPC 차·버스(`TRAF.cars`, InstancedMesh)는 차선 오프셋·일방통행·앞차·적신호·플레이어를 지킴. 보행자는 보도/도로 가장자리. 설정 '교통량'(0/1/2).
 - 미션(N): 탈것별 — 따릉이 대여소 반납 · 자동차 택시(역까지, 정차해야 완료) · 보트 한강 다리 투어(`HAN_BRIDGES` 3곳 아래 순서대로) · 종이비행기 옥상 착륙. 신호위반·충돌로 별점.
 - 신호위반: 타일별 `t.stops`(정지선) 를 적신호에 넘으면 `checkViolations()` 가 경고·카운트(차·따릉이). NPC 는 비신호 교차로에서 큰길·먼저 온 차에 양보.
+- 실거래가(`RT`): 좌표 없는 국토부 자료를 build_rtms.py 가 Overture 장소 주소의 지번 → 같은 구의 단지 경계·장소·건물 이름(동 일치 가산) 순으로 위치를 맞춤. 못 맞춘 단지는 x=null.
+  단지 위 시세 라벨(3.3㎡당 가격 구간별 색, `LST.price0..4`, 텍스트 '이름	가격'은 두 색), 단지 경계에 들어가면 임장 카드(`#imj`, I 키로 고정)가 열리고 구별 상세 파일을 그때 불러옴.
+  카드의 입지 정보는 search.bin 의 역·학교·마트·병원·공원·도서관·대여소까지 직선거리.
 - POI(점 kind): 1 대여소 2 역 3 단지 4 학교 5 대학 6 공원 7 병원 8 산 9 동 10 건물명 11 아파트 동번호 12 나무 13 대형마트 14 백화점 15 유치원·어린이집 16 도서관.
 
 ## 알려진 한계 / 다음 할 일 후보

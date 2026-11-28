@@ -59,6 +59,35 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 #mission .mn { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
 #mission .md { font-family: var(--f-num); font-size: 13px; color: var(--muted); grid-column: 1; }
 #marrow { grid-row: 2 / span 2; grid-column: 2; width: 38px; height: 38px; border-radius: 50%; background: var(--ddr); display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; transition: transform .1s linear; }
+#imj { width: 316px; box-sizing: border-box; max-height: max(240px, calc(100vh - 425px - var(--safe-t) - var(--safe-b))); overflow: auto; background: rgba(14,21,18,.88); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 8px; font-size: 12.5px; overscroll-behavior: contain; }
+#imj .ih { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+#imj .in { font-family: var(--f-display); font-size: 20px; line-height: 1.15; }
+#imj .is { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+#imj .areas { display: flex; flex-wrap: wrap; gap: 4px; }
+#imj .areas button { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--paper); }
+#imj .areas button span { color: var(--muted); }
+#imj .areas button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+#imj .areas button.on span { color: #4b5a50; }
+#imj .areas.sib button.on { background: var(--ddr); border-color: var(--ddr); color: #fff; }
+#imj .kp { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#imj .kp div { background: rgba(255,255,255,.05); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+#imj .kp small { display: block; color: var(--muted); font-size: 10.5px; }
+#imj .kp b { font-family: var(--f-num); font-size: 15px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#imj .kp i { font-style: normal; font-size: 10.5px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#imjChart { width: 100%; height: auto; aspect-ratio: 600 / 220; display: block; }
+#imj .lg { font-size: 10.5px; color: var(--muted); display: flex; gap: 4px; align-items: center; margin-top: -4px; }
+#imj .lg span { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-left: 6px; }
+#imj .lg .d1 { background: #4cd787; margin-left: 0; } #imj .lg .d2 { background: #74a9ff; } #imj .lg .d3 { background: #f2b134; border-radius: 2px; height: 3px; }
+#imj .sec { font-size: 10.5px; color: var(--ddr); letter-spacing: .06em; margin-top: 2px; }
+#imj .deals { display: grid; grid-template-columns: auto auto 1fr auto; gap: 2px 10px; font-family: var(--f-num); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#imj .deals span:nth-child(4n) { color: var(--amber); font-family: var(--f-body); font-size: 10.5px; }
+#imj .deals .cx { text-decoration: line-through; color: var(--muted); }
+#imj .loc { display: grid; gap: 3px; }
+#imj .loc div { display: flex; justify-content: space-between; gap: 8px; }
+#imj .loc span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#imj .loc span:last-child { color: var(--muted); white-space: nowrap; font-size: 11.5px; }
+#imj .row .btn { padding: 5px 10px; font-size: 12px; }
+#imj .src { font-size: 10px; color: rgba(242,245,240,.45); line-height: 1.4; }
 #mission .mx { grid-column: 1 / -1; justify-self: start; margin-top: 4px; font-size: 11px; background: none; border: 0; color: var(--muted); padding: 0; text-decoration: underline; }
 
 /* bottom-left: gauges */
@@ -172,6 +201,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   #tl { max-width: calc(100vw - 160px); }
   .guide .dong { font-size: 20px; } .plate .pname { font-size: 17px; }
   #mini { width: 128px; height: 128px; } #mission { width: 150px; }
+  #imj { width: min(280px, calc(100vw - 24px)); max-height: 46vh; }
   .spd b { font-size: 34px; }
   .gauge { padding: 8px 10px; gap: 2px 10px; }
   #br { grid-template-columns: repeat(3, auto); } .act { min-width: 50px; padding: 5px 6px; } .act kbd { display: none; }
@@ -206,6 +236,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="md" id="mdist">-</div>
     <button class="mx" id="mcancel">미션 취소</button>
   </div>
+  <div id="imj" hidden aria-live="polite"></div>
 </div>
 
 <div class="hud" id="bl">
@@ -262,7 +293,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
-      <div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div>
+      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -305,6 +336,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow" id="trkRow" hidden><div>지금 나오는 곡<small id="trk">-</small></div><button class="btn" id="trkNext">다음 곡</button></div>
     <div class="setrow"><div>자전거·거리 효과음<small>페달, 체인, 바람, 차 소리, 새소리</small></div><div class="seg" data-set="sfx"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>추정 높이 건물<small>높이 정보가 없어 층수를 추정한 건물을 흐리게 칠해요</small></div><div class="seg" data-set="estTint"><button data-v="0">구분 안 함</button><button data-v="1">흐리게</button></div></div>
+    <div class="setrow"><div>아파트 시세<small>단지 위 실거래가 라벨과 임장 카드 (I 키)</small></div><div class="seg" data-set="price"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
     <div class="setrow"><div>교통량<small>차·버스·보행자·신호등. 느리면 줄이세요</small></div><div class="seg" data-set="traffic"><button data-v="0">없음</button><button data-v="1">보통</button><button data-v="2">많이</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -323,7 +355,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1 }, store.get('settings', {}));
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -982,8 +1014,8 @@ const LST = {
 function makeLabelTex(text, stName) {
   const S = LST[stName], dpr = 2, c = document.createElement('canvas'), g = c.getContext('2d');
   const fs = S.size * dpr, font = `${S.weight} ${fs}px ${S.font || FONT}`; g.font = font;
-  const txt = (S.pre || '') + text;
-  const tw = g.measureText(txt).width, iw = S.icon ? fs * 1.35 : 0, pad = S.pad * dpr;
+  const [txt, txt2] = ((S.pre || '') + text).split('	'), sp2 = txt2 ? g.measureText(' ').width : 0;
+  const tw = g.measureText(txt).width + (txt2 ? sp2 + g.measureText(txt2).width : 0), iw = S.icon ? fs * 1.35 : 0, pad = S.pad * dpr;
   const w = Math.ceil(tw + pad * 2 + iw + 4), h = Math.ceil(fs * 1.75 + 4);
   c.width = w; c.height = h; g.font = font; g.textBaseline = 'middle';
   if (S.bg) { g.fillStyle = S.bg; g.strokeStyle = S.border; g.lineWidth = 2 * dpr; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, S.r * dpr); g.fill(); g.stroke(); }
@@ -997,6 +1029,7 @@ function makeLabelTex(text, stName) {
   }
   if (S.stroke) { g.strokeStyle = S.stroke; g.lineWidth = 7 * dpr; g.lineJoin = 'round'; g.strokeText(txt, x, h / 2 + 1); }
   g.fillStyle = S.fg; g.fillText(txt, x, h / 2 + 1);
+  if (txt2) { g.fillStyle = S.fg2 || S.fg; g.fillText(txt2, x + g.measureText(txt).width + sp2, h / 2 + 1); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   return { tex, w: w / dpr, h: h / dpr };
 }
@@ -1011,6 +1044,7 @@ function updateLabels() {
     for (const L of t.labels) {
       if (settings.hideNames && L.st === 'aptno') continue;
       const d = Math.hypot(L.x - bx, L.y - by);
+      if (L.st === 'apt' && RT && settings.price && d < 1400) { if (L.rt === undefined) L.rt = rtNear(L.x, L.y, 450).some(([dd, c]) => (c.rp || c.js) && (dd < 130 || (c.poly && pip(c.poly, L.x, L.y)))); if (L.rt) continue; }
       if (d < L.maxd) cand.push([d / L.w, L]);
     }
   }
@@ -1025,6 +1059,7 @@ function updateLabels() {
     }
     for (const [name, [d, a]] of best) cand.push([d / (a.cls <= 5 ? 1.8 : 1.1), { k: 'r' + name, text: name, st: 'road', x: a.x, y: a.y, z: H(a.x, a.y) + 4.5 }]);
   }
+  rtLabelCands(bx, by, cand);
   cand.sort((a, b) => a[0] - b[0]);
   const want = new Map(); for (const [, L] of cand.slice(0, 34)) if (!want.has(L.k)) want.set(L.k, L);
   for (const [k, sp] of activeLabels) if (!want.has(k)) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
@@ -1901,6 +1936,7 @@ function updateHUD() {
     $('lkRv').href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`;
   }
   updateMission();
+  if (frame % 8 === 0) updateImj();
 }
 
 // minimap
@@ -1943,6 +1979,187 @@ function drawMini() {
   mctx.fillText(`반경 ${Math.round(R / px)}m`, R, W - 20);
 }
 
+// ------------------------------------------------------------------ 실거래가·입지 (data/rtms.bin + data/rtms/{구코드}.bin ← tools/build_rtms.py)
+const GU_NAME = { '11110': '종로구', '11140': '중구', '11170': '용산구', '11200': '성동구', '11215': '광진구', '11230': '동대문구', '11260': '중랑구', '11290': '성북구', '11305': '강북구', '11320': '도봉구', '11350': '노원구', '11380': '은평구', '11410': '서대문구', '11440': '마포구', '11470': '양천구', '11500': '강서구', '11530': '구로구', '11545': '금천구', '11560': '영등포구', '11590': '동작구', '11620': '관악구', '11650': '서초구', '11680': '강남구', '11710': '송파구', '11740': '강동구' };
+// 3.3㎡당 가격(만원) 구간 → 라벨 색
+const PRICE_TIER = [[2500, '#2b8a3e'], [4000, '#1971c2'], [6000, '#e67700'], [8500, '#c92a2a'], [1e9, '#862e9c']];
+PRICE_TIER.forEach(([, col], i) => { LST['price' + i] = { size: 14, bg: 'rgba(255,255,255,.95)', fg: '#1c2a22', fg2: col, border: col, weight: 700, pad: 8, r: 7, depth: false }; });
+const priceTier = (py) => PRICE_TIER.findIndex(([lim]) => py < lim);
+const fmtWon = (v) => v >= 10000 ? (v / 10000).toFixed(v >= 100000 ? 1 : 2).replace(/\.?0+$/, '') + '억' : v.toLocaleString() + '만';
+const fmtWonL = (v) => { const e = Math.floor(v / 10000), m = v % 10000; return e ? `${e}억${m ? ' ' + m.toLocaleString() + '만' : ''}` : m.toLocaleString() + '만'; };
+const ymStr = (i) => `${2000 + Math.floor(i / 12)}.${String(i % 12 + 1).padStart(2, '0')}`;
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ESC[ch]);
+let RT = null; const RT_CELL = 400, rtHash = new Map(), rtDet = new Map(), rtLoading = new Map();
+function indexRT(d) {
+  const upd = +d.upd; RT = { upd: d.upd, last: (Math.floor(upd / 100) - 2000) * 12 + upd % 100 - 1, list: [], byId: new Map() };
+  for (const a of d.c) {
+    const c = { id: a[0], n: a[1], x: a[2], y: a[3], gu: a[4], umd: a[5], by: a[6], typ: a[7], rep: a[8], rp: a[9], py: a[10], js: a[11], n12: a[12], how: a[13], rym: a[14] };
+    const pr = d.poly && d.poly[c.id];
+    if (pr) {
+      c.poly = Float32Array.from(pr); c.bb = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < pr.length; i += 2) { c.bb[0] = Math.min(c.bb[0], pr[i]); c.bb[1] = Math.min(c.bb[1], pr[i + 1]); c.bb[2] = Math.max(c.bb[2], pr[i]); c.bb[3] = Math.max(c.bb[3], pr[i + 1]); }
+    }
+    RT.list.push(c); RT.byId.set(c.id, c);
+    if (c.x == null) continue;
+    const k = Math.floor(c.x / RT_CELL) + '_' + Math.floor(c.y / RT_CELL); if (!rtHash.has(k)) rtHash.set(k, []); rtHash.get(k).push(c);
+    if (c.rp || c.js) SEARCH.push([c.n, 'apt', c.x, c.y, `${GU_NAME[c.gu] || ''} ${c.umd} · ${c.typ ? '오피스텔' : '아파트'} ${c.rep}㎡ ${c.rp ? fmtWon(c.rp) : '전세 ' + fmtWon(c.js)}`]);
+  }
+}
+function rtNear(x, y, r) {
+  const out = [], i0 = Math.floor((x - r) / RT_CELL), i1 = Math.floor((x + r) / RT_CELL), j0 = Math.floor((y - r) / RT_CELL), j1 = Math.floor((y + r) / RT_CELL);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const c of rtHash.get(i + '_' + j) || []) { const d = Math.hypot(c.x - x, c.y - y); if (d < r) out.push([d, c]); }
+  return out.sort((a, b) => a[0] - b[0] || b[1].n12 - a[1].n12);
+}
+// 단지 경계 안(경계가 없으면 45m 이내). 한 경계에 여러 단지가 매칭되면 거래가 많은 쪽.
+function rtAt(x, y) {
+  let best = null;
+  for (const [d, c] of rtNear(x, y, 500)) {
+    const inside = c.poly ? x >= c.bb[0] && x <= c.bb[2] && y >= c.bb[1] && y <= c.bb[3] && pip(c.poly, x, y) : d < 45;
+    if (inside && (!best || c.n12 > best.n12)) best = c;
+  }
+  return best;
+}
+function rtSiblings(c) { return rtNear(c.x, c.y, 1).map(([, o]) => o).filter((o) => o !== c); }
+function rtLabelCands(bx, by, cand) {
+  if (!RT || !settings.price) return;
+  const used = new Set(); let n = 0;
+  for (const [d, c] of rtNear(bx, by, veh === 'plane' ? 1400 : 950)) {
+    if (!c.rp && !c.js) continue;
+    const pk = Math.round(c.x / 40) + '_' + Math.round(c.y / 40); if (used.has(pk)) continue; used.add(pk);
+    const old = c.rp && RT.last - c.rym >= 12 ? ` ('${String(2000 + Math.floor(c.rym / 12)).slice(2)})` : '';
+    const text = `${c.n} ${c.rep}㎡\t${c.rp ? fmtWon(c.rp) + old : '전세 ' + fmtWon(c.js)}`;
+    cand.push([d / 2.2, { k: 'R' + c.id, text, st: 'price' + priceTier(c.py || 0), x: c.x, y: c.y, z: H(c.x, c.y) + Math.min(46, Math.max(12, d * 0.2)) }]);
+    if (++n >= 16) break;
+  }
+}
+function rtLoadDetail(gu) {
+  if (rtDet.has(gu)) return Promise.resolve(rtDet.get(gu));
+  if (!rtLoading.has(gu)) rtLoading.set(gu, fetchBin(`data/rtms/${gu}.bin`).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => ({})).then((d) => { rtDet.set(gu, d); return d; }));
+  return rtLoading.get(gu);
+}
+// 입지: search.bin 의 역·학교·마트·병원·공원… 까지 직선거리
+function locInfo(c) {
+  if (c.loc) return c.loc;
+  const near = (kind, r, f) => {
+    const out = [];
+    for (const e of SEARCH) { if (e[1] !== kind || (f && !f(e[0]))) continue; const d = Math.hypot(e[2] - c.x, e[3] - c.y); if (d < r) out.push([d, e[0]]); }
+    out.sort((a, b) => a[0] - b[0]); const seen = new Set(); return out.filter(([, n]) => !seen.has(n) && seen.add(n));
+  };
+  const walk = (d) => Math.max(1, Math.round(d * 1.3 / 75)), m = (d) => d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km';
+  const L = [];
+  const sub = near('subway', 2500), sub9 = sub.filter(([d]) => d < 900).length;
+  L.push(sub.length ? ['🚇', sub[0][1] + (sub9 > 1 ? ` 외 ${sub9 - 1}곳` : ''), `${m(sub[0][0])} · 도보 ${walk(sub[0][0])}분`] : ['🚇', '지하철역', '2.5km 안에 없음']);
+  const el = near('school', 1500, (n) => /초등학교$|초교$/.test(n));
+  L.push(el.length ? ['🏫', el[0][1], `${m(el[0][0])} · 도보 ${walk(el[0][0])}분`] : ['🏫', '초등학교', '1.5km 안에 없음']);
+  L.push(['📚', '1km 안 중·고등학교', `중 ${near('school', 1000, (n) => /중학교$/.test(n)).length} · 고 ${near('school', 1000, (n) => /고등학교$/.test(n)).length}`]);
+  L.push(['🧸', '500m 안 유치원·어린이집', `${near('kinder', 500).length}곳`]);
+  const mt = near('mart', 2000); L.push(['🛒', mt.length ? mt[0][1] : '대형마트', mt.length ? m(mt[0][0]) : '2km 안에 없음']);
+  const dp = near('dept', 3000); if (dp.length) L.push(['🏬', dp[0][1], m(dp[0][0])]);
+  const hp = near('hospital', 1000); L.push(['🏥', hp.length ? hp[0][1] + (hp.length > 1 ? ` 외 ${hp.length - 1}곳` : '') : '병원', hp.length ? m(hp[0][0]) : '1km 안에 없음']);
+  const pk = near('park', 1500); if (pk.length) L.push(['🌳', pk[0][1], m(pk[0][0])]);
+  const lb = near('library', 1500); if (lb.length) L.push(['📖', lb[0][1], m(lb[0][0])]);
+  const bk = near('bike', 800); L.push(['🚲', '따릉이 대여소', bk.length ? `500m 안 ${bk.filter(([d]) => d < 500).length}곳 · ${m(bk[0][0])}` : '800m 안에 없음']);
+  return (c.loc = L);
+}
+// 면적 묶음: 반올림 ㎡가 1 차이면 같은 평형으로
+function areaGroups(det) {
+  const cnt = new Map();
+  for (const t of det.t) { const a = Math.round(t[2] / 100); cnt.set(a, (cnt.get(a) || 0) + 2); }
+  for (const r of det.r) { const a = Math.round(r[2] / 100); cnt.set(a, (cnt.get(a) || 0) + 1); }
+  const keys = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a)), map = new Map();
+  for (const a of keys) { const host = [a - 1, a + 1].find((b) => map.get(b) === b); map.set(a, host ?? a); }
+  const groups = new Map(); for (const [a, hh] of map) groups.set(hh, (groups.get(hh) || 0) + cnt.get(a));
+  return { of: (area) => map.get(Math.round(area / 100)), list: [...groups.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).sort((a, b) => a[0] - b[0]) };
+}
+const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2); };
+let imj = { c: null, pin: false, area: null, skip: null };
+function openImj(c, pin) {
+  imj = { c, pin, area: null, skip: null }; $('imj').hidden = false; renderImj();
+  rtLoadDetail(c.gu).then(() => { if (imj.c === c) renderImj(); });
+}
+function closeImj(byUser) { const skip = byUser && imj.c && !imj.pin ? imj.c : null; imj = { c: null, pin: false, area: null, skip }; $('imj').hidden = true; }
+function updateImj() {
+  if (!RT || !started) return;
+  if (!settings.price) { if (imj.c) closeImj(); return; }
+  if (imj.pin) { if (imj.c && Math.hypot(imj.c.x - bike.x, imj.c.y - bike.y) > 1200) closeImj(); return; }
+  const c = rtAt(bike.x, bike.y);
+  if (imj.skip && c !== imj.skip) imj.skip = null;
+  if (c && c !== imj.c && c !== imj.skip) openImj(c, false);
+  else if (!c && imj.c) closeImj();
+}
+function toggleImj() {
+  if (!RT) { toast('실거래가 데이터가 아직 없어요', '공공데이터포털 키가 반영되면 만들 수 있어요'); return; }
+  if (imj.c) { closeImj(true); return; }
+  const c = rtAt(bike.x, bike.y) || (rtNear(bike.x, bike.y, 600).find(([, o]) => o.rp || o.js) || [])[1];
+  if (c) openImj(c, true); else toast('600m 안에 실거래 단지가 없어요', '아파트 단지 쪽으로 가 보세요');
+}
+function renderImj() {
+  const c = imj.c; if (!c) return;
+  const el = $('imj'), det = (rtDet.get(c.gu) || {})[c.id];
+  const age = c.by ? `${c.by}년 준공 · ${new Date().getFullYear() - c.by + 1}년차` : '';
+  let h = `<div class="ih"><div><div class="in">${esc(c.n)}</div><div class="is">${c.typ ? '오피스텔' : '아파트'}${age ? ' · ' + age : ''} · ${esc(GU_NAME[c.gu] || '')} ${esc(c.umd)}</div></div><button class="x" id="imjX" aria-label="임장 카드 닫기">✕</button></div>`;
+  const sib = rtSiblings(c).filter((o) => o.rp || o.js);
+  if (sib.length) h += `<div class="areas sib">${[c, ...sib].slice(0, 6).map((o) => `<button data-sib="${o.id}" class="${o === c ? 'on' : ''}">${esc(o.n)}</button>`).join('')}</div>`;
+  imj.chart = null;
+  if (!det) {
+    h += `<div class="kp"><div><small>최근 매매 · ${c.rep}㎡</small><b>${c.rp ? fmtWon(c.rp) : '-'}</b></div><div><small>전세 중위</small><b>${c.js ? fmtWon(c.js) : '-'}</b></div></div><div class="is">거래 내역 불러오는 중…</div>`;
+  } else {
+    const G = areaGroups(det); if (imj.area == null || !G.list.some(([a]) => a === imj.area)) imj.area = G.of(c.rep * 100) ?? (G.list[0] || [0])[0];
+    const A = imj.area, last = RT.last;
+    h += `<div class="areas">${G.list.map(([a]) => `<button data-area="${a}" class="${a === A ? 'on' : ''}">${a}㎡ <span>${(a / 3.3058).toFixed(0)}평</span></button>`).join('')}</div>`;
+    const T = det.t.filter((t) => G.of(t[2]) === A), Tok = T.filter((t) => !(t[5] & 1)), R = det.r.filter((r) => G.of(r[2]) === A);
+    const lt = Tok[Tok.length - 1], y1 = Tok.filter((t) => t[0] > last - 12);
+    let J = R.filter((r) => r[5] === 0 && r[0] > last - 6), jWin = 6; if (!J.length) { J = R.filter((r) => r[5] === 0 && r[0] > last - 12); jWin = 12; }
+    const jm = median(J.map((r) => r[4])), tm = median(Tok.filter((t) => t[0] > last - jWin).map((t) => t[4])) || median(y1.map((t) => t[4]));
+    const lw = R.filter((r) => r[5] > 0).pop();
+    const dd = (t) => `${ymStr(t[0])}.${String(t[1]).padStart(2, '0')}`;
+    h += '<div class="kp">';
+    h += `<div><small>최근 매매</small><b>${lt ? fmtWon(lt[4]) : '-'}</b><i>${lt ? `${dd(lt)} · ${lt[3]}층` : '최근 3년 거래 없음'}</i></div>`;
+    h += `<div><small>최근 1년 범위</small><b>${y1.length ? `${fmtWon(Math.min(...y1.map((t) => t[4])))}~${fmtWon(Math.max(...y1.map((t) => t[4])))}` : '-'}</b><i>${y1.length}건</i></div>`;
+    h += `<div><small>전세 중위</small><b>${jm ? fmtWon(jm) : '-'}</b><i>${J.length ? `${J.length}건 · 최근 ${jWin}개월` : '최근 1년 전세 없음'}</i></div>`;
+    h += `<div><small>전세가율</small><b>${jm && tm ? Math.round(jm / tm * 100) + '%' : '-'}</b><i>${lw ? `월세 예 ${fmtWon(lw[4])}/${lw[5]}만` : '최근 월세 없음'}</i></div>`;
+    h += '</div>';
+    h += `<canvas id="imjChart" width="600" height="220" aria-label="${A}㎡ 매매·전세 추이"></canvas><div class="lg"><span class="d1"></span>매매 <span class="d2"></span>전세 <span class="d3"></span>매매 3개월 중위</div>`;
+    const rec = T.slice(-8).reverse();
+    if (rec.length) h += `<div class="sec">최근 매매 · ${A}㎡</div><div class="deals">${rec.map((t) => `<span>${dd(t)}</span><span>${t[3]}층</span><span class="${t[5] & 1 ? 'cx' : ''}">${fmtWonL(t[4])}</span><span>${t[5] & 1 ? '해제' : t[5] & 2 ? '직거래' : ''}</span>`).join('')}</div>`;
+    imj.chart = { T: Tok, J: R.filter((r) => r[5] === 0), last };
+  }
+  h += `<div class="sec">입지 · 직선거리</div><div class="loc">${locInfo(c).map(([ic, a, b]) => `<div><span>${ic} ${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
+  if (c.py) h += `<div class="is">3.3㎡당 ${fmtWonL(c.py)} · 최근 1년 전체 평형 중위</div>`;
+  const q = encodeURIComponent(`${GU_NAME[c.gu] || ''} ${c.umd} ${c.n}`);
+  h += `<div class="row"><a class="btn" href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵에서 보기</a><button class="btn" id="imjPin">${imj.pin ? '고정 풀기' : '카드 고정'}</button></div>`;
+  h += `<div class="src">국토교통부 실거래가 · ${RT.upd.slice(0, 4)}년 ${+RT.upd.slice(4)}월 신고분까지 · 해제 거래는 가격에서 뺐어요${c.how && c.how !== 'jibun' ? ' · 위치는 단지명으로 맞춘 추정이에요' : ''}</div>`;
+  el.innerHTML = h;
+  $('imjX').onclick = () => closeImj(true);
+  $('imjPin').onclick = () => { imj.pin = !imj.pin; renderImj(); };
+  el.querySelectorAll('[data-area]').forEach((b) => (b.onclick = () => { imj.area = +b.dataset.area; renderImj(); }));
+  el.querySelectorAll('[data-sib]').forEach((b) => (b.onclick = () => { const o = RT.byId.get(+b.dataset.sib); if (o && o !== c) openImj(o, true); }));
+  if (imj.chart) drawImjChart($('imjChart'), imj.chart);
+}
+function drawImjChart(cv, { T, J, last }) {
+  const g = cv.getContext('2d'), W = cv.width, Hh = cv.height, L = 78, Rm = 10, Tm = 12, B = 30, m0 = last - 35;
+  g.clearRect(0, 0, W, Hh);
+  const vals = [...T, ...J].filter((r) => r[0] >= m0).map((r) => r[4]);
+  if (!vals.length) { g.fillStyle = '#a9b5ad'; g.font = `500 22px ${FONT}`; g.textBaseline = 'middle'; g.fillText('최근 3년 거래가 없어요', L, Hh / 2); return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || hi * 0.1; lo = Math.max(0, lo - pad); hi += pad;
+  const X = (mm, d) => L + (mm - m0 + (d - 1) / 30) / 36 * (W - L - Rm), Y = (v) => Tm + (1 - (v - lo) / (hi - lo)) * (Hh - Tm - B);
+  g.strokeStyle = 'rgba(242,245,240,.12)'; g.lineWidth = 1; g.fillStyle = '#a9b5ad'; g.font = `500 18px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(W - Rm, y); g.stroke(); g.fillText(fmtWon(Math.round(v)), L - 8, y); }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let mm = m0; mm <= last; mm++) if (mm % 12 === 0) { const x = X(mm, 1); g.beginPath(); g.moveTo(x, Tm); g.lineTo(x, Hh - B); g.stroke(); g.fillText(String(2000 + mm / 12), x, Hh - B + 6); }
+  const dot = (x, y, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); };
+  for (const r of J) if (r[0] >= m0) dot(X(r[0], r[1]), Y(r[4]), 'rgba(116,169,255,.75)');
+  for (const t of T) if (t[0] >= m0) dot(X(t[0], t[1]), Y(t[4]), 'rgba(76,215,135,.9)');
+  g.strokeStyle = '#f2b134'; g.lineWidth = 3; g.beginPath(); let on = false;
+  for (let mm = m0; mm <= last; mm++) {
+    const v = median(T.filter((t) => t[0] > mm - 3 && t[0] <= mm).map((t) => t[4]));
+    if (!v) { on = false; continue; }
+    const x = X(mm, 15), y = Y(v); if (on) g.lineTo(x, y); else g.moveTo(x, y); on = true;
+  }
+  g.stroke();
+}
+
 // ------------------------------------------------------------------ search
 const KIND = {
   subway: ['지하철역', '#1f56a6', 'M'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
@@ -1973,7 +2190,7 @@ function renderResults(res) {
     const li = document.createElement('li'), b = document.createElement('button'); const K = KIND[e[1]];
     const ic = document.createElement('span'); ic.className = 'ric'; ic.style.background = K[1]; ic.textContent = K[2];
     const nm = document.createElement('span'); nm.className = 'rn'; nm.textContent = e[0];
-    const sub = document.createElement('span'); sub.className = 'rs'; const ad = adminAt(e[2], e[3]); sub.textContent = e[1] === 'dong' ? e[4] : (ad ? ad.n : '서울 근교'); nm.append(sub);
+    const sub = document.createElement('span'); sub.className = 'rs'; const ad = adminAt(e[2], e[3]); sub.textContent = e[1] === 'dong' || (e[1] === 'apt' && e[4]) ? e[4] : (ad ? ad.n : '서울 근교'); nm.append(sub);
     const k = document.createElement('span'); k.className = 'rk'; k.textContent = K[0];
     b.append(ic, nm, k); if (i === 0) b.classList.add('act2');
     b.onclick = () => goResult(e); li.append(b); ul.append(li);
@@ -2076,7 +2293,7 @@ function setSetting(k, v) {
   if (k === 'music' || k === 'sfx' || k === 'mute') { applyAudioSettings(); $('msnd').textContent = settings.mute ? '✕' : '♪'; }
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
-  if (k === 'hideNames') { updateLabels(); }
+  if (k === 'hideNames' || k === 'price') { updateLabels(); }
 }
 
 // mission & quiz — one mission type per vehicle (N key)
@@ -2415,6 +2632,7 @@ addEventListener('keydown', (e) => {
     case 'KeyF': case 'Slash': e.preventDefault(); showOv('searchOv'); break;
     case 'KeyN': startMission(); break;
     case 'KeyQ': startQuiz(); break;
+    case 'KeyI': toggleImj(); break;
     case 'KeyO': showOv('setOv'); break;
     case 'KeyR':
       if (veh === 'boat') { const w = findWater(bike.x, bike.y, 1500); if (w) { bike.x = w[0]; bike.y = w[1]; bike.h = bike.vh = w[2]; bike.v = 0; snapCam = true; toast('넓은 물로 옮겼어요'); } }
@@ -2448,11 +2666,11 @@ $('bSearch').onclick = () => showOv('searchOv'); $('bMap').onclick = () => showO
 $('bCam').onclick = () => { camMode = (camMode + 1) % 3; snapCam = true; toast(['3인칭 시점', '1인칭 시점', '드론 시점'][camMode]); };
 $('bSet').onclick = () => showOv('setOv');
 $('mzi').onclick = () => { miniMpp = Math.max(0.6, miniMpp / 1.5); }; $('mzo').onclick = () => { miniMpp = Math.min(12, miniMpp * 1.5); };
-$('mrot').onclick = () => { setSetting('miniRot', settings.miniRot ? 0 : 1); $('mrot').textContent = settings.miniRot ? '⇧' : 'N';
+$('mrot').onclick = () => { setSetting('miniRot', settings.miniRot ? 0 : 1); $('mrot').textContent = settings.miniRot ? '⇧' : 'N'; toast(settings.miniRot ? '미니맵: 진행 방향 위로' : '미니맵: 북쪽 위로'); };
 $('msnd').onclick = () => { audioInit(); setSetting('mute', settings.mute ? 0 : 1); toast(settings.mute ? '소리 끔' : '소리 켬'); };
 $('msnd').textContent = settings.mute ? '✕' : '♪';
 uEst.value = settings.estTint;
-document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) { SND.ctx.suspend(); SND.track?.pause(); } else if (started) { SND.ctx.resume(); applyAudioSettings(); } }); toast(settings.miniRot ? '미니맵: 진행 방향 위로' : '미니맵: 북쪽 위로'); };
+document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) { SND.ctx.suspend(); SND.track?.pause(); } else if (started) { SND.ctx.resume(); applyAudioSettings(); } });
 $('mrot').textContent = settings.miniRot ? '⇧' : 'N';
 if (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window) {
   $('touch').classList.add('on');
@@ -2508,8 +2726,8 @@ async function boot(hotData) {
     P('지도 정보…');
     META = await (await fetch('data/meta.json')).json();
     P('지형 고도 불러오는 중…');
-    const [demBuf, admBuf, srchBuf, brBuf, img] = await Promise.all([
-      fetchBin('data/dem.bin'), fetchBin('data/admin.bin'), fetchBin('data/search.bin'), fetchBin('data/bridges.bin').catch(() => null),
+    const [demBuf, admBuf, srchBuf, brBuf, rtBuf, img] = await Promise.all([
+      fetchBin('data/dem.bin'), fetchBin('data/admin.bin'), fetchBin('data/search.bin'), fetchBin('data/bridges.bin').catch(() => null), fetchBin('data/rtms.bin').catch(() => null),
       new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = 'data/overview.jpg'; }),
     ]);
     DEM = decodeDem(demBuf); OVIMG = img;
@@ -2520,6 +2738,7 @@ async function boot(hotData) {
     });
     SEARCH = JSON.parse(new TextDecoder().decode(srchBuf));
     if (brBuf) indexBridges(JSON.parse(new TextDecoder().decode(brBuf)));
+    if (rtBuf) indexRT(JSON.parse(new TextDecoder().decode(rtBuf)));
     buildFar();
   } catch (e) { console.error(e); P('데이터를 불러오지 못했어요. 새로고침해 주세요. (' + e.message + ')'); return; }
   const saved = hotData && hotData.pos ? hotData.pos : store.get('pos', null);
@@ -2543,7 +2762,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
