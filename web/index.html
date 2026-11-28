@@ -200,7 +200,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <button class="ib" id="msnd" aria-label="소리 켜기·끄기">♪</button>
   </div>
   <div id="mission" hidden>
-    <div class="mt">미션 · 따릉이 반납</div>
+    <div class="mt" id="mt">미션 · 따릉이 반납</div>
     <div class="mn" id="mname">-</div>
     <div id="marrow">↑</div>
     <div class="md" id="mdist">-</div>
@@ -224,6 +224,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="kv">이용 <b id="ride">00:00</b></div>
     <div class="kv">미션 <b id="mscore">0</b></div>
     <div class="kv">퀴즈 <b id="qscore">0/0</b></div>
+    <div class="kv">신호위반 <b id="viol">0</b></div>
   </div>
 </div>
 
@@ -921,7 +922,7 @@ function disposeTile(t) {
     t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); } });
   }
   if (t.rkeys) hashRemove(roadHash, t.rkeys, t);
-  unregisterEdges(t); t.lamps = null; t.heads = null;
+  unregisterEdges(t); t.lamps = null; t.heads = null; t.stops = null;
   if (t.bkeys) hashRemove(bldHash, t.bkeys, t);
   if (t.state === 'ready') setMask(t, 0);
   t.data = null; t.canvas = null; t.mask = null;
@@ -1133,7 +1134,7 @@ for (const k in MODELS) { scene.add(MODELS[k].root); MODELS[k].root.visible = k 
 const inp = { fwd: 0, back: 0, left: 0, right: 0, sprint: 0, up: 0, down: 0 };
 let camMode = 0, camDist = 6.2, camYaw = 0, camPitch = 0.24, dragging = false, lastDrag = 0;
 let frame = 0, started = false, curRoad = null, curAdmin = null, mission = null;
-const stats = Object.assign({ missions: 0, qOk: 0, qAll: 0 }, store.get('stats', {}));
+const stats = Object.assign({ missions: 0, qOk: 0, qAll: 0, viol: 0 }, store.get('stats', {}));
 
 function teleport(x, y, h) {
   bike.x = Math.max(META.xmin + 50, Math.min(META.xmax - 50, x)); bike.y = Math.max(META.ymin + 50, Math.min(META.ymax - 50, y));
@@ -1575,7 +1576,7 @@ const matLamp = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const LAMP_ON = [new THREE.Color(0xff3b30), new THREE.Color(0xffc21a), new THREE.Color(0x22e27a)], LAMP_OFF = new THREE.Color(0x2a2d30);
 const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp]);
 function buildSignals(t, grp) {
-  const sigNodes = detectSignals(t); t.heads = [];
+  const sigNodes = detectSignals(t); t.heads = []; t.stops = [];
   if (!sigNodes.length) return;
   const ox = t.tx * TS, oy = t.ty * TS;
   const CW = { pos: [], col: [], idx: [] };
@@ -1593,6 +1594,7 @@ function buildSignals(t, grp) {
       const a0 = s.hw + 1.0, half = e.w / 2 - 0.3;
       for (let b = -half; b + 0.45 <= half + 0.01; b += 0.9) quad(n.x, n.y, ux, uy, nx, ny, a0, a0 + 3, b, b + 0.45, hgt);
       if (canArrive(x)) {
+        t.stops.push({ x: n.x, y: n.y, ux, uy, ux2: nx, uy2: ny, w: e.w, z: hgt, line: a0 + 3.5, sig: s, grp: sigGroup(s, e, x.end), prev: null });
         // arriving traffic travels -u; its lanes are on the -n side for two-way roads, the whole width when one-way
         quad(n.x, n.y, ux, uy, nx, ny, a0 + 3.5, a0 + 3.85, -e.w / 2, e.ow ? e.w / 2 : 0, hgt);
         // signal head: pole on the arriving traffic's right kerb just before the stop line, arm over the lanes
@@ -1716,6 +1718,19 @@ function updateCars(dt, now) {
       const st = sigState(node.sig, sigGroup(node.sig, c.e, c.dir > 0 ? 1 : 0), now), toStop = rem - node.sig.stop - c.len / 2;
       if (st === 2 || (st === 1 && toStop > c.v * 1.2)) { if (toStop > -1.5) gap = Math.min(gap, toStop); }
     }
+    // unsignalised junction: give way to the bigger road, else to whoever is closer / already inside
+    if (node && !node.sig && rem < 24) {
+      let nd = 0, hw = 0; for (const x of node.ends) if (x.e.drive) { nd++; hw = Math.max(hw, x.e.w / 2); }
+      const box = hw + 2, myD = Math.hypot(c.x - node.x, c.y - node.y);
+      if (nd >= 3 && rem > box - 1) for (const o of cars) {
+        if (o === c || o.e === c.e) continue;
+        const od = Math.hypot(o.x - node.x, o.y - node.y); if (od > 16) continue;
+        const oTo = (o.dir > 0 ? o.e.b : o.e.a) === node, oFrom = (o.dir > 0 ? o.e.a : o.e.b) === node;
+        if (!oTo && !(oFrom && o.s < box + o.len)) continue;
+        const inside = od < box || (oFrom && o.s < box);
+        if (inside || o.e.cls < c.e.cls || (o.e.cls === c.e.cls && od < myD - 1 && o.v > 0.5)) { gap = Math.min(gap, rem - box - c.len / 2); break; }
+      }
+    }
     const vt = Math.min(c.vmax, Math.sqrt(Math.max(0, 2 * 4.5 * (gap - 2.5))));
     c.v += clamp(vt - c.v, -9 * dt, 2.6 * dt); if (c.v < 0) c.v = 0;
     c.s += c.v * dt;
@@ -1799,12 +1814,14 @@ function npcAt(x, y, z) {
 }
 
 // ------------------------------------------------------------------ bridges (named footprints from data/bridges.bin)
-const bridgeHash = new Map(), BCELL = 100, lastBridge = { n: '', t: 0 };
+const bridgeHash = new Map(), BCELL = 100, lastBridge = { n: '', t: 0 }, HAN_BRIDGES = [];
 function indexBridges(list) {
   for (const b of list) {
     b.r = b.r.map((r) => Float32Array.from(r)); const bb = [1e9, 1e9, -1e9, -1e9];
     for (const q of b.r) for (let i = 0; i < q.length; i += 2) { bb[0] = Math.min(bb[0], q[i]); bb[1] = Math.min(bb[1], q[i + 1]); bb[2] = Math.max(bb[2], q[i]); bb[3] = Math.max(bb[3], q[i + 1]); }
     b.bb = bb; b.isBr = /교$/.test(b.n) && !/호선/.test(b.n);
+    const r0 = b.r[0]; let sx = 0, sy = 0; for (let i = 0; i < r0.length; i += 2) { sx += r0[i]; sy += r0[i + 1]; } b.cx = sx / (r0.length / 2); b.cy = sy / (r0.length / 2);
+    if (b.isBr && /(대교|철교)$/.test(b.n) && b.l >= 600 && !HAN_BRIDGES.some((o) => o.n === b.n)) HAN_BRIDGES.push(b); // list is sorted longest first
     for (let cx = Math.floor(bb[0] / BCELL); cx <= Math.floor(bb[2] / BCELL); cx++) for (let cy = Math.floor(bb[1] / BCELL); cy <= Math.floor(bb[3] / BCELL); cy++) {
       const k = hk(cx, cy); let a = bridgeHash.get(k); if (!a) bridgeHash.set(k, (a = [])); a.push(b);
     }
@@ -1850,7 +1867,7 @@ function updateHUD() {
   $('alt').textContent = Math.round(bike.z) + ' m';
   $('odo').textContent = (bike.odo / 1000).toFixed(2) + ' km';
   $('ride').textContent = fmtT(bike.ride);
-  $('mscore').textContent = stats.missions; $('qscore').textContent = `${stats.qOk}/${stats.qAll}`;
+  $('mscore').textContent = stats.missions; $('qscore').textContent = `${stats.qOk}/${stats.qAll}`; $('viol').textContent = stats.viol || 0;
   const pl = $('plate'), chips = [];
   const br = currentBridge();
   if (br && br.l >= 200 && br.n !== lastBridge.n && !settings.hideNames) toast(br.n, `길이 약 ${br.l.toLocaleString()}m` + (veh === 'boat' ? ' · 다리 아래를 지나요' : curRoad && curRoad.s.r.name ? ` · ${curRoad.s.r.name}` : ''));
@@ -1883,16 +1900,7 @@ function updateHUD() {
     $('lkMap').href = `https://map.kakao.com/link/map/${encodeURIComponent('여기')},${lat.toFixed(6)},${lon.toFixed(6)}`;
     $('lkRv').href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`;
   }
-  if (mission) {
-    const dx = mission.x - bike.x, dy = mission.y - bike.y, d = Math.hypot(dx, dy);
-    $('mdist').textContent = d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
-    const rel = Math.atan2(dy, dx) - bike.h; $('marrow').style.transform = `rotate(${-rel}rad)`;
-    if (d < 22 && (veh !== 'plane' || bike.agl < 30)) {
-      const dt = (performance.now() - mission.t0) / 1000; stats.missions++; store.set('stats', stats);
-      toast('반납 완료!', `${mission.name} · ${fmtT(dt)} · 직선거리 ${(mission.d0 / 1000).toFixed(2)}km`); sfxJingle();
-      mission = null; $('mission').hidden = true;
-    }
-  }
+  updateMission();
 }
 
 // minimap
@@ -2071,16 +2079,101 @@ function setSetting(k, v) {
   if (k === 'hideNames') { updateLabels(); }
 }
 
-// mission & quiz
+// mission & quiz — one mission type per vehicle (N key)
+const MISSION_TITLE = { bike: '미션 · 따릉이 반납', car: '미션 · 택시 손님', boat: '미션 · 한강 다리 투어', plane: '미션 · 옥상 착륙' };
+function beginMission(m, title, sub) {
+  mission = Object.assign({ veh, t0: performance.now(), viol: 0, hits: 0, lastHit: 0 }, m);
+  $('mt').textContent = MISSION_TITLE[veh]; $('mname').textContent = mission.label || mission.name; $('mission').hidden = false;
+  toast(title, sub); playBell();
+}
 function startMission() {
-  const c = SEARCH.filter((e) => e[1] === 'bike').map((e) => [Math.hypot(e[2] - bike.x, e[3] - bike.y), e]).filter(([d]) => d > 700 && d < 2600);
-  if (!c.length) { toast('주변에 미션 대여소가 없어요', '서울 시내로 이동해 보세요'); return; }
-  const [d, e] = c[Math.floor(Math.random() * c.length)];
-  mission = { x: e[2], y: e[3], name: e[0].replace(/^\d+\.\s*/, ''), t0: performance.now(), d0: d };
-  $('mname').textContent = mission.name; $('mission').hidden = false;
-  toast('미션: 따릉이 반납', `${mission.name}까지 ${(d / 1000).toFixed(1)}km`);
+  const near = (kind, d0, d1) => SEARCH.filter((e) => e[1] === kind).map((e) => [Math.hypot(e[2] - bike.x, e[3] - bike.y), e]).filter(([d]) => d > d0 && d < d1);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  if (veh === 'bike') {
+    const c = near('bike', 700, 2600);
+    if (!c.length) { toast('주변에 미션 대여소가 없어요', '서울 시내로 이동해 보세요'); return; }
+    const [d, e] = pick(c); const name = e[0].replace(/^\d+\.\s*/, '');
+    beginMission({ x: e[2], y: e[3], name, d0: d }, '미션: 따릉이 반납', `${name}까지 ${(d / 1000).toFixed(1)}km`);
+  } else if (veh === 'car') {
+    const c = near('subway', 1200, 4500);
+    if (!c.length) { toast('주변에 갈 만한 역이 없어요', '서울 시내로 이동해 보세요'); return; }
+    const [d, e] = pick(c);
+    beginMission({ x: e[2], y: e[3], name: e[0], label: `손님 → ${e[0]}`, d0: d }, '택시 손님이 탔어요', `${e[0]}까지 모셔다 드리세요 · 신호를 지키면 별점이 올라가요`);
+  } else if (veh === 'boat') {
+    const hd = [Math.cos(bike.h), Math.sin(bike.h)];
+    let c = HAN_BRIDGES.map((b) => [Math.hypot(b.cx - bike.x, b.cy - bike.y), b]).filter(([d]) => d > 150 && d < 9000);
+    const fwd = c.filter(([d, b]) => ((b.cx - bike.x) * hd[0] + (b.cy - bike.y) * hd[1]) / d > 0.2);
+    if (fwd.length >= 2) c = fwd;
+    c.sort((a, b) => a[0] - b[0]);
+    const route = c.slice(0, 3).map(([, b]) => b);
+    if (route.length < 2) { toast('주변에 한강 다리가 부족해요', '한강 한가운데로 가서 다시 해 보세요'); return; }
+    // visit in order of distance along the boat's heading
+    route.sort((a, b) => ((a.cx - bike.x) * hd[0] + (a.cy - bike.y) * hd[1]) - ((b.cx - bike.x) * hd[0] + (b.cy - bike.y) * hd[1]));
+    beginMission({ route, step: 0, x: route[0].cx, y: route[0].cy, name: route[0].n, label: `1/${route.length} ${route[0].n} 아래로` }, '한강 다리 투어', route.map((b) => b.n).join(' → ') + ' 아래를 차례로 지나가세요');
+  } else {
+    const c = [];
+    for (const t of tiles.values()) if (t.state === 'ready') for (const L of t.labels) {
+      if (L.st !== 'bldg') continue; const d = Math.hypot(L.x - bike.x, L.y - bike.y); if (d < 500 || d > 2600) continue;
+      const b = bldAt(L.x, L.y); if (b && b.top - H(L.x, L.y) > 15) c.push([d, L, b]);
+    }
+    if (!c.length) { toast('주변에 착륙할 만한 건물이 없어요', '고층 건물이 많은 곳으로 가 보세요'); return; }
+    const [d, L, b] = pick(c);
+    beginMission({ x: L.x, y: L.y, name: L.text, label: `${L.text} 옥상`, d0: d, poly: b.poly, top: b.top }, '옥상 착륙', `${L.text} 옥상에 살포시 내려앉으세요 · 높이 약 ${Math.round(b.top - H(L.x, L.y))}m`);
+  }
+}
+function finishMission(title, extra) {
+  const m = mission, dt = (performance.now() - m.t0) / 1000;
+  const stars = clamp(5 - m.viol - Math.floor(m.hits / 2), 1, 5);
+  stats.missions++; store.set('stats', stats);
+  const pen = m.viol || m.hits ? ` · 신호위반 ${m.viol} · 충돌 ${m.hits}` : '';
+  toast(title, `${extra ? extra + ' · ' : ''}${fmtT(dt)} · ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}${pen}`); sfxJingle();
+  mission = null; $('mission').hidden = true;
+}
+// called from updateHUD every few frames
+function updateMission() {
+  const m = mission; if (!m) return;
+  if (m.veh !== veh) { mission = null; $('mission').hidden = true; toast('탈것을 바꿔서 미션이 취소됐어요'); return; }
+  const dx = m.x - bike.x, dy = m.y - bike.y, d = Math.hypot(dx, dy);
+  $('mdist').textContent = d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
+  const rel = Math.atan2(dy, dx) - bike.h; $('marrow').style.transform = `rotate(${-rel}rad)`;
+  if (m.veh === 'bike' && d < 22) finishMission('반납 완료!', `${m.name} · 직선거리 ${(m.d0 / 1000).toFixed(2)}km`);
+  else if (m.veh === 'car' && d < 35) {
+    if (Math.abs(bike.v) < 1.2) finishMission('손님이 내렸어요', m.name);
+    else toastOnce('거의 다 왔어요', '역 앞에 차를 세우세요 (S)');
+  } else if (m.veh === 'boat') {
+    const br = currentBridge();
+    if (br && br.n === m.route[m.step].n) {
+      m.step++;
+      if (m.step >= m.route.length) finishMission('한강 다리 투어 완주!', m.route.map((b) => b.n).join(' → '));
+      else { const b = m.route[m.step]; Object.assign(m, { x: b.cx, y: b.cy, name: b.n, label: `${m.step + 1}/${m.route.length} ${b.n} 아래로` }); $('mname').textContent = m.label; toast(`${m.route[m.step - 1].n} 통과!`, `다음은 ${b.n}`); sfxJingle(); }
+    }
+  } else if (m.veh === 'plane' && pip(m.poly, bike.x, bike.y) && bike.z - m.top < 2.5) {
+    if (bike.v < 4) finishMission('착륙 성공!', m.name); else toastOnce('너무 빨라요', 'S로 속도를 줄여 옥상에 멈추세요');
+  }
 }
 $('mcancel').onclick = () => { mission = null; $('mission').hidden = true; };
+
+// ---- signal violations: crossing a stop line on red (car or bike, on the road surface)
+function checkViolations() {
+  if ((veh !== 'car' && veh !== 'bike') || bike.v < 1.5 || bike.ghost) return;
+  const now = performance.now(), cx = Math.floor(bike.x / TS), cy = Math.floor(bike.y / TS), hx = Math.cos(bike.h), hy = Math.sin(bike.h);
+  for (let ix = -1; ix <= 1; ix++) for (let iy = -1; iy <= 1; iy++) {
+    const t = tiles.get((cx + ix) + '_' + (cy + iy)); if (!t || !t.stops) continue;
+    for (const s of t.stops) {
+      const rx = bike.x - s.x, ry = bike.y - s.y; if (Math.abs(rx) > 45 || Math.abs(ry) > 45) { s.prev = null; continue; }
+      const along = rx * s.ux + ry * s.uy, lat = rx * s.ux2 + ry * s.uy2;
+      const inLane = Math.abs(lat) < s.w / 2 + 0.8 && Math.abs(bike.z - s.z) < 3 && hx * s.ux + hy * s.uy < -0.6;
+      if (inLane && s.prev != null && s.prev > s.line && along <= s.line) {
+        const st = sigState(s.sig, s.grp, now);
+        if (st === 2) {
+          stats.viol = (stats.viol || 0) + 1; store.set('stats', stats); if (mission) mission.viol++;
+          toast('신호 위반!', '빨간불에 정지선을 넘었어요' + (mission ? ' · 별점이 깎여요' : '')); sfxBuzz();
+        } else if (st === 1) toastOnce('황색 신호', '멈출 수 있으면 멈추는 게 원칙이에요');
+      }
+      s.prev = inLane ? along : null;
+    }
+  }
+}
 function startQuiz() {
   if (!curRoad || !curRoad.s.r.name) { toast('이름 있는 도로 위에서 해 보세요', 'R 키로 가까운 도로에 올라갈 수 있어요'); return; }
   const ans = curRoad.s.r.name, pool = new Set();
@@ -2282,8 +2375,13 @@ function audioUpdate(dt) {
   if ((maskAt(bike.x, bike.y) & 6) && bike.agl < 40 && veh !== 'car' && Math.random() < dt * 0.55) chirp(now + Math.random() * 0.2);
 }
 function sfxThud(v) {
+  if (mission && v > 1.5 && performance.now() - mission.lastHit > 900) { mission.hits++; mission.lastHit = performance.now(); }
   if (!SND.ctx || performance.now() - SND.thudT < 400) return; SND.thudT = performance.now(); const t = SND.ctx.currentTime;
   tone(SND.sfx, 'sine', 75, t, 0.004, Math.min(0.5, 0.15 + v * 0.06), 0.25); noiseHit(SND.sfx, t, 400, 1, 0.12, 0.12);
+}
+function sfxBuzz() {
+  if (!SND.ctx) return; const t = SND.ctx.currentTime;
+  for (const dt of [0, 0.2]) tone(SND.sfx, 'square', 233, t + dt, 0.005, 0.07, 0.14);
 }
 function sfxHorn() {
   if (!SND.ctx || performance.now() - (SND.hornT || 0) < 350) return; SND.hornT = performance.now(); const t = SND.ctx.currentTime;
@@ -2389,6 +2487,7 @@ function loop(now) {
       } else if (veh !== 'plane') snapToRoad(60);
     }
     STEP[veh](dt);
+    checkViolations();
   }
   if (started) updateTraffic(dt);
   placeVehicle(); updateCamera(dt);
@@ -2444,7 +2543,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, inp, TRAF, nodes, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, findWater, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
