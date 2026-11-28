@@ -4,7 +4,7 @@ set -e
 mkdir -p "$(dirname "$0")/../raw" && cd "$(dirname "$0")/../raw"
 P="${PYTHON:-python} ../tools/fetch_overture.py"
 [ -f segment.parquet ] || $P transportation segment segment.parquet
-[ -f building.parquet ] || $P buildings building building.parquet id,geometry,bbox,names,height,num_floors,class,subtype
+[ -f building.parquet ] || $P buildings building building.parquet id,geometry,bbox,names,height,num_floors,class,subtype,is_underground,min_height,min_floor
 [ -f water.parquet ] || $P base water water.parquet
 [ -f land_use.parquet ] || $P base land_use land_use.parquet
 [ -f land.parquet ] || $P base land land.parquet id,geometry,bbox,subtype,class,names

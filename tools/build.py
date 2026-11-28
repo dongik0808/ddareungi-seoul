@@ -282,7 +282,10 @@ apt_tree = STRtree(apt_polys)
 log('apt complexes', len(apt_polys))
 
 # ---------------------------------------------------------------- buildings
-geoms, rows = load('building', ['id', 'geometry', 'names', 'height', 'num_floors', 'class', 'subtype'])
+geoms, rows = load('building', ['id', 'geometry', 'names', 'height', 'num_floors', 'class', 'subtype', 'is_underground', 'min_height'])
+# underground malls / car parks and elevated sky-bridges would otherwise be extruded from the ground and block streets
+UNDER = re.compile(r'지하\s*(쇼핑|상가|도상가|광장|아케이|주차장)|지하$')
+nskip = 0
 log('buildings', len(rows))
 geoms = shapely.simplify(geoms, 0.4, preserve_topology=True)
 cent = shapely.centroid(geoms)
@@ -303,6 +306,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.is_empty: continue
     polys = [g] if g.geom_type == 'Polygon' else (list(g.geoms) if g.geom_type == 'MultiPolygon' else [])
     nm = pick_name(r['names'])
+    if r['is_underground'] or (r['min_height'] or 0) > 3 or (nm and UNDER.search(nm)):
+        nskip += 1; continue
     rnd = h32(r['id']) / 2 ** 32
     for p in polys:
         a = p.area
@@ -355,7 +360,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if a > 2500: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
-log('building polys', nb)
+log('building polys', nb, 'skipped underground/elevated', nskip)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
