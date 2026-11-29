@@ -55,6 +55,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .ib { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink-2); display: grid; place-items: center; font-size: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .ib:hover { background: rgba(26,163,90,.35); }
 #mission { width: 196px; background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+#route { width: 268px; box-sizing: border-box; background: rgba(14,21,18,.9); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 6px; font-size: 12.5px; }
+#route:not([hidden]) ~ #imj { max-height: max(200px, calc(100vh - 690px - var(--safe-t) - var(--safe-b))); }
+#route .rh { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--ddr); letter-spacing: .06em; }
+#route .rx { background: none; border: 0; color: var(--muted); font-size: 14px; padding: 0 2px; }
+#route .rp { display: flex; gap: 7px; align-items: center; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#route .rp i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #1aa35a; } #route .rp i.e { background: #e25546; }
+#route .rm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+#route .rm button { display: grid; gap: 1px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--paper); text-align: center; }
+#route .rm button.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); }
+#route .rm b { font-size: 12px; } #route .rm span { font-family: var(--f-num); font-size: 12px; white-space: nowrap; } #route .rm small { color: var(--muted); font-size: 11px; }
+#route .rs { color: var(--muted); font-size: 11.5px; line-height: 1.45; white-space: normal; } #route .rs b { color: var(--paper); }
+#route .rgo { padding: 8px; border-radius: 9px; border: 0; background: var(--ddr); color: #fff; font-weight: 700; font-size: 13.5px; } #route .rgo.stop { background: #c0392b; }
+#route .rgo kbd { font-family: var(--f-num); font-size: 11px; background: rgba(0,0,0,.25); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+#results li { display: flex; gap: 6px; align-items: center; } #results li button.rgo2 { width: auto; display: block; flex: none; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.05); font-size: 12px; color: var(--paper); }
 #mission .mt { font-size: 11px; color: var(--ddr); letter-spacing: .06em; grid-column: 1 / -1; }
 #mission .mn { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
 #mission .md { font-family: var(--f-num); font-size: 13px; color: var(--muted); grid-column: 1; }
@@ -236,6 +250,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="md" id="mdist">-</div>
     <button class="mx" id="mcancel">미션 취소</button>
   </div>
+  <div id="route" hidden aria-live="polite"></div>
   <div id="imj" hidden aria-live="polite"></div>
 </div>
 
@@ -1421,6 +1436,7 @@ let frame = 0, started = false, curRoad = null, curAdmin = null, mission = null;
 const stats = Object.assign({ missions: 0, qOk: 0, qAll: 0, viol: 0 }, store.get('stats', {}));
 
 function teleport(x, y, h) {
+  if (AUTO.on && !AUTO.switching) stopAuto();
   bike.x = Math.max(META.xmin + 50, Math.min(META.xmax - 50, x)); bike.y = Math.max(META.ymin + 50, Math.min(META.ymax - 50, y));
   if (h != null) bike.h = h; bike.v = 0; bike.vz = 0; bike.z = H(bike.x, bike.y); bike.onDeck = false; bike.ghost = true; bike.snapPending = true;
   if (veh === 'plane') { bike.z += 40; bike.v = 8; bike.snapPending = false; }
@@ -1699,6 +1715,7 @@ function setVehicle(k, quiet) {
     if (!w) return false;
     bike.x = w[0]; bike.y = w[1]; bike.h = w[2]; snapCam = true; camYaw = 0;
   }
+  if (AUTO.on && !AUTO.switching) stopAuto();
   const prev = veh; veh = k;
   for (const kk in MODELS) MODELS[kk].root.visible = kk === k;
   bike.vh = bike.h; bike.vz = 0; bike.steer = 0; bike.lean = 0;
@@ -2203,6 +2220,8 @@ function drawMini() {
     if (Math.abs(x0 + 500) > 500 + R / px * 1.5 || Math.abs(y0 + 500) > 500 + R / px * 1.5) continue;
     mctx.drawImage(t.canvas, x0, y0, TS, TS);
   }
+  const RP = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
+  if (RP) { drawRouteOn(mctx, RP, (x) => x - bike.x, (y) => -(y - bike.y), 5 / px); mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(NAV.dest.x - bike.x, -(NAV.dest.y - bike.y), 6 / px, 0, 7); mctx.fill(); }
   if (mission) { mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(mission.x - bike.x, -(mission.y - bike.y), 7 / px, 0, 7); mctx.fill(); }
   for (const t of tiles.values()) {
     if (t.state !== 'ready') continue;
@@ -2292,15 +2311,19 @@ function locInfo(c) {
   if (c.loc) return c.loc;
   const near = (kind, r, f) => {
     const out = [];
-    for (const e of SEARCH) { if (e[1] !== kind || (f && !f(e[0]))) continue; const d = Math.hypot(e[2] - c.x, e[3] - c.y); if (d < r) out.push([d, e[0]]); }
+    for (const e of SEARCH) { if (e[1] !== kind || (f && !f(e[0]))) continue; const d = Math.hypot(e[2] - c.x, e[3] - c.y); if (d < r) out.push([d, e[0], e]); }
     out.sort((a, b) => a[0] - b[0]); const seen = new Set(); return out.filter(([, n]) => !seen.has(n) && seen.add(n));
   };
-  const walk = (d) => Math.max(1, Math.round(d * 1.3 / 75)), m = (d) => d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km';
+  const walk = (d) => Math.max(1, Math.round(d * (RG ? 1 : 1.3) / 75)), m = (d) => d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km';
   const L = [];
-  const sub = near('subway', 2500), sub9 = sub.filter(([d]) => d < 900).length;
-  const subLn = sub.length ? (SEARCH.find((e) => e[1] === 'subway' && e[0] === sub[0][1] && Math.hypot(e[2] - c.x, e[3] - c.y) - sub[0][0] < 1) || [])[4] : '';
+  // 길 그래프가 있으면 가까운 후보 3곳까지 실제 걷는 길이로 다시 재서 가장 가까운 곳을 고른다(분속 75m)
+  const byWalk = (arr) => { if (!RG || !arr.length) return arr; const r = arr.slice(0, 3).map(([d, n, e]) => { const P = findRoute(c.x, c.y, e[2], e[3], 'walk'); return [P ? P.len : d * 1.3, n, e]; }); return r.sort((a, b) => a[0] - b[0]).concat(arr.slice(3)); };
+  if (!RG) loadRouteGraph().then(() => { if (imj.c) { imj.c.loc = null; renderImj(); } }).catch(() => {});
+  c.locWalk = !!RG;
+  const sub = byWalk(near('subway', 2500)), sub9 = sub.filter(([d]) => d < 900).length;
+  const subLn = sub.length ? sub[0][2][4] : '';
   L.push(sub.length ? ['🚇', sub[0][1] + (subLn ? ` (${lineNames(subLn)})` : '') + (sub9 > 1 ? ` 외 ${sub9 - 1}곳` : ''), `${m(sub[0][0])} · 도보 ${walk(sub[0][0])}분`] : ['🚇', '지하철역', '2.5km 안에 없음']);
-  const el = near('school', 1500, (n) => /초등학교$|초교$/.test(n));
+  const el = byWalk(near('school', 1500, (n) => /초등학교$|초교$/.test(n)));
   L.push(el.length ? ['🏫', el[0][1], `${m(el[0][0])} · 도보 ${walk(el[0][0])}분`] : ['🏫', '초등학교', '1.5km 안에 없음']);
   L.push(['📚', '1km 안 중·고등학교', `중 ${near('school', 1000, (n) => /중학교$/.test(n)).length} · 고 ${near('school', 1000, (n) => /고등학교$/.test(n)).length}`]);
   L.push(['🧸', '500m 안 유치원·어린이집', `${near('kinder', 500).length}곳`]);
@@ -2375,7 +2398,7 @@ function renderImj() {
     if (rec.length) h += `<div class="sec">최근 매매 · ${A}㎡</div><div class="deals">${rec.map((t) => `<span>${dd(t)}</span><span>${t[3]}층</span><span class="${t[5] & 1 ? 'cx' : ''}">${fmtWonL(t[4])}</span><span>${t[5] & 1 ? '해제' : t[5] & 2 ? '직거래' : ''}</span>`).join('')}</div>`;
     imj.chart = { T: Tok, J: R.filter((r) => r[5] === 0), last };
   }
-  h += `<div class="sec">입지 · 직선거리</div><div class="loc">${locInfo(c).map(([ic, a, b]) => `<div><span>${ic} ${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
+  h += `<div class="sec">${(locInfo(c), c.locWalk) ? '입지 · 역·초등학교는 실제 걷는 길, 나머지는 직선거리' : '입지 · 직선거리 (걷는 길 계산 중…)'}</div><div class="loc">${locInfo(c).map(([ic, a, b]) => `<div><span>${ic} ${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
   if (c.py) h += `<div class="is">3.3㎡당 ${fmtWonL(c.py)} · 최근 1년 전체 평형 중위</div>`;
   const q = encodeURIComponent(`${GU_NAME[c.gu] || ''} ${c.umd} ${c.n}`);
   h += `<div class="row"><a class="btn" href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵에서 보기</a><button class="btn" id="imjPin">${imj.pin ? '고정 풀기' : '카드 고정'}</button></div>`;
@@ -2408,6 +2431,266 @@ function drawImjChart(cv, { T, J, last }) {
     const x = X(mm, 15), y = Y(v); if (on) g.lineTo(x, y); else g.moveTo(x, y); on = true;
   }
   g.stroke();
+}
+
+// ------------------------------------------------------------------ 길찾기 · 자율주행
+// route.bin(tools/build_route.py): 서울 전체 도로를 교차점 기준으로 자른 그래프. 처음 쓸 때만 받는다(약 5MB).
+// 탈것별로 다닐 수 있는 길·속도를 RMODE 가 정하고, A* 로 가장 빨리 가는 길을 찾는다(도보·자전거는 속도가 거의 일정해서 사실상 최단거리).
+const RMODE = {
+  walk: { name: '도보', col: '#15aabf', veh: 'bike', ok: (c, f) => c >= 3 && !(f & 16) && !((f & 2) && c <= 5), one: () => false, v: (c) => (c === 14 ? 0.6 : 1.25) },
+  bike: { name: '자전거', col: '#1aa35a', veh: 'bike', ok: (c, f) => c >= 3 && c !== 14 && !(f & 16) && !((f & 2) && c <= 5), one: (c) => c <= 5, v: (c) => (c === 13 ? 4.7 : c >= 10 ? 3 : 4.2) },
+  car: { name: '자동차', col: '#4263eb', veh: 'car', ok: (c, f) => c <= 9 && !(f & 16), one: () => true, v: (c) => [0, 27.8, 20.8, 13.9, 13.9, 11.1, 8.3, 8.3, 5.6, 5.6][c] },
+};
+const RVMAX = { walk: 1.25, bike: 4.7, car: 27.8 };
+let RG = null, rgLoading = null;
+function loadRouteGraph() {
+  if (!rgLoading) rgLoading = fetchBin('data/route.bin').then((buf) => {
+    const dv = new DataView(buf), hl = dv.getUint32(0, true), hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+    const T = { '<i4': Int32Array, '<u4': Uint32Array, '<f4': Float32Array, '<i2': Int16Array, '<u2': Uint16Array, '|u1': Uint8Array };
+    let o = 4 + hl; const A = {};
+    for (const [k, dt, n] of hdr.arrays) { const Ct = T[dt]; A[k] = new Ct(buf, o, n); o += n * Ct.BYTES_PER_ELEMENT; o += (4 - (o % 4)) % 4; }
+    const nn = hdr.nn, ne = hdr.ne, X = new Float32Array(nn), Y = new Float32Array(nn);
+    for (let i = 0; i < nn; i++) { X[i] = A.nx[i] / 10; Y[i] = A.ny[i] / 10; }
+    const goff = new Uint32Array(ne + 1), zoff = new Int32Array(ne).fill(-1), deg = new Uint32Array(nn + 1), bb = new Float32Array(ne * 4);
+    let zc = 0;
+    for (let e = 0; e < ne; e++) {
+      goff[e + 1] = goff[e] + A.enp[e];
+      if (A.efl[e] & 1) { zoff[e] = zc; zc += A.enp[e] + 2; }
+      deg[A.ea[e] + 1]++; deg[A.eb[e] + 1]++;
+      let x = X[A.ea[e]], y = Y[A.ea[e]], x0 = x, x1 = x, y0 = y, y1 = y;
+      for (let k = goff[e]; k < goff[e + 1]; k++) { x += A.gxy[2 * k] / 10; y += A.gxy[2 * k + 1] / 10; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      x = X[A.eb[e]]; y = Y[A.eb[e]]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      bb[4 * e] = x0; bb[4 * e + 1] = y0; bb[4 * e + 2] = x1; bb[4 * e + 3] = y1;
+    }
+    for (let i = 0; i < nn; i++) deg[i + 1] += deg[i];
+    const adj = new Int32Array(ne * 2), fill = deg.slice(0, nn);
+    for (let e = 0; e < ne; e++) { adj[fill[A.ea[e]]++] = e * 2; adj[fill[A.eb[e]]++] = e * 2 + 1; } // 코드 = 간선×2 + (거꾸로면 1)
+    RG = { nn, ne, X, Y, ea: A.ea, eb: A.eb, len: A.elen, cls: A.ecls, fl: A.efl, gxy: A.gxy, ez: A.ez, goff, zoff, adj, adj0: deg, bb,
+      G: new Float64Array(nn), PE: new Int32Array(nn), CL: new Uint8Array(nn), main: {} };
+    // 탈것마다 가장 큰 연결 덩어리(방향 무시)에 속한 간선만 출발·도착점으로 쓴다: 계단으로만 이어진 역 안 통로 같은 고립된 조각 방지
+    for (const m in RMODE) {
+      const M = RMODE[m], par = new Int32Array(nn); for (let i = 0; i < nn; i++) par[i] = i;
+      const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      for (let e = 0; e < ne; e++) if (M.ok(A.ecls[e], A.efl[e])) { const a = find(A.ea[e]), b = find(A.eb[e]); if (a !== b) par[a] = b; }
+      const cnt = new Int32Array(nn); let big = 0; for (let i = 0; i < nn; i++) { const r = find(i); if (++cnt[r] > cnt[big]) big = r; }
+      const ok = new Uint8Array(ne); for (let e = 0; e < ne; e++) ok[e] = M.ok(A.ecls[e], A.efl[e]) && find(A.ea[e]) === big ? 1 : 0;
+      RG.main[m] = ok;
+    }
+    return RG;
+  }).catch((e) => { rgLoading = null; throw e; });
+  return rgLoading;
+}
+// 간선 e 의 점들(a→b). 다리면 z(상판 높이), 아니면 NaN
+function edgePts(e) {
+  const xs = [RG.X[RG.ea[e]]], ys = [RG.Y[RG.ea[e]]], zs = [];
+  let x = xs[0], y = ys[0];
+  for (let k = RG.goff[e]; k < RG.goff[e + 1]; k++) { x += RG.gxy[2 * k] / 10; y += RG.gxy[2 * k + 1] / 10; xs.push(x); ys.push(y); }
+  xs.push(RG.X[RG.eb[e]]); ys.push(RG.Y[RG.eb[e]]);
+  for (let i = 0; i < xs.length; i++) zs.push(RG.zoff[e] >= 0 ? RG.ez[RG.zoff[e] + i] / 10 : NaN);
+  return { xs, ys, zs };
+}
+// 간선 e 위에서 a 로부터 d0 → d1 (d1 < d0 이면 거꾸로) 구간의 점들
+function edgeSlice(e, d0, d1, out, spd, one) {
+  const P = edgePts(e), n = P.xs.length, cum = [0];
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P.xs[i] - P.xs[i - 1], P.ys[i] - P.ys[i - 1]));
+  const sc = cum[n - 1] > 0 ? RG.len[e] / cum[n - 1] : 1; for (let i = 0; i < n; i++) cum[i] *= sc;
+  const at = (d) => { let i = 1; while (i < n - 1 && cum[i] < d) i++; const f = cum[i] > cum[i - 1] ? (d - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0, F = Math.max(0, Math.min(1, f));
+    return [P.xs[i - 1] + (P.xs[i] - P.xs[i - 1]) * F, P.ys[i - 1] + (P.ys[i] - P.ys[i - 1]) * F, P.zs[i - 1] + (P.zs[i] - P.zs[i - 1]) * F]; };
+  const add = (p) => { const L = out.x.length; if (L && Math.abs(out.x[L - 1] - p[0]) < 0.05 && Math.abs(out.y[L - 1] - p[1]) < 0.05) return; out.x.push(p[0]); out.y.push(p[1]); out.z.push(p[2]); out.v.push(spd); out.c.push(RG.cls[e] + ((RG.fl[e] & 4) ? 100 : 0)); };
+  add(at(d0));
+  if (d1 >= d0) { for (let i = 0; i < n; i++) if (cum[i] > d0 && cum[i] < d1) add([P.xs[i], P.ys[i], P.zs[i]]); }
+  else { for (let i = n - 1; i >= 0; i--) if (cum[i] < d0 && cum[i] > d1) add([P.xs[i], P.ys[i], P.zs[i]]); }
+  add(at(d1));
+}
+// (x, y) 에서 가장 가까운, 이 방법으로 다닐 수 있는 길 위의 점
+function snapRoute(x, y, M, maxd = 400) {
+  let best = maxd * maxd, res = null; const main = RG.main[Object.keys(RMODE).find((k) => RMODE[k] === M)];
+  for (let e = 0; e < RG.ne; e++) {
+    const b = 4 * e;
+    if (x < RG.bb[b] - maxd || x > RG.bb[b + 2] + maxd || y < RG.bb[b + 1] - maxd || y > RG.bb[b + 3] + maxd) continue;
+    if (!main[e]) continue;
+    const dxb = Math.max(RG.bb[b] - x, 0, x - RG.bb[b + 2]), dyb = Math.max(RG.bb[b + 1] - y, 0, y - RG.bb[b + 3]); if (dxb * dxb + dyb * dyb > best) continue;
+    const P = edgePts(e); let acc = 0;
+    const tot = []; for (let i = 1; i < P.xs.length; i++) tot.push(Math.hypot(P.xs[i] - P.xs[i - 1], P.ys[i] - P.ys[i - 1]));
+    const sc = RG.len[e] / (tot.reduce((a, c) => a + c, 0) || 1);
+    for (let i = 1; i < P.xs.length; i++) {
+      const ax = P.xs[i - 1], ay = P.ys[i - 1], dx = P.xs[i] - ax, dy = P.ys[i] - ay, L2 = dx * dx + dy * dy;
+      const f = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, px = ax + dx * f, py = ay + dy * f, d2 = (px - x) ** 2 + (py - y) ** 2;
+      if (d2 < best) { best = d2; res = { e, t: (acc + tot[i - 1] * f) * sc, px, py, d: Math.sqrt(d2) }; }
+      acc += tot[i - 1];
+    }
+  }
+  return res;
+}
+function findRoute(sx, sy, tx, ty, mode) {
+  const M = RMODE[mode], s = snapRoute(sx, sy, M), t = snapRoute(tx, ty, M); if (!s || !t) return null;
+  const { G, PE, CL } = RG; G.fill(Infinity); PE.fill(-1); CL.fill(0);
+  const vmax = RVMAX[mode], hf = [], hn = [];
+  const hpush = (f, n) => { let i = hf.length; hf.push(f); hn.push(n); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hn[i] = hn[p]; i = p; } hf[i] = f; hn[i] = n; };
+  const hpop = () => { const f0 = hf[0], n0 = hn[0], f = hf.pop(), n = hn.pop(); const L = hf.length; if (L) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= L) break; if (c + 1 < L && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hf[i] = hf[c]; hn[i] = hn[c]; i = c; } hf[i] = f; hn[i] = n; } return [f0, n0]; };
+  const fwdOK = (e) => M.ok(RG.cls[e], RG.fl[e]), revOK = (e) => fwdOK(e) && !((RG.fl[e] & 4) && M.one(RG.cls[e]));
+  const hx = (n) => Math.hypot(RG.X[n] - t.px, RG.Y[n] - t.py) / vmax;
+  const relax = (n, g, code) => { if (g < G[n]) { G[n] = g; PE[n] = code; hpush(g + hx(n), n); } };
+  const se = s.e, te = t.e, vS = M.v(RG.cls[se]), vT = M.v(RG.cls[te]);
+  if (fwdOK(se)) relax(RG.eb[se], (RG.len[se] - s.t) / vS, -2);
+  if (revOK(se)) relax(RG.ea[se], s.t / vS, -2);
+  let best = Infinity, bn = -1, bdir = 0;
+  if (se === te && (t.t >= s.t ? fwdOK(se) : revOK(se))) { best = Math.abs(t.t - s.t) / vS; bn = -2; }
+  let expanded = 0;
+  while (hf.length) {
+    const [f, n] = hpop(); if (f >= best) break; if (CL[n]) continue; CL[n] = 1; expanded++;
+    const g = G[n];
+    if (n === RG.ea[te] && fwdOK(te) && g + t.t / vT < best) { best = g + t.t / vT; bn = n; bdir = 0; }
+    if (n === RG.eb[te] && revOK(te) && g + (RG.len[te] - t.t) / vT < best) { best = g + (RG.len[te] - t.t) / vT; bn = n; bdir = 1; }
+    for (let k = RG.adj0[n]; k < RG.adj0[n + 1]; k++) {
+      const code = RG.adj[k], e = code >> 1, rev = code & 1;
+      if (rev ? !revOK(e) : !fwdOK(e)) continue;
+      relax(rev ? RG.ea[e] : RG.eb[e], g + RG.len[e] / M.v(RG.cls[e]), code);
+    }
+  }
+  if (bn === -1) return null;
+  const out = { x: [], y: [], z: [], v: [], c: [] };
+  if (bn === -2) edgeSlice(se, s.t, t.t, out, vS);
+  else {
+    const codes = []; let n = bn;
+    while (PE[n] >= 0) { const c = PE[n]; codes.push(c); n = c & 1 ? RG.eb[c >> 1] : RG.ea[c >> 1]; }
+    codes.reverse();
+    edgeSlice(se, s.t, n === RG.eb[se] && fwdOK(se) && (RG.ea[se] !== RG.eb[se]) ? RG.len[se] : 0, out, vS);
+    for (const c of codes) { const e = c >> 1; edgeSlice(e, c & 1 ? RG.len[e] : 0, c & 1 ? 0 : RG.len[e], out, M.v(RG.cls[e])); }
+    edgeSlice(te, bdir ? RG.len[te] : 0, t.t, out, vT);
+  }
+  const N = out.x.length, cum = new Float64Array(N); let time = 0;
+  for (let i = 1; i < N; i++) { const d = Math.hypot(out.x[i] - out.x[i - 1], out.y[i] - out.y[i - 1]); cum[i] = cum[i - 1] + d; time += d / out.v[i]; }
+  return { mode, x: out.x, y: out.y, z: out.z, v: out.v, c: out.c, cum, len: cum[N - 1] || 0, time, n: N, expanded };
+}
+// 경로 위 거리 s 의 위치·높이
+function routeAt(P, s, hint = 0) {
+  let i = Math.max(1, Math.min(hint, P.n - 1));
+  while (i < P.n - 1 && P.cum[i] < s) i++;
+  while (i > 1 && P.cum[i - 1] > s) i--;
+  const L = P.cum[i] - P.cum[i - 1], f = L > 0 ? Math.max(0, Math.min(1, (s - P.cum[i - 1]) / L)) : 1;
+  return { x: P.x[i - 1] + (P.x[i] - P.x[i - 1]) * f, y: P.y[i - 1] + (P.y[i] - P.y[i - 1]) * f, z: P.z[i - 1] + (P.z[i] - P.z[i - 1]) * f, i };
+}
+function routeSide(mode, c) {
+  const one = c >= 100, cls = c % 100; if (cls >= 10) return 0;
+  const w = RW[cls] || 4;
+  return mode === 'walk' ? w / 2 + 0.9 : mode === 'bike' ? Math.max(0, w / 2 - 0.9) : one ? 0 : Math.max(0, w / 4);
+}
+const fmtDur = (s) => { const m = Math.round(s / 60); return m < 1 ? '1분 미만' : m < 60 ? m + '분' : Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : ''); };
+const fmtKm = (d) => (d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(d < 10000 ? 1 : 0) + 'km');
+
+// 경로 선: 길 위 0.5m 에 띠, 8m 간격으로 지형 높이를 따라간다(다리는 상판 높이)
+let routeMesh = null;
+function showRouteLine(P) {
+  if (routeMesh) { scene.remove(routeMesh); routeMesh.geometry.dispose(); routeMesh.material.dispose(); routeMesh = null; }
+  if (!P || P.n < 2) return;
+  const pos = [], idx = [], w = P.mode === 'car' ? 0.7 : 0.4;
+  let k = 0;
+  for (let s = 0, hint = 1; ; s = Math.min(P.len, s + 8)) {
+    const a = routeAt(P, s, hint), b = routeAt(P, Math.min(P.len, s + 1), a.i), c = routeAt(P, Math.max(0, s - 1), a.i); hint = a.i;
+    let tx = b.x - c.x, ty = b.y - c.y; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const o = routeSide(P.mode, P.c[a.i]), cx = a.x + ty * o, cy = a.y - tx * o;
+    const z = (isNaN(a.z) ? H(cx, cy) : a.z) + 0.55;
+    pos.push(cx - ty * w, z, -(cy + tx * w), cx + ty * w, z, -(cy - tx * w));
+    if (k) idx.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k - 1, 2 * k + 1, 2 * k);
+    k++; if (s >= P.len) break;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  routeMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: RMODE[P.mode].col, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+  routeMesh.renderOrder = 1; routeMesh.frustumCulled = false; scene.add(routeMesh);
+}
+function drawRouteOn(ctx, P, X, Y, lw) {
+  ctx.save(); ctx.strokeStyle = RMODE[P.mode].col; ctx.lineWidth = lw; ctx.lineJoin = ctx.lineCap = 'round'; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); for (let i = 0; i < P.n; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(P.x[i]), Y(P.y[i])); ctx.stroke(); ctx.restore();
+}
+
+// 패널 상태: 출발(없으면 현재 위치) · 도착 · 탈것별 경로
+const NAV = { start: null, dest: null, routes: null, mode: 'bike', err: '' };
+const AUTO = { on: false, P: null, s: 0, v: 0, i: 1, switching: false };
+async function setRouteDest(x, y, name, mode) {
+  NAV.dest = { x, y, name }; NAV.routes = null; NAV.err = ''; if (AUTO.on) stopAuto();
+  NAV.mode = mode || (veh === 'car' ? 'car' : 'bike');
+  $('route').hidden = false; renderNav();
+  try { await loadRouteGraph(); } catch (e) { NAV.err = '길 정보를 불러오지 못했어요'; renderNav(); return; }
+  computeRoutes(); renderNav();
+}
+function computeRoutes() {
+  if (!RG || !NAV.dest) return;
+  const s = NAV.start || { x: bike.x, y: bike.y }; NAV.routes = {};
+  for (const m in RMODE) NAV.routes[m] = findRoute(s.x, s.y, NAV.dest.x, NAV.dest.y, m);
+  showRouteLine(NAV.routes[NAV.mode]);
+}
+function setNavStart(x, y, name) { NAV.start = { x, y, name }; if (NAV.dest) { computeRoutes(); renderNav(); } }
+function clearNav() { if (AUTO.on) stopAuto(); NAV.dest = NAV.start = NAV.routes = null; showRouteLine(null); $('route').hidden = true; }
+function renderNav() {
+  const el = $('route'); if (!NAV.dest) { el.hidden = true; return; }
+  const R = NAV.routes, P = R && R[NAV.mode];
+  let h = `<div class="rh"><span>길찾기 · 자율주행</span><button class="rx" data-a="close" aria-label="길찾기 닫기">✕</button></div>`;
+  h += `<div class="rp"><i class="s"></i>${esc(NAV.start ? NAV.start.name : '현재 위치')}</div><div class="rp"><i class="e"></i>${esc(NAV.dest.name)}</div>`;
+  if (NAV.err) h += `<div class="rs">${NAV.err}</div>`;
+  else if (!R) h += `<div class="rs">길 정보를 불러오는 중… (처음 한 번 약 5MB)</div>`;
+  else {
+    h += '<div class="rm">' + Object.keys(RMODE).map((m) => { const r = R[m]; return `<button data-m="${m}" class="${m === NAV.mode ? 'on' : ''}" style="--c:${RMODE[m].col}"><b>${RMODE[m].name}</b><span>${r ? fmtDur(r.time) : '길 없음'}</span><small>${r ? fmtKm(r.len) : '—'}</small></button>`; }).join('') + '</div>';
+    if (AUTO.on && AUTO.P) { const left = AUTO.P.len - AUTO.s, tl = remainTime(); h += `<div class="rs"><b>남은 ${fmtKm(left)}</b> · 실제 속도로 ${fmtDur(tl)}${settings.mult > 1 ? ` (지금 ${settings.mult}배속이라 ${fmtDur(tl / settings.mult)})` : ''}</div>`; }
+    else if (P) h += `<div class="rs">${NAV.mode === 'car' ? '신호 대기 없이 제한속도로' : NAV.mode === 'walk' ? '걷는 속도 시속 4.5km' : '따릉이 평균 시속 15km'} 기준${NAV.mode === 'walk' ? ' · 따릉이를 끌고 걸어요' : ''}</div>`;
+    h += P ? `<button class="rgo${AUTO.on ? ' stop' : ''}" data-a="go">${AUTO.on ? '■ 멈추기' : '▶ 자율주행 시작'} <kbd>G</kbd></button>` : `<div class="rs">이 방법으로 갈 수 있는 길을 못 찾았어요</div>`;
+  }
+  el.innerHTML = h;
+}
+function remainTime() { const P = AUTO.P; let t = 0; for (let i = Math.max(1, AUTO.i); i < P.n; i++) t += (i === AUTO.i ? Math.max(0, P.cum[i] - AUTO.s) : P.cum[i] - P.cum[i - 1]) / P.v[i]; return t; }
+$('route').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.a === 'close') clearNav();
+  else if (b.dataset.a === 'go') toggleAuto();
+  else if (b.dataset.m) { if (AUTO.on) stopAuto(); NAV.mode = b.dataset.m; showRouteLine(NAV.routes && NAV.routes[NAV.mode]); renderNav(); }
+});
+function toggleAuto() { if (AUTO.on) { stopAuto(); toast('자율주행을 멈췄어요'); } else startAuto(); }
+function startAuto() {
+  if (!NAV.dest || !RG) { toast('먼저 도착지를 고르세요', '지도(M)나 검색(F)에서 길찾기를 누르세요'); return; }
+  const M = RMODE[NAV.mode];
+  if (!NAV.start && NAV.routes[NAV.mode] && Math.hypot(NAV.routes[NAV.mode].x[0] - bike.x, NAV.routes[NAV.mode].y[0] - bike.y) > 25) computeRoutes(); // 그사이 움직였으면 다시
+  const P = NAV.routes[NAV.mode]; if (!P) return;
+  AUTO.switching = true;
+  if (veh !== M.veh) setVehicle(M.veh, true);
+  const h0 = Math.atan2(P.y[Math.min(1, P.n - 1)] - P.y[0], P.x[Math.min(1, P.n - 1)] - P.x[0]);
+  if (NAV.start || Math.hypot(P.x[0] - bike.x, P.y[0] - bike.y) > 3) teleport(P.x[0], P.y[0], h0);
+  bike.snapPending = false; bike.h = bike.vh = h0; bike.v = 0;
+  AUTO.switching = false;
+  NAV.start = null; // 출발한 뒤로는 현재 위치 기준
+  Object.assign(AUTO, { on: true, P, s: 0, v: 0, i: 1, t: 0, off: 0 });
+  toast(`${M.name} 자율주행`, `${NAV.dest.name}까지 ${fmtKm(P.len)} · W/A/S/D 를 누르면 직접 운전으로 바뀌어요`);
+  renderNav();
+}
+function stopAuto() { AUTO.on = false; if (veh === 'bike') bike.v = Math.min(bike.v, 8); renderNav(); }
+const angd = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+function stepAuto(dt) {
+  if (inp.fwd || inp.back || inp.left || inp.right) { stopAuto(); toast('직접 운전으로 바꿨어요', 'G 를 누르면 남은 길을 다시 자율주행해요'); NAV.start = null; STEP[veh](dt); return; }
+  const P = AUTO.P, mode = P.mode, car = mode === 'car';
+  const cur = routeAt(P, AUTO.s, AUTO.i); AUTO.i = cur.i;
+  let vt = P.v[cur.i];
+  if (mode !== 'walk') { // 굽은 길·교차로 회전은 천천히
+    const ahead = car ? 22 : 9, p1 = routeAt(P, AUTO.s + 2, cur.i), p2 = routeAt(P, AUTO.s + ahead, cur.i), p3 = routeAt(P, AUTO.s + ahead + 6, cur.i);
+    const turn = Math.abs(angd(Math.atan2(p3.y - p2.y, p3.x - p2.x), Math.atan2(p1.y - cur.y, p1.x - cur.x)));
+    if (turn > 1.1) vt = Math.min(vt, car ? 4.5 : 2.2); else if (turn > 0.5) vt = Math.min(vt, car ? 8 : 3.2);
+  }
+  let left = P.len - AUTO.s; vt = Math.min(vt, Math.sqrt(2 * (car ? 2.5 : 1) * Math.max(0, left)) + 0.2);
+  AUTO.v += clamp(vt - AUTO.v, -(car ? 5 : 2.5) * dt, (car ? 2.6 : mode === 'bike' ? 1.1 : 2) * dt);
+  const ds = Math.max(0, AUTO.v) * dt * settings.mult;
+  AUTO.s = Math.min(P.len, AUTO.s + ds); AUTO.t += dt * settings.mult; left = P.len - AUTO.s;
+  const p = routeAt(P, AUTO.s, AUTO.i), q = routeAt(P, Math.min(P.len, AUTO.s + (car ? 6 : 2.5)), p.i);
+  const nb = routeAt(P, Math.max(0, AUTO.s - 4), p.i), na = routeAt(P, Math.min(P.len, AUTO.s + 4), p.i), nl = Math.hypot(na.x - nb.x, na.y - nb.y) || 1;
+  const ot = Math.min(routeSide(mode, P.c[p.i]), left * 0.5, AUTO.s * 0.5); AUTO.off += (ot - AUTO.off) * Math.min(1, dt * 1.5);
+  p.x += (na.y - nb.y) / nl * AUTO.off; p.y -= (na.x - nb.x) / nl * AUTO.off; q.x += (na.y - nb.y) / nl * AUTO.off; q.y -= (na.x - nb.x) / nl * AUTO.off;
+  if (Math.hypot(q.x - p.x, q.y - p.y) > 0.2) { const hd = Math.atan2(q.y - p.y, q.x - p.x), dh = angd(hd, bike.h) * Math.min(1, dt * 6); bike.h += dh; bike.lean += (clamp(-dh / Math.max(dt, 1e-3) * AUTO.v * (car ? -0.012 : 0.09), -0.3, 0.3) - bike.lean) * Math.min(1, dt * 4); }
+  bike.x = p.x; bike.y = p.y; bike.v = AUTO.v; bike.odo += ds; bike.ghost = true;
+  groundMove(dt, 0, 0);
+  bike.grade += (gradeAhead() - bike.grade) * Math.min(1, dt * 4); bike.pitch += (Math.atan(bike.grade) - bike.pitch) * Math.min(1, dt * 6);
+  if (veh === 'bike' && mode === 'bike') bike.crank += ds / (2 * Math.PI * M.R) * 2.1 * Math.PI / Math.max(1, settings.mult) * (settings.mult > 1 ? 1.5 : 1);
+  if (AUTO.v > 0.05) bike.ride += dt;
+  if (AUTO.s >= P.len - 0.05) {
+    const name = NAV.dest.name; AUTO.on = false; bike.v = 0;
+    toast('도착했어요', `${name} · ${fmtKm(P.len)} · 실제로는 ${fmtDur(P.time)} 거리`); clearNav();
+  }
 }
 
 // ------------------------------------------------------------------ search
@@ -2444,7 +2727,10 @@ function renderResults(res) {
     const sub = document.createElement('span'); sub.className = 'rs'; const ad = adminAt(e[2], e[3]); sub.textContent = e[1] === 'dong' || (e[1] === 'apt' && e[4]) ? e[4] : (ad ? ad.n : '서울 근교') + (e[1] === 'subway' && e[4] ? ' · ' + lineNames(e[4]) : ''); nm.append(sub);
     const k = document.createElement('span'); k.className = 'rk'; k.textContent = K[0];
     b.append(ic, nm, k); if (i === 0) b.classList.add('act2');
-    b.onclick = () => goResult(e); li.append(b); ul.append(li);
+    b.onclick = () => goResult(e);
+    const rb = document.createElement('button'); rb.className = 'rgo2'; rb.textContent = '길찾기'; rb.setAttribute('aria-label', e[0] + ' 길찾기');
+    rb.onclick = () => { closeOv(); setRouteDest(e[2], e[3], e[0]); };
+    li.append(b, rb); ul.append(li);
   });
 }
 function goResult(e) {
@@ -2484,6 +2770,9 @@ function drawBig() {
     bctx.font = `800 12px ${FONT}`; bctx.lineWidth = 3.5; bctx.strokeText(L.text, X, Y - 18); bctx.fillText(L.text, X, Y - 18);
   }
   if (s > 0.4) for (const e of SEARCH) if (e[1] === 'bike' && vis(e[2], e[3])) { bctx.fillStyle = '#1aa35a'; bctx.beginPath(); bctx.arc(sx(e[2]), sy(e[3]), 4, 0, 7); bctx.fill(); }
+  const RPb = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
+  if (RPb) drawRouteOn(bctx, RPb, sx, sy, 4);
+  for (const [pt, col] of [[NAV.start, '#1aa35a'], [NAV.dest, '#e25546']]) if (pt) { bctx.fillStyle = col; bctx.strokeStyle = '#fff'; bctx.lineWidth = 2.5; bctx.beginPath(); bctx.arc(sx(pt.x), sy(pt.y), 7, 0, 7); bctx.fill(); bctx.stroke(); }
   if (mission) { bctx.fillStyle = '#e25546'; bctx.beginPath(); bctx.arc(sx(mission.x), sy(mission.y), 8, 0, 7); bctx.fill(); }
   if (mapPick) { const X = sx(mapPick[0]), Y = sy(mapPick[1]); bctx.strokeStyle = '#f2b134'; bctx.lineWidth = 3; bctx.beginPath(); bctx.arc(X, Y, 11, 0, 7); bctx.stroke(); bctx.beginPath(); bctx.moveTo(X, Y - 18); bctx.lineTo(X, Y + 18); bctx.moveTo(X - 18, Y); bctx.lineTo(X + 18, Y); bctx.stroke(); }
   bctx.save(); bctx.translate(sx(bike.x), sy(bike.y)); bctx.rotate(-(bike.h - Math.PI / 2)); bctx.fillStyle = '#e25546'; bctx.strokeStyle = '#fff'; bctx.lineWidth = 2.5;
@@ -2501,7 +2790,10 @@ function setPick(x, y) {
   const [lat, lon] = toLatLon(x, y);
   const k1 = document.createElement('a'); k1.className = 'btn'; k1.target = '_blank'; k1.rel = 'noopener'; k1.textContent = '카카오맵'; k1.href = `https://map.kakao.com/link/map/${encodeURIComponent(a ? a.s : '선택 위치')},${lat.toFixed(6)},${lon.toFixed(6)}`;
   const k2 = document.createElement('a'); k2.className = 'btn'; k2.target = '_blank'; k2.rel = 'noopener'; k2.textContent = '로드뷰'; k2.href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`;
-  bt.append(go, k1, k2); drawBig();
+  const nm = a ? a.n + ' 근처' : '고른 곳';
+  const rt = document.createElement('button'); rt.className = 'btn pri'; rt.textContent = '여기로 길찾기'; rt.onclick = () => { closeOv(); setRouteDest(x, y, nm); };
+  const st = document.createElement('button'); st.className = 'btn'; st.textContent = '여기서 출발'; st.onclick = () => { setNavStart(x, y, nm); toast('출발지를 정했어요', NAV.dest ? '경로를 다시 찾았어요' : '이제 도착할 곳을 고르세요'); drawBig(); };
+  bt.append(rt, go, st, k1, k2); drawBig();
 }
 {
   let down = null, moved = false; const pts = new Map(); let pinch0 = null;
@@ -2887,6 +3179,7 @@ addEventListener('keydown', (e) => {
     case 'KeyM': showOv('mapOv'); break;
     case 'KeyF': case 'Slash': e.preventDefault(); showOv('searchOv'); break;
     case 'KeyN': startMission(); break;
+    case 'KeyG': toggleAuto(); break;
     case 'KeyQ': startQuiz(); break;
     case 'KeyI': toggleImj(); break;
     case 'KeyO': showOv('setOv'); break;
@@ -2960,14 +3253,14 @@ function loop(now) {
         if (!isWater(bike.x, bike.y)) { const w = findWater(bike.x, bike.y, 3000); if (w) { bike.x = w[0]; bike.y = w[1]; bike.h = bike.vh = w[2]; snapCam = true; } else { setVehicle('bike', true); toast('근처에 물이 없어 따릉이로 바꿨어요'); } }
       } else if (veh !== 'plane') snapToRoad(60);
     }
-    STEP[veh](dt);
-    checkViolations();
+    if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
   if (started) updateTraffic(dt);
   placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
   if (frame % 10 === 0) updateLabels();
   if (frame % 4 === 0) { updateHUD(); drawMini(); }
+  if (AUTO.on && frame % 30 === 0) renderNav();
   if (openOv === 'mapOv' && frame % 20 === 0) drawBig();
   if (started && now - saveT > 3000) { saveT = now; store.set('pos', { x: bike.x, y: bike.y, h: bike.h }); }
   renderer.render(scene, camera);
@@ -3018,7 +3311,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

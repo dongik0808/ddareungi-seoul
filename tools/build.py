@@ -699,6 +699,10 @@ arr = np.asarray(img).astype(np.float32) * (0.55 + 0.45 * np.asarray(hsimg).asty
 Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(f'{OUT}/overview.jpg', quality=84, optimize=True)
 log('overview written', os.path.getsize(f'{OUT}/overview.jpg'))
 
+# ---------------------------------------------------------------- routing graph (길찾기·자율주행, tools/build_route.py)
+sys.path.insert(0, str(ROOT / 'tools')); import build_route
+build_route.run(globals())
+
 # ---------------------------------------------------------------- named bridge footprints (separate script, needs raw/infra.parquet)
 import runpy
 runpy.run_path(str(ROOT / 'tools' / 'build_bridges.py'), run_name='__main__')
