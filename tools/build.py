@@ -181,12 +181,15 @@ CLS = {'motorway': 1, 'trunk': 2, 'primary': 3, 'secondary': 4, 'tertiary': 5, '
        'unclassified': 7, 'unknown': 7, 'living_street': 8, 'service': 9, 'pedestrian': 10, 'footway': 11,
        'path': 12, 'bridleway': 12, 'cycleway': 13, 'steps': 14, 'track': 15}
 RAIL = {'subway': 20, 'standard_gauge': 21, 'unknown': 21, 'light_rail': 22, 'monorail': 22, 'tram': 22, 'funicular': 22}
+# 고가·램프·터널 높이 프로필(tools/road_z.py). build_route.py 도 같은 결과를 쓴다
+sys.path.insert(0, str(ROOT / 'tools')); import road_z
+ROADZ = road_z.compute(load, H, log)
 geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'names', 'road_flags', 'access_restrictions', 'level_rules'])
 log('segments', len(rows))
 geoms = shapely.segmentize(geoms, 120.0)
 road_name_best = {}  # (name, pack) -> (len, x, y, heading)
 nroad = 0
-for g, r in zip(geoms, rows):
+for si, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.geom_type != 'LineString':
         continue
     if r['subtype'] == 'road':
@@ -235,18 +238,28 @@ for g, r in zip(geoms, rows):
                 if ra <= m <= rb: fl |= bit
             sub = substring(g, a, b, normalized=True)
             if sub.geom_type == 'LineString' and len(sub.coords) >= 2:
-                pieces.append((np.asarray(sub.coords)[:, :2], fl, name_at(r['names'], m, nrules)))
+                pieces.append((np.asarray(sub.coords)[:, :2], fl, name_at(r['names'], m, nrules), a))
     else:
-        pieces.append((np.asarray(g.coords)[:, :2], base, name_at(r['names'], 0.5, nrules)))
-    for pts, fl, name in pieces:
+        pieces.append((np.asarray(g.coords)[:, :2], base, name_at(r['names'], 0.5, nrules), 0.0))
+    prof = ROADZ.get(si)
+    for pts, fl, name, fa in pieces:
         if cls >= 20 and (fl & 2):
             continue  # skip rail tunnels
+        # z 가 있으면 flag 32. 고가·램프(지면보다 높음)는 1(상판·교각을 그림), 터널은 2 그대로
         z = None
-        if fl & 1:
+        if prof is not None:
+            P2, zz, off, tf = road_z.piece_z(prof, g.length, fa, pts)
+            if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz)
+            hh = H(P2[:, 0], P2[:, 1])
+            if tf.any() or (fl & 1) or np.abs(off).max() > 0.3:
+                pts, z = P2, zz; fl |= 32
+                if not tf.any() and (zz - hh).max() > 0.3: fl |= 1
+                if tf.any(): fl |= 2
+        elif fl & 1:
             dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
             L = dd[-1] if dd[-1] > 0 else 1
             h0 = float(H(pts[0, 0], pts[0, 1])); h1 = float(H(pts[-1, 0], pts[-1, 1]))
-            z = deck_profile(pts, h0 + (h1 - h0) * dd / L)
+            z = deck_profile(pts, h0 + (h1 - h0) * dd / L); fl |= 32
         if name and cls < 20 and not (fl & 2):
             L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
             mid = len(pts) // 2
@@ -577,16 +590,17 @@ with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
 log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
 
 # ---------------------------------------------------------------- encode packs
-def enc_pts(buf, pts, ox, oy):
+def enc_pts(buf, pts, ox, oy, z=None):
     q = np.round((pts - (ox, oy)) * 10).astype(np.int64)
     d = np.diff(q, axis=0, prepend=[[0, 0]])
     if len(d) > 1:
         keep = np.ones(len(d), bool); keep[1:] = np.any(d[1:] != 0, axis=1)
         if not keep.all():
             q = q[keep]; d = np.diff(q, axis=0, prepend=[[0, 0]])
+            if z is not None: z = np.asarray(z)[keep]
     if np.abs(d).max() > 32767 or np.abs(q[0]).max() > 32767:
         return None
-    return d.astype('<i2'), q
+    return (d.astype('<i2'), q) if z is None else (d.astype('<i2'), q, z)
 
 packs = collections.defaultdict(dict)
 for tk in tiles:
@@ -606,10 +620,11 @@ for pk, tl in packs.items():
         b = bytearray()
         recs = []
         for cls, fl, nm, pts, z in t.roads:
-            e = enc_pts(b, pts, ox, oy)
+            e = enc_pts(b, pts, ox, oy, z)
             if e is None or len(e[0]) < 2: continue
-            d, qq = e
-            if z is not None and len(z) != len(d): z = None; fl &= ~1
+            d, qq = e[0], e[1]
+            if z is not None: z = e[2]
+            if z is None: fl &= ~33  # 높이 없으면 높이 표시도 없앤다(parseTile 이 fl&33 으로 읽음)
             r = struct.pack('<BBIH', cls, fl, nid(nm), len(d)) + d.tobytes()
             if z is not None: r += np.round(np.asarray(z) * 10).astype('<i2').tobytes()
             recs.append(r)

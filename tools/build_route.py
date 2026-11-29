@@ -6,10 +6,10 @@ build.py 끝에서 그 안의 H()·deck_profile()·CLS 를 받아 실행된다(r
   ea, eb  Uint32[ne]  간선 양 끝 노드. 일방통행이면 ea→eb 방향만
   elen    Float32[ne] 길이(m)
   gxy     Int16[2*ng] 간선 중간점들, 앞 점에서의 차이(0.1m). 간선 순서대로 이어 붙임
-  ez      Int16[nz]   다리 간선의 점별 높이(0.1m, 양 끝 포함)
+  ez      Int16[nz]   높이 있는 간선(efl&32: 다리·고가·램프·터널)의 점별 높이(0.1m, 양 끝 포함)
   enp     Uint16[ne]  간선 중간점 개수
   ecls    Uint8[ne]   도로 등급(build.py CLS, 1~15)
-  efl     Uint8[ne]   1 다리 2 터널·지하 4 일방통행 16 공사중
+  efl     Uint8[ne]   1 다리 2 터널·지하 4 일방통행 16 공사중 32 높이 있음
 """
 import collections, gzip, json, math, struct
 import numpy as np, shapely, shapely.ops
@@ -17,6 +17,7 @@ import numpy as np, shapely, shapely.ops
 
 def run(ns):
     load, CLS, H, deck_profile, log, OUT = ns['load'], ns['CLS'], ns['H'], ns['deck_profile'], ns['log'], ns['OUT']
+    ROADZ, piece_z = ns['ROADZ'], ns['road_z'].piece_z
     geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'access_restrictions', 'level_rules'])
     node_of, nodes = {}, []
     edges = []  # [a, b, cls, fl, pts(np Nx2)]
@@ -27,8 +28,9 @@ def run(ns):
             i = node_of[cid] = len(nodes); nodes.append((x, y))
         return i
 
-    for g, r in zip(geoms, rows):
+    for si, (g, r) in enumerate(zip(geoms, rows)):
         if g is None or g.geom_type != 'LineString' or r['subtype'] != 'road': continue
+        prof = ROADZ.get(si)
         cls = CLS.get(r['class'] or 'unknown', 7)
         cons = sorted((c['at'], c['connector_id']) for c in (r['connectors'] or []))
         if len(cons) < 2: continue
@@ -56,13 +58,26 @@ def run(ns):
             if a1 - a0 < 1e-9 or c0 == c1: continue
             sub = shapely.ops.substring(g, a0 * L, a1 * L)
             if sub.geom_type != 'LineString': continue
-            sub = shapely.simplify(sub, 0.7)  # 끝점은 그대로, 중간점만 줄인다
-            pts = np.asarray(sub.coords)[:, :2]
-            if len(pts) < 2: continue
             m = (a0 + a1) / 2; fl = base
             for ra, rb, bit in ranges:
                 if ra <= m <= rb: fl |= bit
-            ia, ib = nid(c0, *pts[0]), nid(c1, *pts[-1])
+            raw = np.asarray(sub.coords)[:, :2]
+            if len(raw) < 2: continue
+            zc = None  # 고가·램프·터널·다리면 점별 높이(road_z), flag 32
+            if prof is not None:
+                P2, zz, off, tf = piece_z(prof, L, a0, raw)
+                if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz)
+                if tf.any() or (fl & 1) or np.abs(off).max() > 0.3:
+                    raw, zc = P2, zz; fl |= 32
+                    if tf.any(): fl |= 2
+            elif fl & 1:
+                dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(raw, axis=0).T))]); Lb = dd[-1] or 1
+                h0, h1 = float(H(*raw[0])), float(H(*raw[-1]))
+                zc = deck_profile(raw, h0 + (h1 - h0) * dd / Lb); fl |= 32
+            if zc is None:
+                raw = np.asarray(shapely.simplify(sub, 0.7).coords)[:, :2]  # 끝점은 그대로, 중간점만 줄인다
+            pts = np.column_stack([raw, zc if zc is not None else np.full(len(raw), np.nan)])
+            ia, ib = nid(c0, *pts[0, :2]), nid(c1, *pts[-1, :2])
             if one == -1: ia, ib, pts = ib, ia, pts[::-1]
             if one: fl |= 4
             edges.append([ia, ib, cls, fl, pts])
@@ -115,24 +130,23 @@ def run(ns):
     nx = np.array([round(nodes[n][0] * 10) for n in used], '<i4'); ny = np.array([round(nodes[n][1] * 10) for n in used], '<i4')
     ea, eb, elen, enp, ecls, efl, gxy, ez = [], [], [], [], [], [], [], []
     for a, b, cls, fl, P in out:
-        q = np.round(P * 10).astype(np.int64)
+        q = np.round(P[:, :2] * 10).astype(np.int64)
         q[0] = (nx[remap[a]], ny[remap[a]]); q[-1] = (nx[remap[b]], ny[remap[b]])
         mid = []
         for i in range(1, len(q) - 1):
-            d = q[i] - (mid[-1] if mid else q[0])
+            d = q[i] - (q[mid[-1]] if mid else q[0])
             if abs(d[0]) > 32000 or abs(d[1]) > 32000: continue
-            mid.append(q[i])
-        mid = mid[:65535]
+            mid.append(i)
+        mid = mid[:65533]
         prev = q[0]
-        for p in mid:
-            gxy.extend((int(p[0] - prev[0]), int(p[1] - prev[1]))); prev = p
-        if fl & 1:
-            pts = np.vstack([q[:1], np.array(mid).reshape(-1, 2), q[-1:]]) / 10.0
-            dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]); Lb = dd[-1] or 1
-            h0, h1 = float(H(*pts[0])), float(H(*pts[-1]))
-            ez.extend(int(round(z * 10)) for z in deck_profile(pts, h0 + (h1 - h0) * dd / Lb))
+        for i in mid:
+            gxy.extend((int(q[i][0] - prev[0]), int(q[i][1] - prev[1]))); prev = q[i]
+        if fl & 32:
+            zz = P[[0] + mid + [len(P) - 1], 2]
+            zz = np.where(np.isnan(zz), H(P[[0] + mid + [len(P) - 1], 0], P[[0] + mid + [len(P) - 1], 1]), zz)
+            ez.extend(int(round(z * 10)) for z in zz)
         ea.append(remap[a]); eb.append(remap[b]); enp.append(len(mid)); ecls.append(cls); efl.append(fl)
-        elen.append(float(np.hypot(*np.diff(P, axis=0).T).sum()))
+        elen.append(float(np.hypot(*np.diff(P[:, :2], axis=0).T).sum()))
     arrs = [('nx', nx), ('ny', ny), ('ea', np.array(ea, '<u4')), ('eb', np.array(eb, '<u4')), ('elen', np.array(elen, '<f4')),
             ('gxy', np.array(gxy, '<i2')), ('ez', np.array(ez, '<i2')), ('enp', np.array(enp, '<u2')), ('ecls', np.array(ecls, 'u1')), ('efl', np.array(efl, 'u1'))]
     hdr = {'nn': len(used), 'ne': len(out), 'arrays': [[k, str(v.dtype.str), len(v)] for k, v in arrs]}

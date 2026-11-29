@@ -436,7 +436,7 @@ function parseTile(pack, tx, ty) {
   for (let i = 0; i < n; i++) {
     const cls = dv.getUint8(o), fl = dv.getUint8(o + 1), id = dv.getUint32(o + 2, true), np = dv.getUint16(o + 6, true); o += 8;
     const p = rp(np); let z = null;
-    if (fl & 1) { z = new Float32Array(np); for (let k = 0; k < np; k++) { z[k] = dv.getInt16(o, true) / 10; o += 2; } }
+    if (fl & 33) { z = new Float32Array(np); for (let k = 0; k < np; k++) { z[k] = dv.getInt16(o, true) / 10; o += 2; } } // 32: 높이 있음(고가·램프·터널·다리)
     T.roads.push({ cls, fl, name: nm(id), p, z });
   }
   n = dv.getUint32(o, true); o += 4;
@@ -651,7 +651,7 @@ function hashAdd(map, minx, miny, maxx, maxy, item, keys) {
   }
 }
 function hashRemove(map, keys, t) { for (const k of keys) { const a = map.get(k); if (!a) continue; const b = a.filter((it) => it.t !== t); if (b.length) map.set(k, b); else map.delete(k); } }
-function roadAt(x, y, rad = 0) {
+function roadAt(x, y, rad = 0, zref) {
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), rr = Math.ceil(rad / CELL);
   let best = null, bd = 1e9;
   for (let dx = -rr; dx <= rr; dx++) for (let dy = -rr; dy <= rr; dy++) {
@@ -660,8 +660,10 @@ function roadAt(x, y, rad = 0) {
       const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1e-9;
       let f = ((x - s.ax) * vx + (y - s.ay) * vy) / L2; f = f < 0 ? 0 : f > 1 ? 1 : f;
       const px = s.ax + vx * f, py = s.ay + vy * f, d = Math.hypot(x - px, y - py) - s.hw;
-      const score = d + (s.r.cls >= 10 && s.r.cls !== 13 ? 1.5 : 0);
-      if (score < bd) { bd = score; best = { s, f, d, px, py, z: isNaN(s.za) ? NaN : s.za + (s.zb - s.za) * f }; }
+      const zz = isNaN(s.za) ? NaN : s.za + (s.zb - s.za) * f;
+      let score = d + (s.r.cls >= 10 && s.r.cls !== 13 ? 1.5 : 0);
+      if (zref !== undefined) score += Math.max(0, Math.abs((isNaN(zz) ? H(px, py) : zz) - zref) - 1.5) * 4; // 고가·터널과 그 아래·위 길을 높이로 가른다
+      if (score < bd) { bd = score; best = { s, f, d, px, py, z: zz }; }
     }
   }
   return best;
@@ -728,6 +730,16 @@ function drawGround(T) {
     }
   }
   g.setLineDash([]);
+  // 지하차도·터널 입구처럼 땅보다 낮지만 덮이지 않은 구간은 지형에 구멍을 낸다(지형 재질 alphaTest). 벽은 buildRoads 가 그린다
+  g.globalCompositeOperation = 'destination-out'; g.lineCap = 'butt';
+  for (const r of T.roads) {
+    if (!(r.fl & 2) || !r.z) continue;
+    const n = r.p.length / 2, open = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const gz = H(T.ox + r.p[2 * i], T.oy + r.p[2 * i + 1]); open[i] = gz - r.z[i] > 0.6 && gz - (r.z[i] + TUN_H) < 0.8 ? 1 : 0; }
+    g.lineWidth = tunnelHalf(r) * 2 - 0.5;
+    for (let i = 0; i < n - 1; i++) if (open[i] || open[i + 1]) { g.beginPath(); g.moveTo(r.p[2 * i], r.p[2 * i + 1]); g.lineTo(r.p[2 * i + 2], r.p[2 * i + 3]); g.stroke(); }
+  }
+  g.globalCompositeOperation = 'source-over'; g.lineCap = 'round';
   // mask: R=water, G=forest(255)/park(128), roads cut out
   const m = document.createElement('canvas'); m.width = m.height = 128; const h = m.getContext('2d', { willReadFrequently: true });
   h.fillStyle = '#000'; h.fillRect(0, 0, 128, 128); const s2 = 128 / TS; h.setTransform(s2, 0, 0, -s2, 0, 128);
@@ -818,27 +830,27 @@ const YELLOW = C('#e9b52c'), WHITE = C('#eeeeea'), BRIDGE_EDGE = C('#a9a69e');
 
 function buildRoads(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS;
-  const B = { pos: [], col: [], idx: [] }, M = { pos: [], col: [], idx: [] }, BR = { pos: [], idx: [] };
+  const B = { pos: [], col: [], idx: [] }, M = { pos: [], col: [], idx: [] }, BR = { pos: [], idx: [] }, TU = { pos: [], idx: [], lp: [], li: [] };
   t.roadNames = new Map();
   for (const r of t.data.roads) {
-    const tunnel = r.fl & 2, bridge = !!r.z, oneway = r.fl & 4, cls = r.cls;
+    const tunnel = r.fl & 2, bridge = !!r.z && !tunnel, oneway = r.fl & 4, cls = r.cls;
     let w = RW[cls] || 3; if (oneway && cls <= 5) w *= 0.72;
     // spatial index (in world coords)
-    if (!tunnel && cls < 20) {
+    if ((!tunnel || r.z) && cls < 20) {
       const p = r.p;
       for (let i = 0; i < p.length / 2 - 1; i++) {
         const ax = ox + p[2 * i], ay = oy + p[2 * i + 1], bx = ox + p[2 * i + 2], by = oy + p[2 * i + 3];
-        const item = { t, ax, ay, bx, by, hw: w / 2, r, za: bridge ? r.z[i] : NaN, zb: bridge ? r.z[i + 1] : NaN };
+        const item = { t, ax, ay, bx, by, hw: w / 2, r, za: r.z ? r.z[i] : NaN, zb: r.z ? r.z[i + 1] : NaN };
         const e = w / 2 + 3;
         hashAdd(roadHash, Math.min(ax, bx) - e, Math.min(ay, by) - e, Math.max(ax, bx) + e, Math.max(ay, by) + e, item, t.rkeys);
       }
-      if (r.name && cls <= 9) {
+      if (r.name && cls <= 9 && !tunnel) {
         let L = 0; for (let i = 0; i < p.length / 2 - 1; i++) L += Math.hypot(p[2 * i + 2] - p[2 * i], p[2 * i + 3] - p[2 * i + 1]);
         const mi = Math.floor(p.length / 4);
         const arr = t.roadNames.get(r.name) || []; arr.push({ x: ox + p[2 * mi], y: oy + p[2 * mi + 1], L, cls }); t.roadNames.set(r.name, arr);
       }
     }
-    if (tunnel) continue;
+    if (tunnel && !r.z) continue;
     const R = resample(r.p, r.z, cls <= 5 ? 4 : 7);
     if (R.m < 2) continue;
     const lift = (bridge ? 0.05 : 0) + RLIFT[cls];
@@ -859,6 +871,7 @@ function buildRoads(t, grp) {
         emitStrip(M, R, 0, 0.14, ml, WHITE, true, ox, oy);
       }
     }
+    if (tunnel) emitTunnel(TU, R, w, lift, ox, oy);
     if (bridge) {
       for (const sd of [1, -1]) {
         const base = BR.pos.length / 3;
@@ -891,6 +904,34 @@ function buildRoads(t, grp) {
   if (BR.idx.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(BR.pos, 3)); g.setIndex(BR.idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, matBridge); m.castShadow = true; m.receiveShadow = true; grp.add(m);
+  }
+  if (TU.idx.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(TU.pos, 3)); g.setIndex(TU.idx); g.computeVertexNormals();
+    grp.add(new THREE.Mesh(g, matTunnel));
+    if (TU.li.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(TU.lp, 3)); g2.setIndex(TU.li); grp.add(new THREE.Mesh(g2, matTunnelLight)); }
+  }
+}
+// 터널: 벽(도로 양옆 hw, 높이는 천장과 지면 중 낮은 쪽까지) + 천장(땅에 묻힌 곳만) + 천장 조명 띠.
+const TUN_H = 6.2;
+const tunnelHalf = (r) => (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : 1) / 2 + 1.1;
+const matTunnel = new THREE.MeshLambertMaterial({ color: 0x9a968c, side: THREE.DoubleSide });
+const matTunnelLight = new THREE.MeshBasicMaterial({ color: 0xffe2a0, side: THREE.DoubleSide });
+function emitTunnel(TU, R, w, lift, ox, oy) {
+  const hw = w / 2 + 1.1, n = R.m, gz = new Float32Array(n);
+  for (let i = 0; i < n; i++) gz[i] = H(ox + R.X[i], oy + R.Y[i]);
+  const cov = (i) => gz[i] - (R.Z[i] + TUN_H) > 0.3;
+  for (const sd of [1, -1]) { // 벽
+    const b = TU.pos.length / 3;
+    for (let i = 0; i < n; i++) { const x = R.X[i] + R.NX[i] * sd * hw, y = R.Y[i] + R.NY[i] * sd * hw, z0 = R.Z[i] + lift - 0.3, z1 = Math.max(z0, Math.min(R.Z[i] + TUN_H, gz[i] + 0.2)); TU.pos.push(x, z0, -y, x, z1, -y); }
+    for (let i = 0; i < n - 1; i++) { const a = b + 2 * i; TU.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const b = TU.pos.length / 3; // 천장
+  for (let i = 0; i < n; i++) for (const sd of [1, -1]) { const x = R.X[i] + R.NX[i] * sd * hw, y = R.Y[i] + R.NY[i] * sd * hw; TU.pos.push(x, R.Z[i] + TUN_H, -y); }
+  for (let i = 0; i < n - 1; i++) if (cov(i) && cov(i + 1)) { const a = b + 2 * i; TU.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  for (let i = 0; i < n - 1; i++) if (cov(i) && cov(i + 1) && (i % 2 === 0)) { // 조명: 2칸마다 짧은 띠
+    const lb = TU.lp.length / 3;
+    for (const k of [i, i + 1]) for (const sd of [1, -1]) { const x = R.X[k] + R.NX[k] * sd * 0.25, y = R.Y[k] + R.NY[k] * sd * 0.25; TU.lp.push(x, R.Z[k] + TUN_H - 0.05, -y); }
+    TU.li.push(lb, lb + 2, lb + 1, lb + 1, lb + 2, lb + 3);
   }
 }
 
@@ -1058,9 +1099,10 @@ function buildTile(t) {
   const ox = t.tx * TS, oy = t.ty * TS;
   const grp = new THREE.Group(); grp.position.set(ox, 0, -oy); t.group = grp;
   t.rkeys = new Set(); t.bkeys = new Set();
+  t.data.ox = ox; t.data.oy = oy;
   const gm = drawGround(t.data); t.canvas = gm.canvas; t.mask = gm.mask;
   const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const tm = new THREE.Mesh(terrainGeo(ox, oy), new THREE.MeshLambertMaterial({ map: tex })); tm.receiveShadow = true; grp.add(tm);
+  const tm = new THREE.Mesh(terrainGeo(ox, oy), new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })); tm.receiveShadow = true; grp.add(tm);
   t.tex = tex;
   buildRoads(t, grp);
   registerEdges(t); buildSignals(t, grp);
@@ -1445,7 +1487,7 @@ function teleport(x, y, h) {
 }
 let snapCam = true;
 function snapToRoad(rad = 60) {
-  const r = roadAt(bike.x, bike.y, rad);
+  const r = roadAt(bike.x, bike.y, rad, bike.z);
   if (!r) return false;
   const s = r.s, dx = s.bx - s.ax, dy = s.by - s.ay; let hd = Math.atan2(dy, dx);
   if (Math.cos(hd - bike.h) < 0) hd += Math.PI;
@@ -1468,12 +1510,14 @@ function groundMove(dt, dist, probe) {
   const nx = bike.x + Math.cos(bike.h) * dist, ny = bike.y + Math.sin(bike.h) * dist;
   let blocked = false;
   const sg = Math.sign(dist || 1), fx = nx + Math.cos(bike.h) * probe * sg, fy = ny + Math.sin(bike.h) * probe * sg;
-  const rd = roadAt(nx, ny, 0);
+  const rd = roadAt(nx, ny, 0, bike.z);
   const onBridge = rd && !isNaN(rd.z) && rd.d < 1.5 && (bike.onDeck || Math.abs(rd.z - bike.z) < 2.5);
+  const under = bike.onDeck && bike.z < H(bike.x, bike.y) - 2.5, high = bike.onDeck && bike.z > H(bike.x, bike.y) + 3.5;
   if (bike.ghost) { if (!bldAt(bike.x, bike.y) && (!(maskAt(bike.x, bike.y) & 1) || bike.onDeck)) bike.ghost = false; }
   else if (settings.collide && Math.abs(dist) > 0) {
-    const hb = bldAt(fx, fy);
-    if (hb && !(onBridge && rd.z > hb.top)) { blocked = true; toastOnce('건물에 막혔어요', 'R 키로 가까운 도로에 올라가거나 B로 건물 통과를 켜세요'); }
+    const hb = under ? null : bldAt(fx, fy), off = !rd || isNaN(rd.z) || rd.d > 0.6 || Math.abs(rd.z - bike.z) > 3;
+    if ((under || high) && off) { blocked = true; toastOnce(under ? '터널 벽이에요' : '고가도로 난간이에요', under ? '터널을 따라 달리세요' : '내려가려면 램프를 타세요'); }
+    else if (hb && !(onBridge && rd.z > hb.top)) { blocked = true; toastOnce('건물에 막혔어요', 'R 키로 가까운 도로에 올라가거나 B로 건물 통과를 켜세요'); }
     else if ((maskAt(fx, fy) & 1) && !onBridge && !(rd && rd.d < 0.5)) { blocked = true; toastOnce('물이에요!', '한강은 다리로 건너거나 C를 눌러 보트로 갈아타세요'); }
     else if (npcAt(fx, fy, bike.z)) { blocked = true; if (veh === 'bike') playBell(); toastOnce('앞에 차가 있어요', '부딪히면 멈춰요 · 설정에서 교통량을 줄일 수 있어요'); }
   }
@@ -1482,7 +1526,7 @@ function groundMove(dt, dist, probe) {
     bike.x = clamp(nx, META.xmin + 20, META.xmax - 20); bike.y = clamp(ny, META.ymin + 20, META.ymax - 20);
     bike.odo += Math.abs(dist);
   }
-  const r2 = roadAt(bike.x, bike.y, 0);
+  const r2 = roadAt(bike.x, bike.y, 0, bike.z);
   let zt = H(bike.x, bike.y);
   if (r2 && !isNaN(r2.z) && r2.d < 1.2 && (bike.onDeck || Math.abs(r2.z + 0.3 - bike.z) < 2.5)) { zt = r2.z + RLIFT[r2.s.r.cls] + 0.05; bike.onDeck = true; }
   else { if (bike.onDeck && r2 && !isNaN(r2.z) && r2.d < 4) zt = r2.z + 0.35; else bike.onDeck = false; if (!bike.onDeck) zt += (r2 && r2.d < 0 ? RLIFT[r2.s.r.cls] : 0.05); }
@@ -1769,9 +1813,11 @@ function updateCamera(dt) {
   } else {
     const dist = camMode === 2 ? 70 : camDist, pit = camMode === 2 ? 0.95 : camPitch, yaw = bike.h + camYaw + Math.PI;
     want = bpos.clone().add(new THREE.Vector3(Math.cos(yaw) * Math.cos(pit) * dist, Math.sin(pit) * dist + 1.4, -Math.sin(yaw) * Math.cos(pit) * dist));
-    const gh = H(want.x, -want.z) + 1.2; if (want.y < gh) want.y = gh;
+    const inTun = bike.onDeck && bike.z < H(bike.x, bike.y) - 2.5 && camMode !== 2;
+    if (inTun) { const k2 = Math.min(1, 6.5 / dist); want.set(bpos.x + (want.x - bpos.x) * k2, Math.min(bpos.y + 3.2, bpos.y + (want.y - bpos.y) * k2), bpos.z + (want.z - bpos.z) * k2); }
+    else { const gh = H(want.x, -want.z) + 1.2; if (want.y < gh) want.y = gh; }
     // occlusion: walk the sight line target→camera and stop in front of the first building that blocks it
-    if (!bldAt(bike.x, bike.y)) {
+    if (!inTun && !bldAt(bike.x, bike.y)) {
       const sx = bpos.x, sy = bpos.y + VC.look, sz = bpos.z, dx = want.x - sx, dy = want.y - sy, dz = want.z - sz;
       const n = Math.ceil(Math.hypot(dx, dz) / 2);
       for (let i = 1; i <= n; i++) {
@@ -1799,12 +1845,12 @@ function nodeGet(x, y) { const k = nkey(x, y); let n = nodes.get(k); if (!n) nod
 function registerEdges(t) {
   const ox = t.tx * TS, oy = t.ty * TS; t.edges = []; t.nodeKeys = new Set();
   for (const r of t.data.roads) {
-    if ((r.fl & 2) || r.cls >= 14) continue;
+    if (((r.fl & 2) && !r.z) || r.cls >= 14) continue;
     const p = r.p, n = p.length / 2; if (n < 2) continue;
     const cum = new Float32Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
     const len = cum[n - 1]; if (len < 0.5) continue;
     let w = RW[r.cls] || 3; const ow = !!(r.fl & 4); if (ow && r.cls <= 5) w *= 0.72;
-    const e = { t, r, ox, oy, p, z: r.z, n, cum, len, cls: r.cls, w, ow, drive: r.cls <= 9 && !(r.fl & 16), walk: r.cls >= 5 && r.cls <= 13 };
+    const e = { t, r, ox, oy, p, z: r.z, n, cum, len, cls: r.cls, w, ow, drive: r.cls <= 9 && !(r.fl & 16), walk: r.cls >= 5 && r.cls <= 13 && !(r.fl & 2) };
     e.a = nodeGet(ox + p[0], oy + p[1]); e.b = nodeGet(ox + p[2 * n - 2], oy + p[2 * n - 1]);
     e.a.ends.push({ e, end: 0 }); e.b.ends.push({ e, end: 1 });
     t.nodeKeys.add(e.a.k); t.nodeKeys.add(e.b.k); t.edges.push(e);
@@ -1850,7 +1896,7 @@ function detectSignals(t) {
   for (const k of t.nodeKeys) {
     const n = nodes.get(k); if (!n || n.sig || Math.floor(n.x / TS) !== t.tx || Math.floor(n.y / TS) !== t.ty) continue; // owned by the containing tile
     let major = 0, minor = 0, bad = false;
-    for (const x of n.ends) { const e = x.e; if (!e.drive) continue; if (e.cls <= 2 || (e.r.fl & 9)) { bad = true; break; } if (e.cls <= 5) major++; if (e.cls <= 7) minor++; }
+    for (const x of n.ends) { const e = x.e; if (!e.drive) continue; if (e.cls <= 2 || (e.r.fl & 11)) { bad = true; break; } if (e.cls <= 5) major++; if (e.cls <= 7) minor++; }
     if (!bad && (major >= 3 || (major >= 2 && minor >= 4))) cand.push(n);
   }
   // cluster nodes of the same junction (divided roads give 2-4 nodes per junction) so they share one phase
@@ -2179,7 +2225,7 @@ function updateHUD() {
     pl.classList.toggle('hidden-name', !!hidden);
     $('pname').textContent = hidden ? '? ? ?' : br ? br.n : (r.name || '이름 없는 길');
     $('pcls').textContent = br && r.name && !hidden ? `${r.name} · 교량` : (CLS_NAME[r.cls] || '도로');
-    if (r.fl & 4) chips.push(['일방통행', '']); if (r.z) chips.push(['교량', '']); if (r.fl & 8) chips.push(['연결로', '']);
+    if (r.fl & 4) chips.push(['일방통행', '']); if (r.fl & 2) chips.push(['터널', '']); else if (r.z && bike.z > H(bike.x, bike.y) + 2) chips.push([br ? '교량' : '고가', '']); if (r.fl & 8) chips.push(['연결로', '']);
     if (r.cls <= 2) chips.push(['자동차 전용', 'warn']); if (r.cls === 13) chips.push(['자전거 우선', '']);
   } else if (veh === 'boat') {
     pl.classList.remove('off'); pl.classList.toggle('hidden-name', !!(settings.hideNames && br));
@@ -2455,7 +2501,7 @@ function loadRouteGraph() {
     let zc = 0;
     for (let e = 0; e < ne; e++) {
       goff[e + 1] = goff[e] + A.enp[e];
-      if (A.efl[e] & 1) { zoff[e] = zc; zc += A.enp[e] + 2; }
+      if (A.efl[e] & 32) { zoff[e] = zc; zc += A.enp[e] + 2; }
       deg[A.ea[e] + 1]++; deg[A.eb[e] + 1]++;
       let x = X[A.ea[e]], y = Y[A.ea[e]], x0 = x, x1 = x, y0 = y, y1 = y;
       for (let k = goff[e]; k < goff[e + 1]; k++) { x += A.gxy[2 * k] / 10; y += A.gxy[2 * k + 1] / 10; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
