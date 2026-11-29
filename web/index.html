@@ -75,6 +75,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 #route .rgo { padding: 9px; border-radius: 10px; border: 0; background: var(--ddr); color: #fff; font-weight: 700; font-size: 13.5px; } #route .rgo.stop { background: #c0392b; }
 #route .rgo kbd { font-family: var(--f-num); font-size: 11px; background: rgba(0,0,0,.25); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
 #results li { display: flex; gap: 6px; align-items: center; } #results li button.rgo2 { width: auto; display: block; flex: none; padding: 6px 9px; border-radius: 8px; border: 0; background: var(--soft); font-size: 12px; color: var(--paper); }
+#iso { width: 268px; box-sizing: border-box; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 14px; padding: 10px 12px; display: grid; gap: 7px; font-size: 12.5px; }
+#iso .ih { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #iso .ih b { font-size: 11px; font-weight: 700; color: var(--ddr); } #iso .ih span { font-weight: 700; font-size: 14px; display: block; color: var(--paper); }
+:is(#iso, #miIso) .lg { display: flex; gap: 10px; font-size: 11px; color: var(--muted); } :is(#iso, #miIso) .lg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+:is(#iso, #miIso) .rw { display: grid; grid-template-columns: 22px 1fr auto; gap: 1px 6px; align-items: baseline; } :is(#iso, #miIso) .rw > span:first-child { grid-row: span 2; }
+:is(#iso, #miIso) .rw small { grid-column: 2 / -1; color: var(--muted); font-size: 11px; } :is(#iso, #miIso) .rw em { font-style: normal; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+#iso .x2 { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 2px; }
+#miIso:empty { display: none; } #miIso { display: grid; gap: 6px; font-size: 12px; max-height: 34vh; overflow: auto; }
 #mission .mt { font-size: 11px; font-weight: 700; color: var(--ddr); grid-column: 1 / -1; }
 #mission .mn { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
 #mission .md { font-family: var(--f-num); font-size: 13px; color: var(--muted); grid-column: 1; }
@@ -222,6 +229,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .guide .dong { font-size: 20px; } .plate .pname { font-size: 17px; }
   #mini { width: 128px; height: 128px; } #mission { width: 150px; }
   #imj { width: min(280px, calc(100vw - 24px)); max-height: 46vh; }
+  #iso { width: min(260px, calc(100vw - 24px)); max-height: 42vh; overflow: auto; } #miIso { max-height: 22vh; }
   .spd b { font-size: 34px; }
   .gauge { padding: 8px 10px; gap: 2px 10px; }
   #br { grid-template-columns: repeat(3, auto); } .act { min-width: 50px; padding: 5px 6px; } .act kbd { display: none; }
@@ -257,6 +265,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <button class="mx" id="mcancel">미션 취소</button>
   </div>
   <div id="route" hidden aria-live="polite"></div>
+  <div id="iso" hidden aria-live="polite"></div>
   <div id="imj" hidden aria-live="polite"></div>
 </div>
 
@@ -314,7 +323,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
-      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div>
+      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -332,7 +341,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 <div class="ov" id="mapOv" hidden>
   <canvas id="bigmap"></canvas>
   <div id="mapbar"><div class="t">전체 지도 · 서울과 1기 신도시</div><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
-  <div id="mapinfo"><div class="a" id="miA">지도를 눌러 위치를 고르세요</div><div class="b" id="miB">드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.</div><div class="row" id="miBtns"></div></div>
+  <div id="mapinfo"><div class="a" id="miA">지도를 눌러 위치를 고르세요</div><div class="b" id="miB">드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.</div><div class="row" id="miBtns"></div><div id="miIso"></div></div>
   <div id="mapzoom"><button class="ib" id="mapIn" aria-label="확대">+</button><button class="ib" id="mapOut" aria-label="축소">−</button><button class="ib" id="mapMe" aria-label="내 위치">◎</button></div>
 </div>
 
@@ -2413,6 +2422,7 @@ function drawMini() {
     if (Math.abs(x0 + 500) > 500 + R / px * 1.5 || Math.abs(y0 + 500) > 500 + R / px * 1.5) continue;
     const mc = mapCanvas(t); if (mc) mctx.drawImage(mc, x0, y0, TS, TS);
   }
+  if (ISO.on && ISO.cv) { mctx.globalAlpha = 0.34; mctx.drawImage(ISO.cv, ISO.x0 - bike.x, -(ISO.y1 - bike.y), ISO.w, ISO.h); mctx.globalAlpha = 1; }
   const RP = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RP) { drawRouteOn(mctx, RP, (x) => x - bike.x, (y) => -(y - bike.y), 5 / px); mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(NAV.dest.x - bike.x, -(NAV.dest.y - bike.y), 6 / px, 0, 7); mctx.fill(); }
   if (mission) { mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(mission.x - bike.x, -(mission.y - bike.y), 7 / px, 0, 7); mctx.fill(); }
@@ -2499,6 +2509,116 @@ function rtLoadDetail(gu) {
   if (!rtLoading.has(gu)) rtLoading.set(gu, fetchBin(`data/rtms/${gu}.bin`).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => ({})).then((d) => { rtDet.set(gu, d); return d; }));
   return rtLoading.get(gu);
 }
+// ------------------------------------------------------------------ 도보 생활권: 한 점에서 실제 걷는 길로 5·10·15분 안에 닿는 곳
+// 길 그래프(route.bin)를 도보 규칙(RMODE.walk, 분속 75m, 계단은 느리게)으로 다익스트라. 닿는 길 양옆 40m 를 칠한 그림(ISO.cv)을 지도·미니맵에 겹친다.
+const ISO = { on: false, x: 0, y: 0, name: '', cv: null, x0: 0, y1: 0, w: 0, h: 0, sum: null };
+const ISO_T = [300, 600, 900], ISO_COL = ['#12b886', '#fab005', '#ff922b'], ISO_MPP = 2, ISO_BLOB = 40;
+function walkField(sx, sy, tmax) {
+  const M = RMODE.walk, s = snapRoute(sx, sy, M, 350); if (!s) return null;
+  const G = new Float64Array(RG.nn).fill(Infinity), off = s.d / 1.25, v0 = M.v(RG.cls[s.e]), hf = [], hn = [];
+  const push = (f, n) => { let i = hf.length; hf.push(f); hn.push(n); while (i > 0) { const q = (i - 1) >> 1; if (hf[q] <= f) break; hf[i] = hf[q]; hn[i] = hn[q]; i = q; } hf[i] = f; hn[i] = n; };
+  const pop = () => { const f0 = hf[0], n0 = hn[0], f = hf.pop(), n = hn.pop(), L = hf.length;
+    if (L) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= L) break; if (c + 1 < L && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hf[i] = hf[c]; hn[i] = hn[c]; i = c; } hf[i] = f; hn[i] = n; }
+    return [f0, n0]; };
+  const relax = (n, g) => { if (g < G[n] && g <= tmax) { G[n] = g; push(g, n); } };
+  relax(RG.ea[s.e], off + s.t / v0); relax(RG.eb[s.e], off + (RG.len[s.e] - s.t) / v0);
+  while (hf.length) {
+    const [g, n] = pop(); if (g > G[n]) continue;
+    for (let k = RG.adj0[n]; k < RG.adj0[n + 1]; k++) {
+      const code = RG.adj[k], e = code >> 1; if (!M.ok(RG.cls[e], RG.fl[e])) continue;
+      relax(code & 1 ? RG.ea[e] : RG.eb[e], g + RG.len[e] / M.v(RG.cls[e]));
+    }
+  }
+  const E = []; for (let e = 0; e < RG.ne; e++) if ((G[RG.ea[e]] < tmax || G[RG.eb[e]] < tmax) && M.ok(RG.cls[e], RG.fl[e])) E.push(e);
+  if (!E.includes(s.e)) E.push(s.e);
+  return { s, G, E, off };
+}
+// 간선 e 의 점·누적 길이(RG.len 에 맞춤)
+function edgeCum(e) {
+  const P = edgePts(e), n = P.xs.length, cum = [0];
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P.xs[i] - P.xs[i - 1], P.ys[i] - P.ys[i - 1]));
+  const sc = cum[n - 1] > 0 ? RG.len[e] / cum[n - 1] : 1; for (let i = 0; i < n; i++) cum[i] *= sc;
+  return { xs: P.xs, ys: P.ys, cum };
+}
+function isoMark(g, X, Y) { g.fillStyle = '#12b886'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(X, Y, 7, 0, 7); g.fill(); g.stroke(); }
+async function showIso(x, y, name) {
+  if (!RG) { toast('도보 생활권 계산 중…', '길 지도(약 7MB)를 처음 한 번 받아요'); try { await loadRouteGraph(); } catch (e) { toast('길 지도를 받지 못했어요', '잠시 뒤 다시 해 보세요'); return; } }
+  const tmax = ISO_T[2], F = walkField(x, y, tmax);
+  if (!F) { toast('주변에 걸어갈 수 있는 길이 없어요', '길 가까운 곳을 골라 보세요'); return; }
+  const Rr = tmax * 1.25 + ISO_BLOB + 60, W = Math.ceil(2 * Rr / ISO_MPP);
+  const cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d');
+  const x0 = x - Rr, y1 = y + Rr; g.setTransform(1 / ISO_MPP, 0, 0, -1 / ISO_MPP, -x0 / ISO_MPP, y1 / ISO_MPP);
+  g.lineCap = g.lineJoin = 'round'; g.lineWidth = ISO_BLOB * 2;
+  const C = new Map(); for (const e of F.E) C.set(e, edgeCum(e));
+  const part = (P, d0, d1) => { // 누적 길이 d0~d1 구간을 그린다
+    const { xs, ys, cum } = P, n = xs.length, at = (d) => { let i = 1; while (i < n - 1 && cum[i] < d) i++; const f = cum[i] > cum[i - 1] ? Math.max(0, Math.min(1, (d - cum[i - 1]) / (cum[i] - cum[i - 1]))) : 0; return [xs[i - 1] + (xs[i] - xs[i - 1]) * f, ys[i - 1] + (ys[i] - ys[i - 1]) * f]; };
+    const a = at(d0); g.moveTo(a[0], a[1]); for (let i = 0; i < n; i++) if (cum[i] > d0 && cum[i] < d1) g.lineTo(xs[i], ys[i]); const b = at(d1); g.lineTo(b[0], b[1]);
+  };
+  for (let b = 2; b >= 0; b--) {
+    const T = ISO_T[b]; g.strokeStyle = ISO_COL[b]; g.beginPath();
+    // 출발 지점에서 길까지 걸어가는 짧은 선
+    if (F.off * 1 < T) { g.moveTo(x, y); g.lineTo(F.s.px, F.s.py); }
+    for (const e of F.E) {
+      const P = C.get(e), L = RG.len[e], v = RMODE.walk.v(RG.cls[e]);
+      let ra = Math.max(0, (T - F.G[RG.ea[e]]) * v), rb = Math.max(0, (T - F.G[RG.eb[e]]) * v);
+      if (e === F.s.e && F.off < T) { const rr = (T - F.off) * v; part(P, Math.max(0, F.s.t - rr), Math.min(L, F.s.t + rr)); } // 출발 길은 출발점에서 양쪽으로
+      if (ra + rb >= L) { part(P, 0, L); continue; }
+      if (ra > 0) part(P, 0, ra); if (rb > 0) part(P, L - rb, L);
+    }
+    g.stroke();
+  }
+  // 시설까지 걸리는 시간: 닿은 길 중 가장 가까운 점(120m 안)에서 그 점까지의 도보 시간 + 길에서 시설까지 직선
+  const timeAt = (px, py) => {
+    let best = Infinity;
+    for (const e of F.E) {
+      const b4 = 4 * e; if (px < RG.bb[b4] - 120 || px > RG.bb[b4 + 2] + 120 || py < RG.bb[b4 + 1] - 120 || py > RG.bb[b4 + 3] + 120) continue;
+      const P = C.get(e), v = RMODE.walk.v(RG.cls[e]), L = RG.len[e];
+      for (let i = 1; i < P.xs.length; i++) {
+        const ax = P.xs[i - 1], ay = P.ys[i - 1], dx = P.xs[i] - ax, dy = P.ys[i] - ay, L2 = dx * dx + dy * dy;
+        const f = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0, d = Math.hypot(ax + dx * f - px, ay + dy * f - py); if (d > 120) continue;
+        const at = P.cum[i - 1] + (P.cum[i] - P.cum[i - 1]) * f;
+        let t = Math.min(F.G[RG.ea[e]] + at / v, F.G[RG.eb[e]] + (L - at) / v);
+        if (e === F.s.e) t = Math.min(t, F.off + Math.abs(at - F.s.t) / v);
+        best = Math.min(best, t + d / 1.25);
+      }
+    }
+    return best;
+  };
+  const CATS = [['🚇', '지하철역', (e) => e[1] === 'subway'], ['🏫', '초등학교', (e) => e[1] === 'school' && /초등학교$|초교$/.test(e[0])],
+    ['📚', '중·고등학교', (e) => e[1] === 'school' && /(중|고등)학교$/.test(e[0])], ['🧸', '유치원·어린이집', (e) => e[1] === 'kinder'],
+    ['🛒', '대형마트·백화점', (e) => e[1] === 'mart' || e[1] === 'dept'], ['🏥', '병원', (e) => e[1] === 'hospital'], ['🌳', '공원', (e) => e[1] === 'park'],
+    ['📖', '도서관', (e) => e[1] === 'library'], ['🚲', '따릉이 대여소', (e) => e[1] === 'bike']];
+  const sum = CATS.map(([ic, lb, f]) => {
+    const seen = new Set(), L = [];
+    for (const e of SEARCH) { if (!f(e) || Math.abs(e[2] - x) > Rr || Math.abs(e[3] - y) > Rr || seen.has(e[0])) continue; const t = timeAt(e[2], e[3]); if (t <= tmax) { seen.add(e[0]); L.push([t, e[0], e]); } }
+    L.sort((a, b) => a[0] - b[0]); return { ic, lb, L, n: ISO_T.map((T) => L.filter(([t]) => t <= T).length) };
+  });
+  Object.assign(ISO, { on: true, x, y, name, cv, x0, y1, w: W * ISO_MPP, h: W * ISO_MPP, sum });
+  renderIso(); if (!$('mapOv').hidden) drawBig(); else toast(`${name} 도보 생활권`, '지도(M)에서 넓게 볼 수 있어요 · J 키로 끄기');
+}
+function isoHtml() {
+  const mm = (t) => Math.max(1, Math.round(t / 60)), wrap = document.createElement('div');
+  const lg = document.createElement('div'); lg.className = 'lg';
+  ISO_T.forEach((T, i) => { const s = document.createElement('span'), c = document.createElement('i'); c.style.background = ISO_COL[i]; s.append(c, `${T / 60}분`); lg.append(s); });
+  wrap.append(lg);
+  for (const c of ISO.sum) {
+    const rw = document.createElement('div'); rw.className = 'rw';
+    const a = document.createElement('span'); a.textContent = c.ic; const b = document.createElement('span'); const em = document.createElement('em'); const sm = document.createElement('small');
+    if (c.L.length) { b.textContent = c.L[0][1] + (c.lb === '지하철역' && c.L[0][2][4] ? ` (${lineNames(c.L[0][2][4])})` : ''); em.textContent = `${mm(c.L[0][0])}분`; sm.textContent = `5분 ${c.n[0]} · 10분 ${c.n[1]} · 15분 ${c.n[2]}곳`; }
+    else { b.textContent = c.lb; em.textContent = '15분 밖'; sm.textContent = '걸어서 15분 안에 없음'; }
+    rw.append(a, b, em, sm); wrap.append(rw);
+  }
+  return wrap;
+}
+function renderIso() {
+  const el = $('iso'); el.textContent = ''; el.hidden = !ISO.on; if (!ISO.on) { $('miIso').textContent = ''; return; }
+  const h = document.createElement('div'); h.className = 'ih';
+  const t = document.createElement('div'); const k = document.createElement('b'); k.textContent = '도보 생활권 · 실제 걷는 길 기준'; const n = document.createElement('span'); n.textContent = ISO.name; t.append(k, n);
+  const x = document.createElement('button'); x.className = 'x2'; x.textContent = '✕'; x.setAttribute('aria-label', '도보 생활권 닫기'); x.onclick = clearIso;
+  h.append(t, x); el.append(h, ...isoHtml().childNodes);
+  const mi = $('miIso'); mi.textContent = ''; if (!$('mapOv').hidden) mi.append(...isoHtml().childNodes);
+}
+function clearIso() { ISO.on = false; ISO.cv = null; ISO.sum = null; renderIso(); if (!$('mapOv').hidden) drawBig(); }
 // 입지: search.bin 의 역·학교·마트·병원·공원… 까지 직선거리
 function locInfo(c) {
   if (c.loc) return c.loc;
@@ -2944,6 +3064,7 @@ function drawBig() {
   bctx.imageSmoothingEnabled = true;
   bctx.drawImage(OVIMG, sx(META.xmin), sy(META.ymax), (META.xmax - META.xmin) * s, (META.ymax - META.ymin) * s);
   if (s > 0.18) for (const t of tiles.values()) if (t.state === 'ready') { const mc = mapCanvas(t); if (mc) bctx.drawImage(mc, sx(t.tx * TS), sy((t.ty + 1) * TS), TS * s, TS * s); }
+  if (ISO.on && ISO.cv) { bctx.globalAlpha = 0.34; bctx.drawImage(ISO.cv, sx(ISO.x0), sy(ISO.y1), ISO.w * s, ISO.h * s); bctx.globalAlpha = 1; isoMark(bctx, sx(ISO.x), sy(ISO.y)); }
   bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
   const vis = (x, y) => { const X = sx(x), Y = sy(y); return X > -50 && X < W + 50 && Y > -20 && Y < Hh + 20; };
   // 지명: 멀리서는 구·시·신도시, 가까이서는 동. 진한 회색 글자 + 흰 테두리. 앞서 놓은 글자와 겹치면 뺀다(중요한 것부터).
@@ -2995,7 +3116,8 @@ function setPick(x, y) {
   const nm = a ? a.n + ' 근처' : '고른 곳';
   const rt = document.createElement('button'); rt.className = 'btn pri'; rt.textContent = '여기로 길찾기'; rt.onclick = () => { closeOv(); setRouteDest(x, y, nm); };
   const st = document.createElement('button'); st.className = 'btn'; st.textContent = '여기서 출발'; st.onclick = () => { setNavStart(x, y, nm); toast('출발지를 정했어요', NAV.dest ? '경로를 다시 찾았어요' : '이제 도착할 곳을 고르세요'); drawBig(); };
-  bt.append(rt, go, st, k1, k2); drawBig();
+  const iso = document.createElement('button'); iso.className = 'btn'; iso.textContent = '도보 생활권'; iso.onclick = () => showIso(x, y, a ? a.s : '고른 곳');
+  bt.append(rt, iso, go, st, k1, k2); $('miIso').textContent = ''; drawBig();
 }
 {
   let down = null, moved = false; const pts = new Map(); let pinch0 = null;
@@ -3394,6 +3516,7 @@ addEventListener('keydown', (e) => {
     case 'KeyU': setSetting('music', settings.music ? 0 : 1); toast(settings.music ? '배경음악 켬' : '배경음악 끔'); break;
     case 'KeyB': setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드'); break;
     case 'KeyL': { const nx = [1, 2, 3, 0][settings.tod] ?? 1; setSetting('tod', nx); toast(['지금 시각', '낮', '노을', '밤'][nx], nx ? 'L 키로 시간대를 바꿔요' : `서울 실제 해 위치 · ${TOD.label}`); break; }
+    case 'KeyJ': if (ISO.on) clearIso(); else showIso(bike.x, bike.y, curAdmin ? curAdmin.s : '현재 위치'); break;
     case 'KeyH': $('hint').style.opacity = $('hint').style.opacity === '0' ? '1' : '0'; break;
     case 'Digit1': setSetting('mult', 1); toast('1× 실제 속도'); break;
     case 'Digit2': setSetting('mult', 3); toast('3× 배속'); break;
