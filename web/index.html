@@ -82,6 +82,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 :is(#iso, #miIso) .rw small { grid-column: 2 / -1; color: var(--muted); font-size: 11px; } :is(#iso, #miIso) .rw em { font-style: normal; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 #iso .x2 { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 2px; }
 #miIso:empty { display: none; } #miIso { display: grid; gap: 6px; font-size: 12px; max-height: 34vh; overflow: auto; }
+#favOv .card { align-self: start; margin-top: 4vh; width: min(640px, 100%); max-height: 92vh; display: flex; flex-direction: column; }
+#favTop { display: grid; gap: 8px; padding: 0 18px 10px; } #favList { overflow: auto; padding: 0 12px 14px; display: grid; gap: 10px; }
+#favTop .near { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--soft); border-radius: 12px; padding: 9px 12px; font-size: 13px; }
+#favTop .near b { font-size: 14px; } #favTop .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+.fav { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
+.fav .fh { display: flex; justify-content: space-between; gap: 8px; align-items: start; } .fav .fn { font-weight: 800; font-size: 16px; letter-spacing: -.02em; } .fav .fd { font-size: 11.5px; color: var(--muted); }
+.fav .st { display: flex; gap: 1px; } .fav .st button { border: 0; background: none; font-size: 18px; line-height: 1; padding: 0 1px; color: #d5d9de; } .fav .st button.on { color: #f5b400; }
+.fav .fw { font-size: 12px; color: var(--paper-2); display: flex; flex-wrap: wrap; gap: 4px 12px; } .fav .fw span { white-space: nowrap; } .fav .fw i { font-style: normal; color: var(--muted); }
+.fav textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: var(--soft); color: var(--paper); user-select: text; -webkit-user-select: text; }
+.fav .row .btn { padding: 5px 10px; font-size: 12px; } .fav .row .del { margin-left: auto; color: var(--red); }
+#mapbar .fb { pointer-events: auto; margin-left: auto; margin-right: 8px; box-shadow: var(--shadow); background: var(--ink-2); }
 #mission .mt { font-size: 11px; font-weight: 700; color: var(--ddr); grid-column: 1 / -1; }
 #mission .mn { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
 #mission .md { font-family: var(--f-num); font-size: 13px; color: var(--muted); grid-column: 1; }
@@ -323,7 +334,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
-      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div>
+      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div><div><kbd>K</kbd> 관심 단지</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -337,10 +348,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <ul id="results"></ul>
   </div>
 </div>
+<div class="ov" id="favOv" hidden>
+  <div class="card" role="dialog" aria-label="관심 단지">
+    <div class="hd"><h2>관심 단지</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+    <div id="favTop"></div>
+    <div id="favList"></div>
+  </div>
+</div>
 
 <div class="ov" id="mapOv" hidden>
   <canvas id="bigmap"></canvas>
-  <div id="mapbar"><div class="t">전체 지도 · 서울과 1기 신도시</div><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
+  <div id="mapbar"><div class="t">전체 지도 · 서울과 1기 신도시</div><button class="btn fb" id="mapFav">★ 관심 단지</button><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
   <div id="mapinfo"><div class="a" id="miA">지도를 눌러 위치를 고르세요</div><div class="b" id="miB">드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.</div><div class="row" id="miBtns"></div><div id="miIso"></div></div>
   <div id="mapzoom"><button class="ib" id="mapIn" aria-label="확대">+</button><button class="ib" id="mapOut" aria-label="축소">−</button><button class="ib" id="mapMe" aria-label="내 위치">◎</button></div>
 </div>
@@ -1305,6 +1323,7 @@ const LST = {
   lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, icon: 'lib', depth: false },
   wed: { size: 13, bg: '#fff', fg: '#a61e4d', border: '#e64980', weight: 700, pad: 8, r: 6, icon: 'wed', depth: false },
   landmark: { size: 16, bg: '#fff', fg: '#a51d1d', border: '#c92a2a', weight: 800, pad: 9, r: 8, icon: 'tower', depth: false },
+  fav: { size: 15, bg: '#fff6cc', fg: '#6b4a00', border: '#f5b400', weight: 800, pad: 9, r: 12, depth: false },
   pin: { depth: false },
 };
 // 서울 도시철도 노선 공식 색. 코드는 tools/rail_lines.py 와 같다. [배지 글자, 색, 노선 이름]
@@ -1415,11 +1434,11 @@ function setSpriteScale(sp) {
   const sy = 2 * sp.userData.h / (P11 * Hc); sp.scale.set(sy * sp.userData.w / sp.userData.h, sy, 1);
 }
 function updateLabels() {
-  const cand = [], pinC = [], bx = bike.x, by = bike.y, pinMul = veh === 'plane' ? 1.6 : 1;
+  const cand = [], pinC = [], bx = bike.x, by = bike.y, pinMul = veh === 'plane' ? 1.6 : 1, favN = new Set(FAVS.map((f) => f.name)); // 관심 단지는 노란 별 라벨로 따로
   for (const t of tiles.values()) {
     if (t.state !== 'ready') continue;
     for (const L of t.labels) {
-      if (settings.hideNames && L.st === 'aptno') continue;
+      if ((settings.hideNames && L.st === 'aptno') || (L.st === 'apt' && favN.has(L.text))) continue;
       const d = Math.hypot(L.x - bx, L.y - by), P = settings.icons && PIN[L.st];
       if (P && d < P[1] * pinMul && (L.st === 'hosp' ? L.big : L.st !== 'apt' || L.maxd >= 800) && !(L.rt && d < 1400)) pinC.push([d / P[3], L, P]);
       if (L.st === 'apt' && RT && settings.price && d < 1400) { if (L.rt === undefined) L.rt = rtNear(L.x, L.y, 450).some(([dd, c]) => (c.rp || c.js) && (dd < 130 || (c.poly && pip(c.poly, L.x, L.y)))); if (L.rt) continue; }
@@ -1440,7 +1459,8 @@ function updateLabels() {
   rtLabelCands(bx, by, cand);
   cand.sort((a, b) => a[0] - b[0]);
   const want = new Map(); for (const [, L] of cand.slice(0, 34)) if (!want.has(L.k)) want.set(L.k, L);
-  for (const L of LANDMARKS) if (Math.hypot(L.x - bx, L.y - by) < L.maxd) want.set(L.k, L); // 랜드마크는 라벨 한도와 상관없이 늘
+  for (const L of LANDMARKS) if (Math.hypot(L.x - bx, L.y - by) < L.maxd) want.set(L.k, L);
+  for (const f of FAVS) if (Math.hypot(f.x - bx, f.y - by) < 3000) { if (!f.lb) f.lb = { k: 'fav' + f.k, text: '★ ' + f.name, st: 'fav', x: f.x, y: f.y, z: H(f.x, f.y) + 58 }; want.set(f.lb.k, f.lb); } // 랜드마크는 라벨 한도와 상관없이 늘
   if (pinC.length) placePins(pinC, want);
   for (const [k, sp] of activeLabels) if (!want.has(k)) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
   for (const [k, L] of want) {
@@ -2453,6 +2473,8 @@ function drawMini() {
       mctx.beginPath(); mctx.arc(dx, -dy, (L.st === 'bike' ? 3.6 : 5.5) / px, 0, 7); mctx.fill(); mctx.stroke();
     }
   }
+  for (const f of FAVS) { const dx = f.x - bike.x, dy = f.y - bike.y; if (Math.abs(dx) > R / px * 1.5 || Math.abs(dy) > R / px * 1.5) continue;
+    mctx.fillStyle = '#f5a700'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2 / px; mctx.beginPath(); mctx.arc(dx, -dy, 6.5 / px, 0, 7); mctx.fill(); mctx.stroke(); }
   mctx.restore();
   // player arrow
   mctx.save(); mctx.translate(R, R); mctx.rotate(settings.miniRot ? 0 : -(bike.h - Math.PI / 2));
@@ -2585,6 +2607,14 @@ async function showIso(x, y, name) {
     }
     g.stroke();
   }
+  const sum = isoSummary(F, x, y, C);
+  Object.assign(ISO, { on: true, x, y, name, cv, x0, y1, w: W * ISO_MPP, h: W * ISO_MPP, sum });
+  renderIso(); if (!$('mapOv').hidden) drawBig(); else toast(`${name} 도보 생활권`, '지도(M)에서 넓게 볼 수 있어요 · J 키로 끄기');
+}
+// 시설까지 걷는 시간(도보 생활권·관심 단지 비교 공용). F = walkField 결과, C = 간선별 edgeCum(없으면 만든다)
+function isoSummary(F, x, y, C) {
+  const tmax = ISO_T[2], Rr = tmax * 1.25 + ISO_BLOB + 60;
+  if (!C) { C = new Map(); for (const e of F.E) C.set(e, edgeCum(e)); }
   // 시설까지 걸리는 시간: 닿은 길 중 가장 가까운 점(120m 안)에서 그 점까지의 도보 시간 + 길에서 시설까지 직선
   const timeAt = (px, py) => {
     let best = Infinity;
@@ -2606,13 +2636,11 @@ async function showIso(x, y, name) {
     ['📚', '중·고등학교', (e) => e[1] === 'school' && /(중|고등)학교$/.test(e[0])], ['🧸', '유치원·어린이집', (e) => e[1] === 'kinder'],
     ['🛒', '대형마트·백화점', (e) => e[1] === 'mart' || e[1] === 'dept'], ['🏥', '병원', (e) => e[1] === 'hospital'], ['🌳', '공원', (e) => e[1] === 'park'],
     ['📖', '도서관', (e) => e[1] === 'library'], ['🚲', '따릉이 대여소', (e) => e[1] === 'bike']];
-  const sum = CATS.map(([ic, lb, f]) => {
+  return CATS.map(([ic, lb, f]) => {
     const seen = new Set(), L = [];
     for (const e of SEARCH) { if (!f(e) || Math.abs(e[2] - x) > Rr || Math.abs(e[3] - y) > Rr || seen.has(e[0])) continue; const t = timeAt(e[2], e[3]); if (t <= tmax) { seen.add(e[0]); L.push([t, e[0], e]); } }
     L.sort((a, b) => a[0] - b[0]); return { ic, lb, L, n: ISO_T.map((T) => L.filter(([t]) => t <= T).length) };
   });
-  Object.assign(ISO, { on: true, x, y, name, cv, x0, y1, w: W * ISO_MPP, h: W * ISO_MPP, sum });
-  renderIso(); if (!$('mapOv').hidden) drawBig(); else toast(`${name} 도보 생활권`, '지도(M)에서 넓게 볼 수 있어요 · J 키로 끄기');
 }
 function isoHtml() {
   const mm = (t) => Math.max(1, Math.round(t / 60)), wrap = document.createElement('div');
@@ -2637,6 +2665,80 @@ function renderIso() {
   const mi = $('miIso'); mi.textContent = ''; if (!$('mapOv').hidden) mi.append(...isoHtml().childNodes);
 }
 function clearIso() { ISO.on = false; ISO.cv = null; ISO.sum = null; renderIso(); if (!$('mapOv').hidden) drawBig(); }
+// ------------------------------------------------------------------ 관심 단지: 단지에 별표·별점·메모. 이 브라우저(localStorage 'favs')에만 저장된다
+// 단지 = search.bin 의 'apt' 항목(이름·대표점). 저장할 때 도보 생활권 계산으로 역·초등학교·마트·공원까지 걷는 시간을 재 둔다(f.walk, 비교용)
+let FAVS = store.get('favs', []);
+const saveFavs = () => store.set('favs', FAVS.map(({ lb, ...f }) => f));
+function nearestApt(x, y, r = 350) { let best = null, bd = r; for (const e of SEARCH) if (e[1] === 'apt') { const d = Math.hypot(e[2] - x, e[3] - y); if (d < bd) { bd = d; best = e; } } return best; }
+const favKey = (e) => e[0] + '@' + Math.round(e[2] / 20) + ',' + Math.round(e[3] / 20);
+const favOf = (e) => FAVS.find((f) => f.k === favKey(e));
+function toggleFav(e) {
+  const f = favOf(e);
+  if (f) { FAVS = FAVS.filter((g) => g !== f); toast(`${e[0]}`, '관심 단지에서 뺐어요'); }
+  else { const a = adminAt(e[2], e[3]); FAVS.push({ k: favKey(e), name: e[0], x: e[2], y: e[3], dong: a ? a.n : '', memo: '', star: 0, t: Date.now() }); toast(`★ ${e[0]}`, '관심 단지에 저장했어요 · K 키로 목록'); }
+  saveFavs(); if (openOv === 'favOv') renderFavs(); if (!$('mapOv').hidden) drawBig();
+}
+const WALK_KEYS = [['🚇', '지하철역', 'sub'], ['🏫', '초등학교', 'el'], ['🛒', '대형마트·백화점', 'mart'], ['🌳', '공원', 'park']];
+let favWalkBusy = false;
+async function favWalkFill() { // 걷는 시간이 없는 관심 단지를 하나씩 계산(화면이 멈추지 않게 한 개씩 쉬어 가며)
+  if (favWalkBusy) return; favWalkBusy = true;
+  try {
+    if (!RG) await loadRouteGraph();
+    for (const f of FAVS) {
+      if (f.walk) continue;
+      const F = walkField(f.x, f.y, ISO_T[2]); f.walk = {};
+      if (F) { const sum = isoSummary(F, f.x, f.y); for (const [, lb, key] of WALK_KEYS) { const c = sum.find((q) => q.lb === lb); f.walk[key] = c && c.L.length ? [c.L[0][1], Math.max(1, Math.round(c.L[0][0] / 60))] : null; } }
+      saveFavs(); if (openOv === 'favOv') renderFavs();
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  } catch (e) { /* 길 지도를 못 받으면 다음에 다시 */ }
+  favWalkBusy = false;
+}
+let favSort = 't';
+function renderFavs() {
+  const top = $('favTop'), list = $('favList'); top.textContent = ''; list.textContent = '';
+  const ap = nearestApt(bike.x, bike.y, 350);
+  const near = document.createElement('div'); near.className = 'near';
+  if (ap) {
+    const t = document.createElement('div'); const k = document.createElement('div'); k.className = 'fd'; k.textContent = '지금 근처 단지'; const b = document.createElement('b'); b.textContent = ap[0]; t.append(k, b);
+    const btn = document.createElement('button'); btn.className = favOf(ap) ? 'btn' : 'btn pri'; btn.textContent = favOf(ap) ? '★ 저장됨' : '☆ 관심 단지로 저장'; btn.onclick = () => toggleFav(ap);
+    near.append(t, btn);
+  } else near.textContent = '근처에 아파트 단지가 없어요. 지도(M)에서 단지를 눌러서도 저장할 수 있어요.';
+  top.append(near);
+  if (FAVS.length) {
+    const tools = document.createElement('div'); tools.className = 'tools'; tools.append(`${FAVS.length}곳 · 정렬`);
+    const seg = document.createElement('div'); seg.className = 'seg';
+    for (const [v, lb] of [['t', '저장순'], ['star', '별점순'], ['sub', '역 가까운 순']]) { const b = document.createElement('button'); b.textContent = lb; if (favSort === v) b.className = 'on'; b.onclick = () => { favSort = v; renderFavs(); }; seg.append(b); }
+    const cp = document.createElement('button'); cp.className = 'btn'; cp.textContent = '메모 전체 복사';
+    cp.onclick = () => { const txt = FAVS.map((f) => `★${'★'.repeat(Math.max(0, f.star - 1))} ${f.name} (${f.dong})\n${WALK_KEYS.map(([ic, , key]) => f.walk && f.walk[key] ? `${ic} ${f.walk[key][0]} ${f.walk[key][1]}분` : '').filter(Boolean).join(' · ')}\n${f.memo || ''}`.trim()).join('\n\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('관심 단지 메모를 복사했어요', '메신저·메모장에 붙여 넣으세요'), () => toast('복사하지 못했어요')); };
+    tools.append(seg, cp); top.append(tools);
+  }
+  const arr = [...FAVS].sort((a, b) => favSort === 'star' ? b.star - a.star || b.t - a.t : favSort === 'sub' ? ((a.walk && a.walk.sub ? a.walk.sub[1] : 99) - (b.walk && b.walk.sub ? b.walk.sub[1] : 99)) : b.t - a.t);
+  if (!arr.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '아직 저장한 단지가 없어요. 단지 근처에서 저장하면 역·학교까지 걷는 시간과 메모를 모아 볼 수 있어요.'; list.append(e); }
+  for (const f of arr) {
+    const card = document.createElement('div'); card.className = 'fav';
+    const fh = document.createElement('div'); fh.className = 'fh';
+    const t = document.createElement('div'); const n = document.createElement('div'); n.className = 'fn'; n.textContent = f.name; const d = document.createElement('div'); d.className = 'fd'; d.textContent = f.dong; t.append(n, d);
+    const st = document.createElement('div'); st.className = 'st'; st.setAttribute('aria-label', '별점');
+    for (let i = 1; i <= 5; i++) { const b = document.createElement('button'); b.textContent = '★'; b.setAttribute('aria-label', `별 ${i}개`); if (i <= f.star) b.className = 'on'; b.onclick = () => { f.star = f.star === i ? 0 : i; saveFavs(); renderFavs(); }; st.append(b); }
+    fh.append(t, st);
+    const fw = document.createElement('div'); fw.className = 'fw';
+    if (!f.walk) { fw.textContent = '역·학교까지 걷는 시간 계산 중…'; }
+    else for (const [ic, lb, key] of WALK_KEYS) { const sp = document.createElement('span'); const v = f.walk[key]; sp.append(`${ic} `); if (v) { sp.append(v[0] + ' '); const i = document.createElement('i'); i.textContent = `도보 ${v[1]}분`; sp.append(i); } else { const i = document.createElement('i'); i.textContent = `${lb} 15분 밖`; sp.append(i); } fw.append(sp); }
+    const ta = document.createElement('textarea'); ta.placeholder = '메모: 학군, 경사, 상가, 소음, 주차, 동 배치, 다녀온 날…'; ta.value = f.memo || '';
+    let tm = 0; ta.oninput = () => { f.memo = ta.value; clearTimeout(tm); tm = setTimeout(saveFavs, 300); };
+    const row = document.createElement('div'); row.className = 'row';
+    const mk = (lb, cls, fn) => { const b = document.createElement('button'); b.className = 'btn' + (cls ? ' ' + cls : ''); b.textContent = lb; b.onclick = fn; row.append(b); };
+    mk('여기로 이동', 'pri', () => { closeOv(); teleport(f.x, f.y); toast(f.name); });
+    mk('도보 생활권', '', () => { closeOv(); showIso(f.x, f.y, f.name); });
+    mk('길찾기', '', () => { closeOv(); setRouteDest(f.x, f.y, f.name); });
+    const [lat, lon] = toLatLon(f.x, f.y); const rv = document.createElement('a'); rv.className = 'btn'; rv.target = '_blank'; rv.rel = 'noopener'; rv.textContent = '로드뷰'; rv.href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`; row.append(rv);
+    mk('삭제', 'del', () => { if (f.memo && !confirm(`${f.name} 메모도 함께 지워져요. 삭제할까요?`)) return; FAVS = FAVS.filter((g) => g !== f); saveFavs(); renderFavs(); });
+    card.append(fh, fw, ta, row); list.append(card);
+  }
+  if (FAVS.some((f) => !f.walk)) favWalkFill();
+}
 // 입지: search.bin 의 역·학교·마트·병원·공원… 까지 직선거리
 function locInfo(c) {
   if (c.loc) return c.loc;
@@ -3095,6 +3197,10 @@ function drawBig() {
     boxes.push([X, Y, w, h]); bctx.lineWidth = 4; bctx.strokeText(txt, X, Y); bctx.fillStyle = col; bctx.fillText(txt, X, Y); return true;
   };
   for (const L of LANDMARKS) if (vis(L.x, L.y)) boxes.push([sx(L.x), sy(L.y) - 10, 40, 16]);
+  for (const f of FAVS) if (vis(f.x, f.y)) { // 관심 단지: 노란 별 + 이름(가장 먼저 자리 잡음)
+    const X = sx(f.x), Y = sy(f.y); bctx.font = `900 20px ${FONT}`; bctx.lineWidth = 4; bctx.strokeStyle = '#fff'; bctx.strokeText('★', X, Y); bctx.fillStyle = '#f5a700'; bctx.fillText('★', X, Y);
+    bctx.strokeStyle = 'rgba(255,255,255,.92)'; place(f.name, X, Y - 17, `800 13px ${FONT}`, '#6b4a00', 2); boxes.push([X, Y, 10, 10]);
+  }
   if (s < 0.09) for (const e of SEARCH) if (e[1] === 'dong' && big(e[0]) && vis(e[2], e[3]))
     place(e[0], sx(e[2]), sy(e[3]), `800 ${s > 0.035 ? 15 : 13}px ${FONT}`, e[0].endsWith('신도시') ? '#0f7a41' : '#2b3036');
   if (s > 0.06) {
@@ -3136,7 +3242,9 @@ function setPick(x, y) {
   const rt = document.createElement('button'); rt.className = 'btn pri'; rt.textContent = '여기로 길찾기'; rt.onclick = () => { closeOv(); setRouteDest(x, y, nm); };
   const st = document.createElement('button'); st.className = 'btn'; st.textContent = '여기서 출발'; st.onclick = () => { setNavStart(x, y, nm); toast('출발지를 정했어요', NAV.dest ? '경로를 다시 찾았어요' : '이제 도착할 곳을 고르세요'); drawBig(); };
   const iso = document.createElement('button'); iso.className = 'btn'; iso.textContent = '도보 생활권'; iso.onclick = () => showIso(x, y, a ? a.s : '고른 곳');
-  bt.append(rt, iso, go, st, k1, k2); $('miIso').textContent = ''; drawBig();
+  const ap = nearestApt(x, y, 250), fv = document.createElement('button');
+  if (ap) { fv.className = 'btn'; const sync = () => (fv.textContent = (favOf(ap) ? '★ 저장됨 · ' : '☆ 관심 단지 · ') + ap[0]); sync(); fv.onclick = () => { toggleFav(ap); sync(); }; }
+  bt.append(rt, iso, go, st, k1, k2); if (ap) bt.append(fv); $('miIso').textContent = ''; drawBig();
 }
 {
   let down = null, moved = false; const pts = new Map(); let pinch0 = null;
@@ -3161,10 +3269,12 @@ function showOv(id) {
   if (id === 'searchOv') { $('q').value = ''; renderResults([]); setTimeout(() => $('q').focus(), 30); }
   if (id === 'mapOv') { mapView.cx = bike.x; mapView.cy = bike.y; if (mapView.s < 0.05) mapView.s = 0.12; mapPick = null; $('miA').textContent = '지도를 눌러 위치를 고르세요'; $('miB').textContent = '드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.'; $('miBtns').textContent = ''; requestAnimationFrame(drawBig); }
   if (id === 'setOv') syncSettingsUI();
+  if (id === 'favOv') renderFavs();
 }
 function closeOv() { if (openOv) { $(openOv).hidden = true; openOv = null; canvas.focus(); } }
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeOv));
-for (const id of ['searchOv', 'quizOv', 'setOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
+$('mapFav').onclick = () => showOv('favOv');
+for (const id of ['searchOv', 'quizOv', 'setOv', 'favOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
 $('q').addEventListener('input', (e) => runSearch(e.target.value));
 $('q').addEventListener('keydown', (e) => {
   const bs = $('results').querySelectorAll('button');
@@ -3535,6 +3645,7 @@ addEventListener('keydown', (e) => {
     case 'KeyU': setSetting('music', settings.music ? 0 : 1); toast(settings.music ? '배경음악 켬' : '배경음악 끔'); break;
     case 'KeyB': setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드'); break;
     case 'KeyL': { const nx = [1, 2, 3, 0][settings.tod] ?? 1; setSetting('tod', nx); toast(['지금 시각', '낮', '노을', '밤'][nx], nx ? 'L 키로 시간대를 바꿔요' : `서울 실제 해 위치 · ${TOD.label}`); break; }
+    case 'KeyK': showOv('favOv'); break;
     case 'KeyJ': if (ISO.on) clearIso(); else showIso(bike.x, bike.y, curAdmin ? curAdmin.s : '현재 위치'); break;
     case 'KeyH': $('hint').style.opacity = $('hint').style.opacity === '0' ? '1' : '0'; break;
     case 'Digit1': setSetting('mult', 1); toast('1× 실제 속도'); break;
