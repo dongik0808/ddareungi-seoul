@@ -14,6 +14,7 @@
 - 행정동 경계: `raw/admdong/HangJeongDong_ver*.geojson`(통계청 SGIS 기반 admdongkor, 공공누리 1유형·CC BY 4.0, 출처표시 필수).
   Overture 에 성남·부천·과천 등 동 경계가 없어서 동은 전부 이걸 쓰고, Overture locality 는 구·시 이름만 쓴다.
 - 브라우저 테스트: Playwright + 설치된 Chrome(`channel: 'chrome'`), three 는 jsDelivr 요청을 로컬 파일로 route. `tools/smoke-test.js` 참고.
+  로컬 전용 테스트 모음은 `.pw/`(git 제외, `npm i playwright three@0.170.0`, `lib.js` 의 open/go/shot, `LIVE=1` 이면 배포 사이트).
 - 실거래가: 키는 `.env`(또는 `.env.txt`)의 `DATA_GO_KR_KEY` (git 제외, 화면·로그에 출력 금지).
   `.venv/Scripts/python tools/fetch_rtms.py [개월=36]` → `raw/rtms/` 캐시, `tools/build_rtms.py` → `web/data/rtms.bin` + `web/data/rtms/{구코드}.bin`.
   빌드 스크립트는 `RTMS_RAW`/`RTMS_OUT` 환경변수로 경로를 바꿀 수 있다(합성 데이터 테스트용).
@@ -61,6 +62,8 @@
   카드의 입지 정보는 search.bin 의 역·학교·마트·병원·공원·도서관·대여소까지 직선거리.
 - 지하철 호선: 역 점 이름이 `'강남역|2,SS'`, search.bin 역 항목 5번째 칸이 `'2,SS'`. 코드·공식 색은 index.html `LINES` 와 rail_lines.py `ORDER` 가 같아야 한다.
   역 라벨·핀·미니맵·전체 지도·검색·임장 카드가 호선 배지/색을 쓴다(1~9호선은 숫자 원, 나머지는 이름 막대).
+  노선 모양: fetch_osm_rail.py 가 relation 의 선로 way geometry 도 받고(`out geom`), build.py 가 `lines.bin`({코드: [[x,y,...]]}, 4m 단순화)을 만든다.
+  `drawRail()` 이 전체 지도·미니맵에 흰 테두리+공식 색으로 그림(설정 '지하철 노선' `settings.rail`).
 - 랜드마크(`LANDMARKS`): N서울타워는 Overture 에 높이 없는 바닥 건물뿐이라 `buildLandmarks()` 가 직접 모델링(정상 위 236.7m). 타일과 무관하게 늘 장면에 있고,
   장면 안개 대신 `updateLandmarks()` 가 거리별로 지평선 색을 약하게 섞어 멀리서도 보인다. 라벨은 34개 한도와 상관없이 표시, `LM_SOLID` 로 `bldAt()` 충돌.
   build.py 는 타워 120m 안의 추정 높이 건물을 9m 로 낮춘다.

@@ -361,6 +361,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="hd"><h2>설정</h2><button class="x" data-close aria-label="닫기">✕</button></div>
     <div class="setrow"><div>시야 거리<small>멀리 볼수록 무거워져요</small></div><div class="seg" data-set="view"><button data-v="1">1.5km</button><button data-v="2">2.5km</button><button data-v="3">3.5km</button></div></div>
     <div class="setrow"><div>시간대<small>L 키로도 바꿔요. '지금'은 서울의 실제 해 위치</small></div><div class="seg" data-set="tod"><button data-v="0">지금</button><button data-v="1">낮</button><button data-v="2">노을</button><button data-v="3">밤</button></div></div>
+    <div class="setrow"><div>지하철 노선<small>전체 지도·미니맵에 노선을 공식 색으로</small></div><div class="seg" data-set="rail"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
     <div class="setrow"><div>이동 배속<small>넓은 지역을 빨리 둘러볼 때</small></div><div class="seg" data-set="mult"><button data-v="1">1×</button><button data-v="3">3×</button><button data-v="8">8×</button></div></div>
     <div class="setrow"><div>도로명 가리기<small>외우기 연습용. 표지판과 미니맵 이름을 숨겨요</small></div><div class="seg" data-set="hideNames"><button data-v="0">보이기</button><button data-v="1">가리기</button></div></div>
     <div class="setrow"><div>배경음악<small>U 키로도 켜고 끌 수 있어요</small></div><div class="seg" data-set="music"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -387,7 +388,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1 }, store.get('settings', {}));
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -409,7 +410,7 @@ async function fetchBin(url) {
   }
   return ab;
 }
-let META, DEM, ADMIN, SEARCH, OVIMG;
+let META, DEM, ADMIN, SEARCH, OVIMG, RAIL = {}; // RAIL: 노선 코드 → 선로 모양(lines.bin)
 const TS = 1000, CELL = 25;
 const DATA_EXT = '.bin'; // tools/package_artifact.sh rewrites this to '.txt' (artifacts can't serve binaries)
 
@@ -2407,6 +2408,22 @@ function updateHUD() {
   if (frame % 8 === 0) updateImj();
 }
 
+// 지하철 노선: 흰 테두리 + 공식 색. 광역·경전철을 먼저, 1~9호선을 위에. 화면 밖 선은 건너뛴다(bbox 대략 검사)
+const RAIL_ORDER = ['GA', 'WS', 'GC', 'I2', 'I1', 'GG', 'SL', 'UI', 'AR', 'GJ', 'SB', 'SS', '9', '8', '7', '6', '5', '4', '3', '2', '1'];
+function drawRail(g, sx, sy, lw, W, Hh, cx, cy) {
+  g.save(); g.lineCap = g.lineJoin = 'round';
+  // 미니맵(cx,cy 주어짐)은 세계 좌표 반경 W 안, 큰 지도는 화면 좌표 안
+  const near = cx === undefined ? (p) => { for (let i = 0; i < p.length; i += 8) { const X = sx(p[i]), Y = sy(p[i + 1]); if (X > -200 && X < W + 200 && Y > -200 && Y < Hh + 200) return true; } return false; }
+    : (p) => { for (let i = 0; i < p.length; i += 8) if (Math.abs(p[i] - cx) < W + 400 && Math.abs(p[i + 1] - cy) < W + 400) return true; return false; };
+  for (const pass of [0, 1]) for (const code of RAIL_ORDER) {
+    const parts = RAIL[code], ln = LINES[code]; if (!parts || !ln) continue;
+    g.strokeStyle = pass ? ln[1] : 'rgba(255,255,255,.9)'; g.lineWidth = pass ? lw : lw + lw * 0.9;
+    g.beginPath();
+    for (const p of parts) { if (!near(p)) continue; g.moveTo(sx(p[0]), sy(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(sx(p[i]), sy(p[i + 1])); }
+    g.stroke();
+  }
+  g.restore();
+}
 // minimap
 const mini = $('mini'), mctx = mini.getContext('2d');
 let miniMpp = 2.2;
@@ -2423,6 +2440,7 @@ function drawMini() {
     const mc = mapCanvas(t); if (mc) mctx.drawImage(mc, x0, y0, TS, TS);
   }
   if (ISO.on && ISO.cv) { mctx.globalAlpha = 0.34; mctx.drawImage(ISO.cv, ISO.x0 - bike.x, -(ISO.y1 - bike.y), ISO.w, ISO.h); mctx.globalAlpha = 1; }
+  if (settings.rail) drawRail(mctx, (x) => x - bike.x, (y) => -(y - bike.y), 4.5 / px, R / px * 1.5, null, bike.x, bike.y);
   const RP = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RP) { drawRouteOn(mctx, RP, (x) => x - bike.x, (y) => -(y - bike.y), 5 / px); mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(NAV.dest.x - bike.x, -(NAV.dest.y - bike.y), 6 / px, 0, 7); mctx.fill(); }
   if (mission) { mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(mission.x - bike.x, -(mission.y - bike.y), 7 / px, 0, 7); mctx.fill(); }
@@ -3065,6 +3083,7 @@ function drawBig() {
   bctx.drawImage(OVIMG, sx(META.xmin), sy(META.ymax), (META.xmax - META.xmin) * s, (META.ymax - META.ymin) * s);
   if (s > 0.18) for (const t of tiles.values()) if (t.state === 'ready') { const mc = mapCanvas(t); if (mc) bctx.drawImage(mc, sx(t.tx * TS), sy((t.ty + 1) * TS), TS * s, TS * s); }
   if (ISO.on && ISO.cv) { bctx.globalAlpha = 0.34; bctx.drawImage(ISO.cv, sx(ISO.x0), sy(ISO.y1), ISO.w * s, ISO.h * s); bctx.globalAlpha = 1; isoMark(bctx, sx(ISO.x), sy(ISO.y)); }
+  if (settings.rail) drawRail(bctx, sx, sy, s < 0.04 ? 2 : s < 0.12 ? 3 : s < 0.4 ? 4.5 : 6, W, Hh);
   bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
   const vis = (x, y) => { const X = sx(x), Y = sy(y); return X > -50 && X < W + 50 && Y > -20 && Y < Hh + 20; };
   // 지명: 멀리서는 구·시·신도시, 가까이서는 동. 진한 회색 글자 + 흰 테두리. 앞서 놓은 글자와 겹치면 뺀다(중요한 것부터).
@@ -3656,14 +3675,16 @@ async function boot(hotData) {
     P('지도 정보…');
     META = await (await fetch('data/meta.json')).json();
     P('지형 고도 불러오는 중…');
-    const [demBuf, admBuf, srchBuf, brBuf, rtBuf, img] = await Promise.all([
+    const [demBuf, admBuf, srchBuf, brBuf, rtBuf, img, , lnBuf] = await Promise.all([ // 7번째는 글꼴 로드
       fetchBin('data/dem.bin'), fetchBin('data/admin.bin'), fetchBin('data/search.bin'), fetchBin('data/bridges.bin').catch(() => null), fetchBin('data/rtms.bin').catch(() => null),
       new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = 'data/overview.jpg'; }),
       // 3D 라벨은 캔버스에 한 번 그려 캐시하므로 글꼴이 먼저 와야 한다. 늦으면(4초) 일단 시작하고 도착하면 라벨을 다시 그린다.
       Promise.race([document.fonts.load(`700 16px ${FONT}`, '가A1'), new Promise((r) => setTimeout(r, 4000))]).catch(() => null),
+      fetchBin('data/lines.bin').catch(() => null),
     ]);
     if (!document.fonts.check(`700 16px ${FONT}`, '가')) document.fonts.load(`700 16px ${FONT}`, '가').then(() => { if (typeof refreshLabelFont === 'function') refreshLabelFont(); }).catch(() => {});
     DEM = decodeDem(demBuf); OVIMG = img;
+    if (lnBuf) RAIL = JSON.parse(new TextDecoder().decode(lnBuf));
     ADMIN = JSON.parse(new TextDecoder().decode(admBuf)).map((a) => {
       const r = a.r.map((x) => Float32Array.from(x)); let bb = [1e9, 1e9, -1e9, -1e9];
       for (const q of r) for (let i = 0; i < q.length; i += 2) { bb[0] = Math.min(bb[0], q[i]); bb[1] = Math.min(bb[1], q[i + 1]); bb[2] = Math.max(bb[2], q[i]); bb[3] = Math.max(bb[3], q[i + 1]); }

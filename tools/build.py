@@ -556,6 +556,18 @@ lines_of = rail_lines.match(seen[2], stops) if stops else [[] for _ in seen[2]]
 for (nm2, x, y), ln in zip(seen[2], lines_of):
     tiles[tkey(x, y)].pts.append((2, nm2 + ('|' + ','.join(ln) if ln else ''), x, y, 0))
     search.append([nm2, 'subway', round(x), round(y)] + ([','.join(ln)] if ln else []))
+# 노선 모양 → lines.bin: {코드: [[x0,y0,x1,y1,...], ...]} (m 정수, 4m 단순화, 지도 범위로 자름). 지도·미니맵에 공식 색으로 그린다
+_ls = rail_lines.load_lines(f'{D}/osm_rail.json', lambda lon, lat: ((lon - LON0) * KX, (lat - LAT0) * KY))
+_box = shapely.box(XMIN, YMIN, XMAX, YMAX); LINES_OUT = {}
+for code, parts in _ls.items():
+    ml = shapely.line_merge(shapely.MultiLineString([pp for pp in parts if len(pp) >= 2]))
+    ml = shapely.simplify(shapely.intersection(ml, _box), 4)
+    gs = [ml] if ml.geom_type == 'LineString' else list(getattr(ml, 'geoms', []))
+    out = [np.round(np.asarray(g.coords)[:, :2]).astype(int).ravel().tolist() for g in gs if g.geom_type == 'LineString' and g.length > 20]
+    if out: LINES_OUT[code] = out
+with gzip.open(f'{OUT}/lines.bin', 'wb', 9) as f:
+    f.write(json.dumps(LINES_OUT, separators=(',', ':')).encode())
+log('rail lines', {k: len(v) for k, v in LINES_OUT.items()}, os.path.getsize(f'{OUT}/lines.bin'))
 log('infra done; bike', len(seen[1]), 'stations', len(seen[2]), 'with lines', sum(1 for l in lines_of if l), '(no osm_rail.json)' if not stops else '')
 
 # places: schools not already covered
