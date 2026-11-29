@@ -485,8 +485,12 @@ for g, r in zip(g_p, r_p):
 log('places done; schools', len(seen[4]))
 
 # places: 입지 POIs (Overture's Korean coverage is partial — public-data APIs will replace these later)
-# kinds: 7 hospital (shared with land_use), 13 large mart, 14 department store/outlet, 15 kindergarten/daycare, 16 library
+# kinds: 7 hospital (shared with land_use), 13 large mart, 14 department store/outlet, 15 kindergarten/daycare, 16 library, 17 wedding hall
 MART = re.compile(r'^(이마트(?!\s*(24|에브리데이))|홈플러스(?!\s*익스프레스)|롯데마트|코스트코|트레이더스|(농협\s*)?하나로마트)')
+# 17 wedding hall: Overture files many under fashion/restaurant, so trust a strong name token; plain '웨딩' only for event categories
+WED_STRONG = re.compile(r'웨딩홀|예식장|컨벤션')
+WED_WEAK = re.compile(r'웨딩\s*(시티|타워|스퀘어|하우스|부페|프라자)|타워\s*웨딩|파티움|아르테스|여율리')
+WED_BAD = re.compile(r'드레스|스튜디오|촬영|플래너|협회|네트웍스|페어|준비|라운지|꾸뛰르|프로포즈|투어|장례|고등학교|부띠크|샵|그룹|\(주\)|아이엔씨|_|앞$|\d{3,}')
 npoi = collections.Counter()
 for g, r in zip(g_p, r_p):
     if g is None or g.geom_type != 'Point': continue
@@ -498,6 +502,7 @@ for g, r in zip(g_p, r_p):
     elif bc == 'hospital' and nm.endswith('병원'): kind, st = 7, 'hospital'
     elif bc == 'preschool' and re.search('(유치원|어린이집)$', nm): kind, st = 15, 'kinder'
     elif bc == 'library' and '도서관' in nm: kind, st = 16, 'library'
+    elif not WED_BAD.search(nm) and (WED_STRONG.search(nm) or (WED_WEAK.search(nm) and bc in ('event_or_party_service', 'event_venue'))): kind, st = 17, 'wedding'
     if kind and dedupe_add(seen[kind], kind, nm, g.x, g.y, 150):
         tiles[tkey(g.x, g.y)].pts.append((kind, nm, g.x, g.y, 0))
         search.append([nm, st, round(g.x), round(g.y)]); npoi[st] += 1

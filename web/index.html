@@ -337,6 +337,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow"><div>자전거·거리 효과음<small>페달, 체인, 바람, 차 소리, 새소리</small></div><div class="seg" data-set="sfx"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>추정 높이 건물<small>높이 정보가 없어 층수를 추정한 건물을 흐리게 칠해요</small></div><div class="seg" data-set="estTint"><button data-v="0">구분 안 함</button><button data-v="1">흐리게</button></div></div>
     <div class="setrow"><div>아파트 시세<small>단지 위 실거래가 라벨과 임장 카드 (I 키)</small></div><div class="seg" data-set="price"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
+    <div class="setrow"><div>랜드마크 아이콘<small>멀리 있는 역·큰 병원·학교·마트·백화점·웨딩홀·단지를 아이콘으로</small></div><div class="seg" data-set="icons"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
     <div class="setrow"><div>교통량<small>차·버스·보행자·신호등. 느리면 줄이세요</small></div><div class="seg" data-set="traffic"><button data-v="0">없음</button><button data-v="1">보통</button><button data-v="2">많이</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -355,7 +356,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1 }, store.get('settings', {}));
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -905,6 +906,9 @@ function buildStations(t, grp) {
   t.inst = (t.inst || []).concat([post, panel, rack]);
 }
 
+// 멀리서는 글자 대신 아이콘 핀만: [아이콘, 최대 거리 m, 최대 개수, 우선순위]. 병원은 큰 병원만, 단지는 큰 단지만.
+const PIN = { subway: ['M', 3200, 7, 3], hosp: ['hosp', 2600, 6, 2.6], dept: ['dept', 2800, 4, 2.2], mart: ['mart', 2600, 5, 2], wed: ['wed', 2200, 5, 1.8], school: ['school', 1500, 7, 1.4], apt: ['apt', 1900, 6, 1.2] };
+const BIG_HOSP = /대학|의료원|종합|세브란스|삼성|아산|성모|백병원|적십자|국립|시립|보훈|보라매|경찰병원|원자력|을지|순천향|한림|서울병원|중앙병원/;
 function collectLabels(t) {
   const ox = t.tx * TS, oy = t.ty * TS; t.labels = [];
   for (const p of t.data.pts) {
@@ -916,7 +920,7 @@ function collectLabels(t) {
       case 4: t.labels.push({ k: 'e' + p.name, text: p.name, st: 'school', x, y, z: g + 16, maxd: 600, w: 1.6 }); break;
       case 5: t.labels.push({ k: 'u' + p.name, text: p.name, st: 'school', x, y, z: g + 30, maxd: 1100, w: 1.8 }); break;
       case 6: t.labels.push({ k: 'p' + p.name, text: p.name, st: 'park', x, y, z: g + 12, maxd: Math.min(900, 150 + p.h * 2), w: 1.3 }); break;
-      case 7: t.labels.push({ k: 'h' + p.name, text: p.name, st: 'hosp', x, y, z: g + 22, maxd: 650, w: 1.4 }); break;
+      case 7: t.labels.push({ k: 'h' + p.name, text: p.name, st: 'hosp', x, y, z: g + 22, maxd: 650, w: 1.4, big: BIG_HOSP.test(p.name) }); break;
       case 8: t.labels.push({ k: 'k' + p.name + (x | 0), text: `${p.name} ${Math.round(p.h / 10)}m`, st: 'peak', x, y, z: p.h / 10 + 25, maxd: 4500, w: 2.5 }); break;
       case 9: t.labels.push({ k: 'd' + p.name, text: p.name, st: 'dong', x, y, z: g + 130, maxd: 1900, w: 2.6 }); break;
       case 10: t.labels.push({ k: 'n' + p.name + (x | 0), text: p.name, st: 'bldg', x, y, z: g + p.h / 10 + 4, maxd: 320, w: 0.9 }); break;
@@ -925,6 +929,7 @@ function collectLabels(t) {
       case 14: t.labels.push({ k: 'q' + p.name + (x | 0), text: p.name, st: 'dept', x, y, z: g + 34, maxd: 1100, w: 1.7 }); break;
       case 15: t.labels.push({ k: 'g' + p.name + (x | 0), text: p.name, st: 'kinder', x, y, z: g + 8, maxd: 300, w: 1.1 }); break;
       case 16: t.labels.push({ k: 'l' + p.name + (x | 0), text: p.name, st: 'lib', x, y, z: g + 12, maxd: 450, w: 1.1 }); break;
+      case 17: t.labels.push({ k: 'w' + p.name + (x | 0), text: p.name, st: 'wed', x, y, z: g + 18, maxd: 700, w: 1.4 }); break;
     }
   }
 }
@@ -998,20 +1003,59 @@ const LST = {
   road: { size: 15, bg: '#1f56a6', fg: '#fff', border: '#e9eef7', font: DISPLAY, weight: 400, pad: 9, r: 4, depth: true },
   bike: { size: 12, bg: '#1aa35a', fg: '#fff', border: '#e8f6ee', weight: 700, pad: 8, r: 10, icon: 'bike', depth: true },
   subway: { size: 15, bg: '#ffffff', fg: '#13324f', border: '#1f56a6', weight: 700, pad: 9, r: 14, icon: 'M', depth: false },
-  apt: { size: 16, bg: 'rgba(255,255,255,.92)', fg: '#1c2a22', border: 'rgba(0,0,0,.25)', weight: 700, pad: 9, r: 6, depth: false },
-  school: { size: 13, bg: '#f7d774', fg: '#3a2c00', border: '#8a6a00', weight: 700, pad: 8, r: 6, depth: false },
+  apt: { size: 16, bg: 'rgba(255,255,255,.92)', fg: '#1c2a22', border: 'rgba(0,0,0,.25)', weight: 700, pad: 9, r: 6, icon: 'apt', depth: false },
+  school: { size: 13, bg: '#fff9db', fg: '#3a2c00', border: '#e0a800', weight: 700, pad: 8, r: 6, icon: 'school', depth: false },
   park: { size: 13, bg: 'rgba(31,110,60,.9)', fg: '#fff', border: '#d8f0e0', weight: 500, pad: 8, r: 6, depth: false },
-  hosp: { size: 13, bg: '#fff', fg: '#b3261e', border: '#b3261e', weight: 700, pad: 8, r: 6, depth: false },
+  hosp: { size: 13, bg: '#fff', fg: '#b3261e', border: '#e03131', weight: 700, pad: 8, r: 6, icon: 'hosp', depth: false },
   peak: { size: 14, bg: 'rgba(60,45,30,.85)', fg: '#fff', border: 'rgba(255,255,255,.4)', weight: 700, pad: 8, r: 6, depth: false, pre: '▲ ' },
   dong: { size: 26, bg: null, fg: '#ffffff', stroke: 'rgba(11,106,76,.95)', font: DISPLAY, weight: 400, pad: 6, r: 0, depth: false },
   bldg: { size: 12, bg: 'rgba(20,28,24,.82)', fg: '#fff', border: 'rgba(255,255,255,.3)', weight: 500, pad: 7, r: 5, depth: true },
   aptno: { size: 14, bg: '#2e4f86', fg: '#fff', border: '#fff', font: DISPLAY, weight: 400, pad: 7, r: 3, depth: true },
-  mart: { size: 13, bg: '#d9480f', fg: '#fff', border: '#ffe8d9', weight: 700, pad: 8, r: 6, depth: false, pre: '🛒 ' },
-  dept: { size: 13, bg: '#5f3dc4', fg: '#fff', border: '#e5dbff', weight: 700, pad: 8, r: 6, depth: false },
+  mart: { size: 13, bg: '#fff', fg: '#a63c06', border: '#e8590c', weight: 700, pad: 8, r: 6, icon: 'mart', depth: false },
+  dept: { size: 13, bg: '#fff', fg: '#4527a0', border: '#7048e8', weight: 700, pad: 8, r: 6, icon: 'dept', depth: false },
   kinder: { size: 12, bg: '#fff4e6', fg: '#a34400', border: '#e8590c', weight: 700, pad: 7, r: 10, depth: false },
-  lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, depth: false },
+  lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, icon: 'lib', depth: false },
+  wed: { size: 13, bg: '#fff', fg: '#a61e4d', border: '#e64980', weight: 700, pad: 8, r: 6, icon: 'wed', depth: false },
+  pin: { depth: false },
 };
+// 시설 아이콘: 색 원 + 흰 기호. 라벨 앞에 붙고, 멀리서는 글자 없이 핀으로만 보인다.
+const ICON = {
+  M: { bg: '#1f56a6', draw(g, x, y, r) { g.font = `700 ${r * 1.36}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('M', x, y + r * 0.06); g.textAlign = 'left'; } },
+  hosp: { bg: '#e03131', draw(g, x, y, r) { const a = r * 0.6, b = r * 0.2; g.fillRect(x - a, y - b, a * 2, b * 2); g.fillRect(x - b, y - a, b * 2, a * 2); } },
+  school: { bg: '#e0a800', draw(g, x, y, r) { // 학사모
+    g.beginPath(); g.moveTo(x - r * 0.78, y - r * 0.18); g.lineTo(x, y - r * 0.56); g.lineTo(x + r * 0.78, y - r * 0.18); g.lineTo(x, y + r * 0.2); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x - r * 0.44, y + r * 0.02); g.lineTo(x - r * 0.44, y + r * 0.42); g.quadraticCurveTo(x, y + r * 0.66, x + r * 0.44, y + r * 0.42); g.lineTo(x + r * 0.44, y + r * 0.02); g.lineTo(x, y + r * 0.22); g.closePath(); g.fill();
+    g.lineWidth = r * 0.1; g.beginPath(); g.moveTo(x + r * 0.62, y - r * 0.1); g.lineTo(x + r * 0.62, y + r * 0.42); g.stroke(); } },
+  mart: { bg: '#e8590c', draw(g, x, y, r) { // 카트
+    g.lineWidth = r * 0.16; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - r * 0.7, y - r * 0.5); g.lineTo(x - r * 0.48, y - r * 0.5); g.lineTo(x - r * 0.3, y + r * 0.22); g.lineTo(x + r * 0.5, y + r * 0.22); g.lineTo(x + r * 0.64, y - r * 0.3); g.lineTo(x - r * 0.4, y - r * 0.3); g.stroke();
+    for (const dx of [-0.2, 0.38]) { g.beginPath(); g.arc(x + r * dx, y + r * 0.5, r * 0.13, 0, 7); g.fill(); } } },
+  dept: { bg: '#7048e8', draw(g, x, y, r) { // 쇼핑백
+    g.fillRect(x - r * 0.5, y - r * 0.2, r, r * 0.75); g.lineWidth = r * 0.14; g.beginPath(); g.arc(x, y - r * 0.2, r * 0.26, Math.PI, 0); g.stroke(); } },
+  wed: { bg: '#e64980', draw(g, x, y, r) { // 하트
+    g.beginPath(); g.moveTo(x, y + r * 0.55); g.bezierCurveTo(x - r * 0.95, y - r * 0.05, x - r * 0.45, y - r * 0.75, x, y - r * 0.28); g.bezierCurveTo(x + r * 0.45, y - r * 0.75, x + r * 0.95, y - r * 0.05, x, y + r * 0.55); g.fill(); } },
+  apt: { bg: '#5c4a32', draw(g, x, y, r, bg) { // 아파트 두 동
+    g.fillRect(x - r * 0.6, y - r * 0.42, r * 0.5, r * 0.98); g.fillRect(x + r * 0.08, y - r * 0.64, r * 0.52, r * 1.2); g.fillStyle = bg;
+    for (let i = 0; i < 3; i++) { g.fillRect(x - r * 0.48, y - r * 0.26 + i * r * 0.28, r * 0.26, r * 0.12); g.fillRect(x + r * 0.2, y - r * 0.48 + i * r * 0.3, r * 0.28, r * 0.12); } } },
+  lib: { bg: '#4c6ef5', draw(g, x, y, r) { // 펼친 책
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, y - r * 0.32); g.lineTo(x + s * r * 0.66, y - r * 0.46); g.lineTo(x + s * r * 0.66, y + r * 0.4); g.lineTo(x, y + r * 0.52); g.closePath(); g.fill(); } } },
+};
+function drawBadge(g, name, x, y, r, bg) {
+  const I = ICON[name]; bg = bg || I.bg; g.save(); g.fillStyle = bg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; I.draw(g, x, y, r, bg); g.restore();
+}
+// 글자 없는 핀: 흰 테두리 원 + 아래 꼬리. 꼬리 끝이 시설 위치.
+function makePinTex(name, bg) {
+  const dpr = 2, R = 11 * dpr, ring = 2.5 * dpr, tail = 7 * dpr, m = 4 * dpr, c = document.createElement('canvas'), g = c.getContext('2d');
+  const w = (R + ring) * 2 + m * 2, h = (R + ring) * 2 + tail + m * 2, cx = w / 2, cy = m + R + ring;
+  c.width = w; c.height = h; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3 * dpr; g.shadowOffsetY = 1 * dpr;
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, R + ring, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(cx - R * 0.5, cy + R * 0.7); g.lineTo(cx, h - m * 0.6); g.lineTo(cx + R * 0.5, cy + R * 0.7); g.fill(); g.shadowColor = 'transparent';
+  drawBadge(g, name, cx, cy, R, bg);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  return { tex, w: w / dpr, h: h / dpr };
+}
 function makeLabelTex(text, stName) {
+  if (stName === 'pin') { const [nm, bg] = text.split('|'); return makePinTex(nm, bg); }
   const S = LST[stName], dpr = 2, c = document.createElement('canvas'), g = c.getContext('2d');
   const fs = S.size * dpr, font = `${S.weight} ${fs}px ${S.font || FONT}`; g.font = font;
   const [txt, txt2] = ((S.pre || '') + text).split('	'), sp2 = txt2 ? g.measureText(' ').width : 0;
@@ -1020,7 +1064,7 @@ function makeLabelTex(text, stName) {
   c.width = w; c.height = h; g.font = font; g.textBaseline = 'middle';
   if (S.bg) { g.fillStyle = S.bg; g.strokeStyle = S.border; g.lineWidth = 2 * dpr; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, S.r * dpr); g.fill(); g.stroke(); }
   let x = pad + 2;
-  if (S.icon === 'M') { g.fillStyle = '#1f56a6'; g.beginPath(); g.arc(x + fs * 0.55, h / 2, fs * 0.55, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${fs * 0.75}px ${FONT}`; g.textAlign = 'center'; g.fillText('M', x + fs * 0.55, h / 2 + 1); g.textAlign = 'left'; g.font = font; x += iw; }
+  if (ICON[S.icon]) { drawBadge(g, S.icon, x + fs * 0.55, h / 2, fs * 0.6, S.ibg); x += iw; }
   if (S.icon === 'bike') {
     g.strokeStyle = '#fff'; g.lineWidth = 1.6 * dpr; const cy = h / 2 + fs * 0.12, r = fs * 0.27;
     g.beginPath(); g.arc(x + r, cy, r, 0, 7); g.stroke(); g.beginPath(); g.arc(x + fs * 1.05 - r, cy, r, 0, 7); g.stroke();
@@ -1038,12 +1082,13 @@ function setSpriteScale(sp) {
   const sy = 2 * sp.userData.h / (P11 * Hc); sp.scale.set(sy * sp.userData.w / sp.userData.h, sy, 1);
 }
 function updateLabels() {
-  const cand = [], bx = bike.x, by = bike.y;
+  const cand = [], pinC = [], bx = bike.x, by = bike.y, pinMul = veh === 'plane' ? 1.6 : 1;
   for (const t of tiles.values()) {
     if (t.state !== 'ready') continue;
     for (const L of t.labels) {
       if (settings.hideNames && L.st === 'aptno') continue;
-      const d = Math.hypot(L.x - bx, L.y - by);
+      const d = Math.hypot(L.x - bx, L.y - by), P = settings.icons && PIN[L.st];
+      if (P && d < P[1] * pinMul && (L.st === 'hosp' ? L.big : L.st !== 'apt' || L.maxd >= 800) && !(L.rt && d < 1400)) pinC.push([d / P[3], L, P]);
       if (L.st === 'apt' && RT && settings.price && d < 1400) { if (L.rt === undefined) L.rt = rtNear(L.x, L.y, 450).some(([dd, c]) => (c.rp || c.js) && (dd < 130 || (c.poly && pip(c.poly, L.x, L.y)))); if (L.rt) continue; }
       if (d < L.maxd) cand.push([d / L.w, L]);
     }
@@ -1062,6 +1107,7 @@ function updateLabels() {
   rtLabelCands(bx, by, cand);
   cand.sort((a, b) => a[0] - b[0]);
   const want = new Map(); for (const [, L] of cand.slice(0, 34)) if (!want.has(L.k)) want.set(L.k, L);
+  if (pinC.length) placePins(pinC, want);
   for (const [k, sp] of activeLabels) if (!want.has(k)) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
   for (const [k, L] of want) {
     let sp = activeLabels.get(k);
@@ -1070,12 +1116,29 @@ function updateLabels() {
       if (!tx) { tx = makeLabelTex(L.text, L.st); labelTex.set(tk, tx); }
       tx.used = frame;
       sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.tex, sizeAttenuation: false, depthTest: LST[L.st].depth, depthWrite: false, transparent: true, fog: false }));
-      sp.center.set(0.5, 0); sp.userData = { w: tx.w, h: tx.h }; sp.renderOrder = LST[L.st].depth ? 2 : 5;
+      sp.center.set(0.5, 0); sp.userData = { w: tx.w, h: tx.h }; sp.renderOrder = LST[L.st].depth ? 2 : L.st === 'dong' || L.st === 'peak' ? 3 : L.st === 'pin' ? 4 : 5;
       setSpriteScale(sp); activeLabels.set(k, sp); scene.add(sp);
     } else { const tx = labelTex.get(L.st + '|' + L.text); if (tx) tx.used = frame; }
     sp.position.set(L.x, L.z, -L.y);
   }
   if (labelTex.size > 600) for (const [k, tx] of labelTex) if (frame - tx.used > 900) { tx.tex.dispose(); labelTex.delete(k); }
+}
+
+// 핀은 화면에서 글자 라벨(동·산 이름 제외)이나 다른 핀과 겹치면 뺀다 (가까운 것·중요한 것 먼저)
+const _pinV = new THREE.Vector3();
+function placePins(pinC, want) {
+  const hw = innerWidth / 2, hh = innerHeight / 2, box = [], cnt = {}; let n = 0;
+  const scr = (x, z, y) => { _pinV.set(x, z, -y).project(camera); return _pinV.z < 1 && Math.abs(_pinV.x) < 1.05 && Math.abs(_pinV.y) < 1.05 ? [_pinV.x * hw, _pinV.y * hh] : null; };
+  const hit = (x0, y0, x1, y1) => box.some((b) => x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]);
+  for (const L of want.values()) { if (L.st === 'dong' || L.st === 'peak') continue; const p = scr(L.x, L.z, L.y); if (p) { const w = Math.min(130, 18 + L.text.length * 7); box.push([p[0] - w, p[1], p[0] + w, p[1] + 30]); } }
+  pinC.sort((a, b) => a[0] - b[0]);
+  for (const [, L, P] of pinC) {
+    if (n >= 40 || (cnt[L.st] || 0) >= P[2] || want.has(L.k)) continue;
+    if (L.pz === undefined) { const b = bldAt(L.x, L.y); L.pz = Math.max(L.z, b ? b.top + 3 : 0); }
+    const p = scr(L.x, L.pz, L.y); if (!p || hit(p[0] - 14, p[1], p[0] + 14, p[1] + 34)) continue;
+    box.push([p[0] - 14, p[1], p[0] + 14, p[1] + 34]); cnt[L.st] = (cnt[L.st] || 0) + 1; n++;
+    want.set('P' + L.k, { k: 'P' + L.k, text: P[0], st: 'pin', x: L.x, y: L.y, z: L.pz });
+  }
 }
 
 // ------------------------------------------------------------------ bike model
@@ -1983,7 +2046,7 @@ function drawMini() {
 const GU_NAME = { '11110': '종로구', '11140': '중구', '11170': '용산구', '11200': '성동구', '11215': '광진구', '11230': '동대문구', '11260': '중랑구', '11290': '성북구', '11305': '강북구', '11320': '도봉구', '11350': '노원구', '11380': '은평구', '11410': '서대문구', '11440': '마포구', '11470': '양천구', '11500': '강서구', '11530': '구로구', '11545': '금천구', '11560': '영등포구', '11590': '동작구', '11620': '관악구', '11650': '서초구', '11680': '강남구', '11710': '송파구', '11740': '강동구' };
 // 3.3㎡당 가격(만원) 구간 → 라벨 색
 const PRICE_TIER = [[2500, '#2b8a3e'], [4000, '#1971c2'], [6000, '#e67700'], [8500, '#c92a2a'], [1e9, '#862e9c']];
-PRICE_TIER.forEach(([, col], i) => { LST['price' + i] = { size: 14, bg: 'rgba(255,255,255,.95)', fg: '#1c2a22', fg2: col, border: col, weight: 700, pad: 8, r: 7, depth: false }; });
+PRICE_TIER.forEach(([, col], i) => { LST['price' + i] = { size: 14, bg: 'rgba(255,255,255,.95)', fg: '#1c2a22', fg2: col, border: col, weight: 700, pad: 8, r: 7, icon: 'apt', ibg: col, depth: false }; });
 const priceTier = (py) => PRICE_TIER.findIndex(([lim]) => py < lim);
 const fmtWon = (v) => v >= 10000 ? (v / 10000).toFixed(v >= 100000 ? 1 : 2).replace(/\.?0+$/, '') + '억' : v.toLocaleString() + '만';
 const fmtWonL = (v) => { const e = Math.floor(v / 10000), m = v % 10000; return e ? `${e}억${m ? ' ' + m.toLocaleString() + '만' : ''}` : m.toLocaleString() + '만'; };
@@ -2165,9 +2228,9 @@ const KIND = {
   subway: ['지하철역', '#1f56a6', 'M'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
   school: ['학교', '#a77d00', '학'], univ: ['대학교', '#a77d00', '대'], park: ['공원', '#2c7a45', '공'], bike: ['따릉이 대여소', '#1aa35a', '따'],
   hospital: ['병원', '#b3261e', '병'], peak: ['산', '#6b5136', '산'], bldg: ['건물', '#4f5a62', '건'],
-  mart: ['대형마트', '#d9480f', '마'], dept: ['백화점·아울렛', '#5f3dc4', '백'], kinder: ['유치원·어린이집', '#e8590c', '유'], library: ['도서관', '#5c7cfa', '도'],
+  mart: ['대형마트', '#d9480f', '마'], dept: ['백화점·아울렛', '#5f3dc4', '백'], kinder: ['유치원·어린이집', '#e8590c', '유'], library: ['도서관', '#5c7cfa', '도'], wedding: ['웨딩홀·컨벤션', '#e64980', '웨'],
 };
-const KORD = { subway: 0, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, bike: 12, peak: 13, bldg: 14 };
+const KORD = { subway: 0, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, wedding: 11.5, bike: 12, peak: 13, bldg: 14 };
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
 let searchIdx = null, selIdx = 0, lastRes = [];
 function runSearch(q) {
@@ -2293,7 +2356,7 @@ function setSetting(k, v) {
   if (k === 'music' || k === 'sfx' || k === 'mute') { applyAudioSettings(); $('msnd').textContent = settings.mute ? '✕' : '♪'; }
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
-  if (k === 'hideNames' || k === 'price') { updateLabels(); }
+  if (k === 'hideNames' || k === 'price' || k === 'icons') { updateLabels(); }
 }
 
 // mission & quiz — one mission type per vehicle (N key)
@@ -2762,7 +2825,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
