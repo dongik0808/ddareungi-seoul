@@ -166,6 +166,16 @@ def deck_profile(pts, z):
     need = np.where(d > 0, H(pts[:, 0], pts[:, 1]) + np.clip(4 + d * 0.06, 4, 14), -1e9)
     dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
     env = (need[None, :] - BRIDGE_SLOPE * np.abs(dd[:, None] - dd[None, :])).max(axis=1)
+    # 땅 위에 있는 끝점은 원래 높이에 묶는다(다른 길과 만나는 교차로에서 상판만 4m 떠 있던 문제, 금천교).
+    # 물 위 끝점(한강 다리 중간 연결점)은 묶지 않는다. 묶인 끝에서는 6% 로 올라간다
+    if d[0] <= 0: env = np.minimum(env, z[0] + 0.06 * dd)
+    if d[-1] <= 0: env = np.minimum(env, z[-1] + 0.06 * (dd[-1] - dd))
+    # 땅 위 길이 붙는 연결점(물 위 둔치 포함)에서도 상판을 길 높이에 묶는다(한강·안양천 다리 끝이 둔치에서 10~20m 떠 있던 문제)
+    G = road_z.GROUND_NODES
+    for k in range(len(pts)):
+        kx, ky = round(pts[k, 0] * 2), round(pts[k, 1] * 2)
+        if any((kx + a, ky + b) in G for a in (-1, 0, 1) for b in (-1, 0, 1)):
+            env = np.minimum(env, z[k] + 0.06 * np.abs(dd - dd[k]))
     return np.maximum(z, env)
 log('water raster for bridges', water_r.mean())
 
@@ -248,12 +258,23 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
         if cls >= 20 and (fl & 2):
             continue  # skip rail tunnels
         # z 가 있으면 flag 32. 고가·램프(지면보다 높음)는 1(상판·교각을 그림), 터널은 2 그대로
-        z = None
+        z = None; subs = None
         if prof is not None:
             P2, zz, off, tf = road_z.piece_z(prof, g.length, fa, pts)
             if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz)
             hh = H(P2[:, 0], P2[:, 1])
-            if tf.any() or (fl & 1) or np.abs(off).max() > 0.3:
+            if tf.any() and not tf.all() and not (fl & 2):
+                # 터널 진입로처럼 일부만 땅 아래(깎은 길)면 땅 위·아래 구간으로 나눈다(경계 점은 양쪽이 같이 씀)
+                subs, st = [], 0
+                for k in range(1, len(tf) + 1):
+                    if k == len(tf) or tf[k] != tf[st]:
+                        e = min(k, len(tf) - 1)
+                        if e > st:
+                            f2 = fl | 32 | (2 if tf[st] else 0)
+                            if not tf[st] and (zz[st:e + 1] - hh[st:e + 1]).max() > 0.3: f2 |= 1
+                            subs.append((P2[st:e + 1], zz[st:e + 1], f2))
+                        st = k  # 다음 구간은 경계 점 k 부터
+            elif tf.any() or (fl & 1) or np.abs(off).max() > 0.3:
                 pts, z = P2, zz; fl |= 32
                 if not tf.any() and (zz - hh).max() > 0.3: fl |= 1
                 if tf.any(): fl |= 2
@@ -262,23 +283,24 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
             L = dd[-1] if dd[-1] > 0 else 1
             h0 = float(H(pts[0, 0], pts[0, 1])); h1 = float(H(pts[-1, 0], pts[-1, 1]))
             z = deck_profile(pts, h0 + (h1 - h0) * dd / L); fl |= 32
-        if name and cls < 20 and not (fl & 2):
-            L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
-            mid = len(pts) // 2
-            mx, my = pts[mid] if len(pts) > 2 else pts.mean(axis=0)
-            tk = tkey(mx, my); pk = (tk[0] // PACK, tk[1] // PACK)
-            k2 = (name, pk)
-            if k2 not in road_name_best or road_name_best[k2][0] < L:
-                d = pts[-1] - pts[0]
-                road_name_best[k2] = (L, mx, my, math.atan2(d[1], d[0]), cls)
-        # split by tile
-        tk = [tkey(x, y) for x, y in pts]
-        start = 0
-        for i in range(1, len(pts)):
-            if tk[i] != tk[start] or i == len(pts) - 1:
-                tiles[tk[start]].roads.append((cls, fl, name, pts[start:i + 1], None if z is None else z[start:i + 1]))
-                nroad += 1
-                start = i
+        for pts, z, fl in (subs or [(pts, z, fl)]):
+            if name and cls < 20 and not (fl & 2):
+                L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
+                mid = len(pts) // 2
+                mx, my = pts[mid] if len(pts) > 2 else pts.mean(axis=0)
+                tk = tkey(mx, my); pk = (tk[0] // PACK, tk[1] // PACK)
+                k2 = (name, pk)
+                if k2 not in road_name_best or road_name_best[k2][0] < L:
+                    d = pts[-1] - pts[0]
+                    road_name_best[k2] = (L, mx, my, math.atan2(d[1], d[0]), cls)
+            # split by tile
+            tk = [tkey(x, y) for x, y in pts]
+            start = 0
+            for i in range(1, len(pts)):
+                if tk[i] != tk[start] or i == len(pts) - 1:
+                    tiles[tk[start]].roads.append((cls, fl, name, pts[start:i + 1], None if z is None else z[start:i + 1]))
+                    nroad += 1
+                    start = i
 for (name, pk), (L, x, y, hd, cls) in road_name_best.items():
     search.append([name, 'road', round(x), round(y), round(hd, 2), cls])
 log('road pieces', nroad)
@@ -343,6 +365,10 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
 NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
 nb = 0
+# 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
+# class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
+_brl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 4 and not (fl & 3) and len(pts) >= 2]
+big_road_tree = STRtree(_brl); nroof = ncover = 0
 for i, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.is_empty: continue
     polys = [g] if g.geom_type == 'Polygon' else (list(g.geoms) if g.geom_type == 'MultiPolygon' else [])
@@ -350,9 +376,12 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     if r['is_underground'] or (r['min_height'] or 0) > 3 or (nm and UNDER.search(nm)):
         nskip += 1; continue
     rnd = h32(r['id']) / 2 ** 32
+    if r['class'] == 'roof': nroof += 1; continue
     for p in polys:
         a = p.area
         if a < 12: continue
+        ri = big_road_tree.query(p, predicate='intersects')
+        if len(ri) and sum(_brl[j].intersection(p).length for j in ri) > 8: ncover += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
         if len(ext) < 3: continue
         if len(ext) > 2000: continue
@@ -411,7 +440,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if a > 2500: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
-log('building polys', nb, 'skipped underground/elevated', nskip)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas

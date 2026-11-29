@@ -804,6 +804,15 @@ function drawGround(T) {
   }
   h.strokeStyle = '#000'; h.lineWidth = 9;
   for (const r of T.roads) { if (r.cls > 13 || (r.fl & 2)) continue; h.beginPath(); h.moveTo(r.p[0], r.p[1]); for (let i = 2; i < r.p.length; i += 2) h.lineTo(r.p[i], r.p[i + 1]); h.stroke(); }
+  // 터널 입구·깎은 진입로(덮인 흙이 10m 안): 나무가 길 위·비탈에 심기지 않게 넓게 뺀다
+  h.lineWidth = 16;
+  for (const r of T.roads) {
+    if (!(r.fl & 2) || !r.z || r.cls > 13) continue;
+    for (let i = 0; i < r.p.length / 2 - 1; i++) {
+      if (H(T.ox + r.p[2 * i], T.oy + r.p[2 * i + 1]) - r.z[i] > 10 && H(T.ox + r.p[2 * i + 2], T.oy + r.p[2 * i + 3]) - r.z[i + 1] > 10) continue;
+      h.beginPath(); h.moveTo(r.p[2 * i], r.p[2 * i + 1]); h.lineTo(r.p[2 * i + 2], r.p[2 * i + 3]); h.stroke();
+    }
+  }
   h.fillStyle = '#ff0000';
   if (byKind[1]) for (const a of byKind[1]) { h.beginPath(); for (const r of a.rings) { h.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) h.lineTo(r[i], r[i + 1]); h.closePath(); } h.fill('evenodd'); }
   const id = h.getImageData(0, 0, 128, 128).data; const mask = new Uint8Array(128 * 128);
@@ -3116,6 +3125,7 @@ function stepAuto(dt) {
   p.x += (na.y - nb.y) / nl * AUTO.off; p.y -= (na.x - nb.x) / nl * AUTO.off; q.x += (na.y - nb.y) / nl * AUTO.off; q.y -= (na.x - nb.x) / nl * AUTO.off;
   if (Math.hypot(q.x - p.x, q.y - p.y) > 0.2) { const hd = Math.atan2(q.y - p.y, q.x - p.x), dh = angd(hd, bike.h) * Math.min(1, dt * 6); bike.h += dh; bike.lean += (clamp(-dh / Math.max(dt, 1e-3) * AUTO.v * (car ? -0.012 : 0.09), -0.3, 0.3) - bike.lean) * Math.min(1, dt * 4); }
   bike.x = p.x; bike.y = p.y; bike.v = AUTO.v; bike.odo += ds; bike.ghost = true;
+  bike.z = isNaN(p.z) ? H(p.x, p.y) : p.z; // 경로 높이를 기준으로 길을 고른다(고가 시작점의 작은 단차에서 아래 길로 빠져 고가 밑을 달리던 문제)
   groundMove(dt, 0, 0);
   bike.grade += (gradeAhead() - bike.grade) * Math.min(1, dt * 4); bike.pitch += (Math.atan(bike.grade) - bike.pitch) * Math.min(1, dt * 6);
   if (veh === 'bike' && mode === 'bike') bike.crank += ds / (2 * Math.PI * M.R) * 2.1 * Math.PI / Math.max(1, settings.mult) * (settings.mult > 1 ? 1.5 : 1);
@@ -3827,7 +3837,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

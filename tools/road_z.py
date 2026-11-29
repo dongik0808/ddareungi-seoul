@@ -8,11 +8,13 @@ segment 를 connector·속성 경계에서 잘라 '조각'으로 보고, 조각�
 - 램프: 고가 끝이 일반 도로 한 갈래로 이어지면(교차로가 아니면) 그 도로를 K 경사로 내려가게 한다. 교차로면 고가 안에서 내려온다.
 - 고가 위 높이 = 두 끝 지면을 잇는 직선 + 오프셋(지형 굴곡을 따라 출렁이지 않게), 단 지면보다 너무 낮아지지 않게.
 - 터널: 터널 조각이 이어진 '터널 사슬'의 두 입구 높이를 직선으로 잇고, 지면 아래 TUN_CLEAR 보다 얕아지지 않게 판다(입구 쪽은 TUN_K 경사).
+- 터널 입구 높이: 원본엔 진입로가 터널로 표시되지 않아 산비탈 지형을 그대로 타고 오르는 경우가 많다(강남순환로 금천 쪽 17%).
+  진입로를 APR_MAX 까지 따라가 '그 길이 최대 경사로 올라와 닿을 수 있는 가장 낮은 높이'를 입구로 삼고, 진입로는 그 경사선 아래로 깎는다(땅보다 낮으면 터널 표시 = 깎기·덮개).
 
 compute() 는 높이가 달라지는 segment 마다 (거리 배열, 절대 높이, 지면 대비 오프셋, 터널 여부) 를 돌려준다.
 build.py(타일 도로)와 build_route.py(길찾기 그래프)가 같은 결과를 쓴다.
 """
-import collections, math
+import collections, heapq, math
 import numpy as np, shapely, shapely.ops
 from shapely.strtree import STRtree
 
@@ -20,7 +22,10 @@ K = 0.06          # 고가 램프 경사
 LV = 6.5          # 층 높이(m)
 TUN_CLEAR = 7.5   # 터널 지붕 위 흙 두께 포함 깊이(m)
 TUN_K = 0.07      # 터널 입구 경사
+G_HW, G_RD = 0.05, 0.08  # 터널 진입로 최대 경사(고속·간선 / 그 밖)
+APR_MAX = 700.0   # 진입로를 따라 살펴보는 거리(m)
 STEP = 5.0        # 프로필 표본 간격(m)
+GROUND_NODES = set()
 
 
 def _attrs(r):
@@ -54,6 +59,7 @@ def _at(base_b, base_t, base_l, rng, m):
 
 def compute(load, H, log):
     geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'rail_flags', 'level_rules'])
+    HW = np.array([(r['class'] in ('motorway', 'trunk')) for r in rows])
     # ---- 조각 만들기
     P_seg, P_a, P_b, P_L, P_lev, P_br, P_tun, P_na, P_nb = [], [], [], [], [], [], [], [], []
     seg_len = {}
@@ -151,7 +157,16 @@ def compute(load, H, log):
         pos = [T[i] for i in es if T[i] > 0]
         if not pos: continue
         if len(pos) == len(es): O[v] = float(np.mean(pos))
-        elif ground_cont(v): O[v] = pos[0]
+        elif ground_cont(v):
+            # 이어지는 땅 위 길이 다음 교차로 전에 다 내려올 수 있는 높이까지만(모자라면 고가 쪽이 미리 내려온다).
+            # 예전엔 고가 높이(층×6.5m)를 그대로 넘겨 48m 뒤 교차로에서 23m 단차가 났다(안양천)
+            i = next(j for j in es if T[j] == 0); w = v; Lav = 0.0
+            while Lav < 1000:
+                Lav += P_L[i]; w = P_nb[i] if P_na[i] == w else P_na[i]
+                nx = [j for j in inc[w] if j != i]
+                if len(nx) != 1 or T[nx[0]] > 0 or P_tun[nx[0]]: break
+                i = nx[0]
+            O[v] = min(pos[0], K * Lav)
     q = collections.deque(v for v in range(NN) if O[v] > 0)
     while q:
         v = q.popleft()
@@ -195,13 +210,73 @@ def compute(load, H, log):
             z1 = float(H(*nxy(v))) - (0 if portal1 else TUN_CLEAR)
             d = 0.0
             for i, fwd in chain:
-                TZ[i] = (d, Lc, z0, z1, fwd, portal0, portal1); d += P_L[i]
+                TZ[i] = (d, Lc, z0, z1, fwd, portal0, portal1, start, v); d += P_L[i]
     for i in tun:  # 고리 등 사슬에 안 잡힌 것
-        if i not in TZ: TZ[i] = (0.0, P_L[i], None, None, True, True, True)
+        if i not in TZ: TZ[i] = (0.0, P_L[i], None, None, True, True, True, -1, -1)
+
+    # ---- 터널 입구 높이 낮추기 + 진입로 깎기
+    ZP, APR = {}, collections.defaultdict(list)  # 입구 노드 → 높이, 진입로 조각 → [(입구, 시작 거리, 정방향, 경사)]
+    portals = set()
+    for i, (d0, Lc, z0, z1, fwd, p0, p1, na_, nb_) in TZ.items():
+        if z0 is None: continue
+        a, b = (P_na[i], P_nb[i])
+        for v in (a, b):
+            if not is_internal(v) and any(j not in tset for j in inc[v]): portals.add(v)
+    def dir_at(i, v):  # 조각 i 가 노드 v 에서 나가는 방향(단위 벡터)
+        c = np.asarray(pgeom(i).coords)[:, :2]
+        if len(c) < 2: return np.zeros(2)
+        dv = (c[1] - c[0]) if P_na[i] == v else (c[-2] - c[-1])
+        l = math.hypot(*dv); return dv / l if l > 0 else np.zeros(2)
+    for v in portals:
+        zp = float(H(*nxy(v)))
+        paths = []
+        for i0 in inc[v]:
+            if i0 in tset: continue
+            # 진입로 따라가기: 갈림길에서도 같은 등급(고속·간선 여부)이고 50° 안으로 이어지는 길은 계속 따라간다
+            path, seen, stack = [], set(), [(v, i0, 0.0)]
+            while stack:
+                w, i, d = stack.pop()
+                if i in seen or d >= APR_MAX: continue
+                seen.add(i); fwd = P_na[i] == w; g = G_HW if HW[P_seg[i]] else G_RD
+                path.append((i, d, fwd, g))
+                w2 = P_nb[i] if fwd else P_na[i]; din = -dir_at(i, w2)
+                for j in inc[w2]:
+                    if j == i or j in tset or j in seen or HW[P_seg[j]] != HW[P_seg[i0]]: continue
+                    if float(np.dot(dir_at(j, w2), din)) < 0.64: continue
+                    stack.append((w2, j, d + P_L[i]))
+            for i, d0, fwd, g in path:
+                gi = pgeom(i); Li = gi.length
+                ss = np.append(np.arange(0, Li, 10.0), Li)
+                pp = np.array([[q.x, q.y] for q in (gi.interpolate(x) for x in ss)])
+                dist = d0 + (ss if fwd else Li - ss)
+                zp = min(zp, float(np.min(H(pp[:, 0], pp[:, 1]) + g * dist)))
+            paths.append(path)
+        hv = float(H(*nxy(v)))
+        if zp < hv - 1.0:
+            ZP[v] = zp
+            # 입구에서 이어진 땅 위 길 전부(갈림길 포함)를 거리순으로 퍼져 나가며 '입구 높이 + 경사×거리' 위로 못 올라가게 한다.
+            # 그 선이 땅보다 높아지는 곳(더 깎을 필요 없는 곳)에서 멈춘다 → 교차로마다 높이가 이어진다
+            best = {v: 0.0}; hq = [(0.0, v)]
+            while hq:
+                d, w = heapq.heappop(hq)
+                if d > best.get(w, 1e18) or d > APR_MAX * 1.5: continue
+                for i in inc[w]:
+                    if i in tset: continue
+                    fwd = P_na[i] == w; g = G_HW if HW[P_seg[i]] else G_RD
+                    APR[i].append((v, d, fwd, g))
+                    w2 = P_nb[i] if fwd else P_na[i]; d2 = d + P_L[i]
+                    if zp + g * d2 < float(H(*nxy(w2))) + 0.5 and d2 < best.get(w2, 1e18):
+                        best[w2] = d2; heapq.heappush(hq, (d2, w2))
+    for i, (d0, Lc, z0, z1, fwd, p0, p1, sa, sb) in list(TZ.items()):  # 낮아진 입구를 사슬 양 끝에 반영
+        if z0 is None: continue
+        if p0 and sa in ZP: z0 = ZP[sa]
+        if p1 and sb in ZP: z1 = ZP[sb]
+        TZ[i] = (d0, Lc, z0, z1, fwd, p0, p1, sa, sb)
+    log('road_z tunnel portals', len(portals), 'lowered', len(ZP), 'approach pieces', len(APR))
 
     # ---- segment 별 표본
     out = {}
-    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0)
+    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0 or i in APR)
     for s in touched:
         g = geoms[s]; L = seg_len[s]
         ds = np.unique(np.concatenate([np.arange(0, L, STEP), [L], [P_a[i] * L for i in pieces_of[s]]]))
@@ -213,7 +288,7 @@ def compute(load, H, log):
             m = (ds >= a - 1e-6) & (ds <= b + 1e-6)
             sl = ds[m] - a; Li = max(b - a, 1e-6)
             if P_tun[i]:
-                d0, Lc, z0, z1, fwd, p0, p1 = TZ[i]
+                d0, Lc, z0, z1, fwd, p0, p1, _, _ = TZ[i]
                 sc = d0 + (sl if fwd else (Li - sl))
                 if z0 is None: z0 = hg[m][0]; z1 = hg[m][-1]
                 zl = z0 + (z1 - z0) * np.clip(sc / max(Lc, 1e-6), 0, 1)
@@ -229,11 +304,23 @@ def compute(load, H, log):
             elif oa > 0 or ob > 0:
                 o = np.maximum(0, np.maximum(oa - K * sl, ob - K * (Li - sl)))
                 z[m] = hg[m] + o
-            else:
+            elif i not in APR:
                 continue
+            if i in APR:  # 터널 진입로: 입구에서 최대 경사선 위로는 못 올라간다. 땅보다 낮으면 깎은 길(터널 표시)
+                for v, d0, fwd, g in APR[i]:
+                    z[m] = np.minimum(z[m], ZP[v] + g * (d0 + (sl if fwd else Li - sl)))
+                tflag[m] |= z[m] < hg[m] - 0.5
             off[m] = z[m] - hg[m]
         out[s] = (ds, z, off, tflag)
     log('road_z profiles', len(out), 'tunnel pieces', len(tun))
+    # 땅 위(다리·고가·터널 아닌) 길이 붙는 연결점 좌표(0.5m 격자). build.py deck_profile 이 이 점에서 상판을 길 높이에 묶는다
+    global GROUND_NODES
+    GROUND_NODES = set()
+    for v in range(NN):
+        if any(not P_br[i] and not P_tun[i] and T[i] == 0 and P_lev[i] == 0 for i in inc[v]):
+            x, y = nxy(v); GROUND_NODES.add((round(x * 2), round(y * 2)))
+    log('road_z ground junctions', len(GROUND_NODES))
+    compute.debug = dict(ZP=ZP, APR=APR, portals=portals, nxy=nxy, inc=inc, tset=tset, TZ=TZ, P_L=P_L, P_seg=P_seg, P_na=P_na, P_nb=P_nb, HW=HW, T=T)
     return out
 
 
