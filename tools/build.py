@@ -294,6 +294,29 @@ apt_id = np.full(len(geoms), -1, np.int64)
 idx = apt_tree.query(cent, predicate='within')
 in_apt[idx[0]] = True
 apt_id[idx[0]] = idx[1]
+# 1층 가게 종류: 건물 안에 있는 Overture 장소의 업종 중 가장 많은 것(index.html 이 간판 색으로 씀). 건물 kind 바이트의 4~6비트.
+# 1 음식점·술집 2 카페 3 편의점 4 상점 5 병원·약국 6 미용·운동 7 은행·학원·부동산 등 서비스
+SHOP_OF = {}
+for c in ('restaurant', 'casual_eatery', 'fast_food_restaurant', 'bar', 'food_and_beverage_store', 'bakery', 'pub', 'dessert_shop'): SHOP_OF[c] = 1
+for c in ('cafe', 'coffee_shop', 'non_alcoholic_beverage_venue', 'tea_room'): SHOP_OF[c] = 2
+SHOP_OF['convenience_store'] = 3
+for c in ('fashion_and_apparel_store', 'shopping', 'personal_care_and_beauty_store', 'electronics_store', 'flowers_and_gifts_store', 'sporting_goods_store',
+          'books_music_and_video_store', 'hardware_home_and_garden_store', 'arts_crafts_and_hobby_store', 'specialty_store', 'eyewear_store', 'grocery_store',
+          'supermarket', 'furniture_store', 'jewelry_store', 'shoe_store', 'mobile_phone_store', 'toy_store'): SHOP_OF[c] = 4
+for c in ('hospital', 'dental_clinic', 'pharmacy_and_drug_store', 'specialized_health_care', 'surgery', 'diagnostics_imaging_or_lab_service',
+          'complementary_and_alternative_medicine', 'clinic_or_treatment_center', 'doctor', 'animal_hospital', 'veterinarian'): SHOP_OF[c] = 5
+for c in ('personal_or_beauty_service', 'gym', 'fitness_studio', 'sport_or_fitness_facility', 'wellness_service', 'beauty_salon', 'hair_salon', 'nail_salon'): SHOP_OF[c] = 6
+for c in ('bank_or_credit_union', 'financial_service', 'real_estate_service', 'specialty_school', 'education', 'professional_service', 'animal_or_pet_service',
+          'travel_service', 'home_service', 'media_service'): SHOP_OF[c] = 7
+_g, _r = load('place', ['geometry', 'basic_category', 'confidence'])
+_sp = [(g, SHOP_OF[r['basic_category']]) for g, r in zip(_g, _r) if g is not None and g.geom_type == 'Point' and (r['confidence'] or 0) >= 0.5 and r['basic_category'] in SHOP_OF]
+_pi = STRtree([g for g, _ in _sp]).query(geoms, predicate='contains')
+_cnt = collections.defaultdict(collections.Counter)
+for gi, pi in zip(*_pi): _cnt[gi][_sp[pi][1]] += 1
+shop_of = np.zeros(len(geoms), np.uint8)
+for gi, c in _cnt.items(): shop_of[gi] = c.most_common(1)[0][0]
+log('shops in buildings', len(_cnt), 'of', len(_sp), 'places')
+del _g, _r, _sp, _pi, _cnt
 NUMNAME = re.compile(r'^(제?\s?\d{1,4}\s?동?|[A-Z]동|\d{1,4}-\d)$')
 KIND_OF = {'residential': 2, 'commercial': 3, 'education': 4, 'civic': 5, 'religious': 5, 'medical': 5,
            'industrial': 6, 'agricultural': 6, 'outbuilding': 7, 'transportation': 3, 'entertainment': 3, 'service': 6, 'military': 6}
@@ -317,6 +340,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if len(ext) < 3: continue
         if len(ext) > 2000: continue
         kind = CLS_KIND.get(r['class'] or '', 0) or KIND_OF.get(r['subtype'] or '', 7)
+        unknown = not r['class'] and not r['subtype']  # 서울 건물의 상당수는 용도 정보가 없다(빌라촌 대부분)
         numeric = bool(nm and NUMNAME.match(nm.strip()))
         h = r['height']
         fl = r['num_floors']
@@ -343,6 +367,13 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
                 h = 4 * 3.6
             elif kind == 6:
                 h = 7 + cell * 3
+            elif kind == 7 and unknown and a >= 35:
+                # 용도 모름: 면적으로 다세대·상가 추정(예전엔 전부 3.5m 창고로 그려 빌라촌이 담벼락처럼 보였다)
+                if a < 90: f0 = 2
+                elif a < 600: f0 = 3 + (a >= 150) + int(cell * 2) + (jit if rnd < 0.15 else 0)
+                else: f0 = 4 + int(cell * 3) + jit
+                kind = 3 if a >= 600 or (shop_of[i] and a >= 250) else 2
+                h = f0 * 3.0 + 0.5
             elif kind == 7:
                 h = 3.5
             else:
@@ -355,7 +386,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         lab = ''
         if nm and (numeric and kind == 1 or (not numeric and a > 900)):
             lab = nm.strip()
-        tiles[tk].blds.append((h, kind | (0 if measured else 0x80), lab, ext))
+        tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
         nb += 1
         if lab and not numeric:
             tiles[tk].pts.append((10, lab, c.x, c.y, min(65535, int(h * 10))))

@@ -427,7 +427,7 @@ function parseTile(pack, tx, ty) {
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
     const h = dv.getUint16(o, true) / 10, kb = dv.getUint8(o + 2), id = dv.getUint32(o + 3, true), np = dv.getUint16(o + 7, true); o += 9;
-    T.blds.push({ h, kind: kb & 0x7f, est: !!(kb & 0x80), name: nm(id), p: rp(np) });
+    T.blds.push({ h, kind: kb & 0x0f, shop: (kb >> 4) & 7, est: !!(kb & 0x80), name: nm(id), p: rp(np) });
   }
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
@@ -487,9 +487,9 @@ const RLIFT = { 1: .44, 2: .41, 3: .38, 4: .35, 5: .32, 6: .29, 7: .28, 8: .27, 
 const RCOL = {}; for (const k in RHEX) RCOL[k] = C(RHEX[k]);
 const CLS_NAME = { 1: '고속도로', 2: '도시고속도로', 3: '주간선도로', 4: '보조간선도로', 5: '집산도로', 6: '이면도로', 7: '소로', 8: '생활도로', 9: '진입로', 10: '보행자 거리', 11: '보도', 12: '산책로', 13: '자전거도로', 14: '계단', 15: '비포장길', 20: '철도', 21: '철도', 22: '철도' };
 const BPAL = {
-  1: { w: ['#ebe7de', '#e5e1d7'], r: ['#a3a8aa'] },
-  2: { w: ['#d2bfa9', '#c8b29b'], r: ['#6f9479', '#8c8e8c'] },
-  3: { w: ['#bcc3c7', '#adb7be'], r: ['#8a8d90'] },
+  1: { w: ['#ebe7de', '#e5e1d7', '#f0ede6', '#e2dccf', '#e8e4dc'], r: ['#a3a8aa', '#8f9a92'] },
+  2: { w: ['#d2bfa9', '#c8b29b', '#a8604a', '#8f5442', '#d9cdb8', '#bfb6a8', '#e4ded3', '#b98d6e'], r: ['#6f9479', '#8c8e8c', '#5f8a6d'] },
+  3: { w: ['#bcc3c7', '#adb7be', '#d6d1c7', '#c9bba6', '#9aa5ad', '#e0ddd6', '#b0a698'], r: ['#8a8d90', '#7d8580'] },
   4: { w: ['#d3a27f'], r: ['#7f8b80'] },
   5: { w: ['#d9d2c4'], r: ['#8f8b84'] },
   6: { w: ['#b8b9b3'], r: ['#7f8d99'] },
@@ -500,21 +500,77 @@ const BPAL = {
 for (const k in BPAL) { BPAL[k].w = BPAL[k].w.map(C); BPAL[k].r = BPAL[k].r.map(C); }
 
 // ------------------------------------------------------------------ materials
+// 건물 외벽 무늬. winfo = (벽 따라 잰 거리 u, 평균 지면 위 높이 y, 코드). 코드 = 외벽 종류 + 10×1층 가게 업종 + 100×높이추정 + 건물별 난수(소수부).
+// 외벽 종류: 0 무늬 없음(옥상 구조물·지붕) 1 일반 창 2 유리 커튼월(초고층) 3 아파트 4 빌라·주택 5 상가·업무 6 학교·공공 7 아파트 옆벽 8 공장·창고
+const FACADE_GLSL = `
+  float zc = vWin.z + 0.0005, zi = floor(zc), seed = floor(fract(zc) * 100.0 + 0.5) / 100.0;
+  float est = step(99.5, zi); zi -= est * 100.0;
+  float shop = floor(zi / 10.0 + 0.01), typ = zi - shop * 10.0;
+  if (uEst > 0.5 && est > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.83), 0.55);
+  if (typ > 0.5) {
+    float near = 1.0 - smoothstep(220.0, 800.0, vDep), fl = 1.0 - smoothstep(35.0, 130.0, vDep);
+    float u = vWin.x, y = vWin.y;
+    vec3 base = diffuseColor.rgb, c = base, GL = vec3(0.17, 0.23, 0.30);
+    if (typ < 1.5) {
+      float fy = fract(y / 3.0), fx = fract(u / 3.4);
+      c = mix(c, GL, step(0.36, fy) * step(fy, 0.8) * step(0.2, fx) * step(fx, 0.8) * step(2.2, y) * 0.68);
+    } else if (typ < 2.5) {
+      float fy = fract(y / 4.0), fx = fract(u / 1.6);
+      vec3 g = mix(vec3(0.15, 0.25, 0.35), vec3(0.55, 0.67, 0.77), clamp(0.2 + y / 420.0 + 0.22 * sin(u * 0.07 + seed * 6.28), 0.0, 1.0));
+      g = mix(g, base * 0.9, 0.18);
+      c = mix(g, base * 1.05, max(step(0.93, fx), step(0.9, fy)) * (0.25 + 0.75 * fl));
+      near = 1.0;
+    } else if (typ < 3.5) {
+      float fy = fract(y / 2.9), fx = fract(u / 7.2);
+      float pier = step(0.92, fx), win = step(0.32, fy) * step(fy, 0.86) * (1.0 - pier) * step(3.2, y);
+      win *= 1.0 - step(0.93, fract(u / 1.8)) * fl;
+      c = mix(c, GL * 1.2, win * 0.72);
+      c = mix(c, base * 0.8, step(0.32, fy) * step(fy, 0.42) * (1.0 - pier) * step(3.2, y) * 0.55);
+      c *= 1.0 + 0.07 * step(fy, 0.12);
+    } else if (typ < 4.5) {
+      float fy = fract(y / 2.8), fx = fract(u / 3.3);
+      c = mix(c, GL, step(0.36, fy) * step(fy, 0.78) * step(0.28, fx) * step(fx, 0.72) * step(2.8, y) * 0.72);
+      c *= 1.0 - 0.05 * step(0.5, fract(y / 0.3)) * fl;
+      if (shop < 0.5 && seed > 0.55 && y < 2.5) c = mix(c, vec3(0.11, 0.11, 0.12), step(0.12, fract(u / 5.5)) * 0.85);
+    } else if (typ < 5.5) {
+      float fy = fract(y / 3.6);
+      c = mix(c, GL, step(0.28, fy) * step(fy, 0.86) * (1.0 - step(0.95, fract(u / 2.4)) * fl) * step(4.6, y) * 0.7);
+    } else if (typ < 6.5) {
+      float fy = fract(y / 3.8), fx = fract(u / 9.0);
+      c = mix(c, GL, step(0.32, fy) * step(fy, 0.78) * step(0.06, fx) * step(2.5, y) * 0.65);
+    } else if (typ < 7.5) {
+      c *= 1.0 - 0.04 * step(0.96, fract(y / 2.9)) * fl;
+    } else {
+      c *= 1.0 - 0.07 * step(0.55, fract(u / 0.9)) * fl;
+      c = mix(c, GL, step(0.8, fract(y / 7.0)) * step(4.0, y) * 0.5);
+    }
+    // 1층 가게: 유리 진열창 + 간판(업종별 색). 상가 건물, 또는 가게가 있는 주택(상가주택)
+    float gf = typ < 4.5 ? 3.3 : 4.3;
+    if ((typ > 4.5 && typ < 5.5 || (typ > 3.5 && typ < 4.5 && shop > 0.5)) && y < gf && y > 0.0) {
+      float seg = floor(u / 6.5), fx = fract(u / 6.5), h = fract(sin(seg * 12.9898 + seed * 78.233) * 43758.5453);
+      float k = shop > 0.5 && h < 0.7 ? shop : floor(fract(h * 7.31) * 7.0) + 1.0, j = fract(h * 13.7);
+      vec3 sc = k < 1.5 ? (j < 0.33 ? vec3(0.80, 0.17, 0.12) : j < 0.66 ? vec3(0.94, 0.52, 0.05) : vec3(0.70, 0.10, 0.18))
+              : k < 2.5 ? (j < 0.33 ? vec3(0.36, 0.24, 0.17) : j < 0.66 ? vec3(0.10, 0.45, 0.28) : vec3(0.12, 0.12, 0.12))
+              : k < 3.5 ? (j < 0.33 ? vec3(0.10, 0.45, 0.82) : j < 0.66 ? vec3(0.45, 0.25, 0.75) : vec3(0.16, 0.58, 0.30))
+              : k < 4.5 ? (j < 0.33 ? vec3(0.88, 0.25, 0.48) : j < 0.66 ? vec3(0.12, 0.12, 0.14) : vec3(0.95, 0.62, 0.0))
+              : k < 5.5 ? (j < 0.5 ? vec3(0.14, 0.55, 0.26) : vec3(0.08, 0.30, 0.55))
+              : k < 6.5 ? (j < 0.5 ? vec3(0.80, 0.22, 0.42) : vec3(0.50, 0.20, 0.58))
+              : (j < 0.33 ? vec3(0.08, 0.30, 0.60) : j < 0.66 ? vec3(0.93, 0.70, 0.12) : vec3(0.20, 0.30, 0.72));
+      float edge = step(0.04, fx) * step(fx, 0.96), signB = step(gf - 1.0, y) * edge, glassB = step(0.3, y) * (1.0 - step(gf - 1.0, y)) * step(0.07, fx) * step(fx, 0.93);
+      c = mix(c, mix(vec3(0.20, 0.22, 0.23), vec3(0.62, 0.56, 0.44), 0.3 + 0.4 * h), glassB);
+      c = mix(c, sc, signB);
+      float lt = step(0.3, fract(u * 0.8 + h * 3.0)) * step(gf - 0.78, y) * step(y, gf - 0.24) * step(0.22, fx) * step(fx, 0.78);
+      c = mix(c, vec3(0.97), lt * signB * 0.9 * fl);
+      totalEmissiveRadiance += (sc * 0.35 * signB + vec3(0.10, 0.09, 0.07) * glassB) * near;
+    }
+    c *= 0.72 + 0.28 * smoothstep(-1.0, 6.0, y);
+    diffuseColor.rgb = mix(base, c, near);
+  }`;
 const winShader = (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 winfo;\nvarying vec3 vWin;\nvarying float vDep;')
     .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWin = winfo; vDep = -mvPosition.z;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWin;\nvarying float vDep;')
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      float est = step(5.0, vWin.z), typ = vWin.z - est * 10.0;
-      if (uEst > 0.5 && est > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.83), 0.55);
-      if (typ > 0.5) {
-        float fade = 1.0 - smoothstep(180.0, 650.0, vDep);
-        float fy = fract(vWin.y / 3.0), fx = fract(vWin.x / 3.4);
-        float win = typ < 1.5 ? step(0.36, fy) * step(fy, 0.8) * step(0.2, fx) * step(fx, 0.8) : step(0.12, fy) * step(fy, 0.88) * (0.75 + 0.25 * step(0.08, fract(vWin.x / 1.6)));
-        win *= step(2.2, vWin.y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.23, 0.30), win * 0.68 * fade);
-        diffuseColor.rgb *= 0.7 + 0.3 * smoothstep(-1.0, 7.0, vWin.y);
-      }`);
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + FACADE_GLSL);
 };
 const matBld = new THREE.MeshLambertMaterial({ vertexColors: true });
 const uEst = { value: 0 };
@@ -619,7 +675,15 @@ function maskAt(x, y) {
 // ------------------------------------------------------------------ tiles
 const tiles = new Map();
 const buildQueue = [];
-const GT = 512;
+const GT = matchMedia('(pointer:coarse)').matches ? 512 : 1024; // 바닥 그림 해상도(1km 당). PC 는 약 1m/픽셀
+// 바닥 질감: 잔 얼룩 + 큰 얼룩 노이즈를 곱해서 단색 면을 깨뜨린다
+const GRAIN = (() => {
+  const mk = (n, lo, blur) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), id = g.createImageData(n, n);
+    let sd = 1234567; const rnd = () => ((sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let i = 0; i < n * n; i++) { const v = 255 - rnd() * lo; id.data[4 * i] = id.data[4 * i + 1] = id.data[4 * i + 2] = v; id.data[4 * i + 3] = 255; }
+    g.putImageData(id, 0, 0); if (blur) { g.filter = `blur(${blur}px)`; g.drawImage(c, 0, 0); g.filter = 'none'; } return c; };
+  return { fine: mk(256, 34, 0), big: mk(64, 70, 1.2) };
+})();
 function drawGround(T) {
   const c = document.createElement('canvas'); c.width = c.height = GT;
   const g = c.getContext('2d'); g.fillStyle = '#d3cfc5'; g.fillRect(0, 0, GT, GT);
@@ -629,6 +693,12 @@ function drawGround(T) {
   for (const k of AREA_ORDER) {
     if (!byKind[k]) continue; g.fillStyle = AREA_COL[k];
     for (const a of byKind[k]) { g.beginPath(); for (const r of a.rings) ringPath(r); g.fill('evenodd'); }
+  }
+  { // 질감(물·도로 제외 전체), 큰 얼룩은 8배 확대
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply';
+    g.fillStyle = g.createPattern(GRAIN.fine, 'repeat'); g.globalAlpha = 0.55; g.fillRect(0, 0, GT, GT);
+    const pb = g.createPattern(GRAIN.big, 'repeat'); pb.setTransform(new DOMMatrix().scale(GT / 256)); g.fillStyle = pb; g.globalAlpha = 0.28; g.fillRect(0, 0, GT, GT);
+    g.restore();
   }
   g.strokeStyle = AREA_COL[1]; g.lineCap = g.lineJoin = 'round';
   for (const l of T.lines) { g.lineWidth = Math.max(2, l.w); g.beginPath(); g.moveTo(l.p[0], l.p[1]); for (let i = 2; i < l.p.length; i += 2) g.lineTo(l.p[i], l.p[i + 1]); g.stroke(); }
@@ -810,6 +880,36 @@ function buildRoads(t, grp) {
 }
 
 function hash01(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+// 건물 kind → 외벽 종류(FACADE_GLSL 참고)
+const FACADE = { 0: 1, 1: 3, 2: 4, 3: 5, 4: 6, 5: 6, 6: 8, 7: 0, 8: 2 };
+// 옥상 구조물: 아파트는 계단·승강기탑을 동 길이에 따라 1~4개, 상가·업무는 기계실 1개, 빌라는 일부만 옥탑. 가장 긴 벽 방향으로 놓는다.
+function roofBoxes(B, pts, b, top, wc, rc, zx, bi) {
+  if (b.h < 7 || pts.length > 40 || !(b.kind === 1 || b.kind === 3 || b.kind === 2 || b.kind === 5 || b.kind === 4)) return;
+  if (b.kind === 2 && hash01(bi, 77) > 0.35) return;
+  let ex = 1, ey = 0, best = 0;
+  for (let i = 0; i < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, by - ay); if (L > best) { best = L; ex = (bx - ax) / L; ey = (by - ay) / L; } }
+  let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
+  for (const [x, y] of pts) { const s = x * ex + y * ey, t = -x * ey + y * ex; s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  const sl = s1 - s0, tl = t1 - t0; if (sl < 6 || tl < 5) return;
+  const n = b.kind === 1 ? Math.max(1, Math.min(4, Math.round(sl / 24))) : 1, bh = b.kind === 1 ? 4.8 : b.kind === 2 ? 2.6 : 3.4;
+  const hw = Math.min(b.kind === 1 ? 3.2 : 4, sl * 0.18), hd = Math.min(tl * 0.32, b.kind === 1 ? 4 : 5), tm = (t0 + t1) / 2;
+  const poly = pts.flat();
+  for (let q = 0; q < n; q++) {
+    const sm = n === 1 ? s0 + sl * (0.3 + hash01(bi, 3) * 0.4) : s0 + sl * (q + 0.5) / n;
+    const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, c]) => [(sm + a) * ex - (tm + c) * ey, (sm + a) * ey + (tm + c) * ex]);
+    if (!corners.every(([x, y]) => pip(poly, x, y))) continue;
+    const z0 = top - 0.2, z1 = top + bh, sh = 0.93;
+    for (let i = 0; i < 4; i++) {
+      const [ax, ay] = corners[i], [bx2, by2] = corners[(i + 1) % 4], dx = bx2 - ax, dy = by2 - ay, L = Math.hypot(dx, dy), k = B.pos.length / 3;
+      B.pos.push(ax, z0, -ay, bx2, z0, -by2, bx2, z1, -by2, ax, z1, -ay);
+      for (let v = 0; v < 4; v++) { B.nor.push(dy / L, 0, dx / L); B.col.push(wc[0] * sh, wc[1] * sh, wc[2] * sh); B.win.push(0, 9, zx); }
+      B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    const k = B.pos.length / 3;
+    for (const [x, y] of corners) { B.pos.push(x, z1, -y); B.nor.push(0, 1, 0); B.col.push(rc[0] * 0.92, rc[1] * 0.92, rc[2] * 0.92); B.win.push(0, 9, zx); }
+    B.idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+  }
+}
 function buildBuildings(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS;
   const B = { pos: [], col: [], idx: [], nor: [], win: [] };
@@ -824,10 +924,11 @@ function buildBuildings(t, grp) {
     let gmin = 1e9, gsum = 0, minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (const [x, y] of pts) { const h = H(ox + x, oy + y); gmin = Math.min(gmin, h); gsum += h; minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
     const gavg = gsum / n, base = gmin - 2.5, top = Math.max(gavg + b.h, gmin + 2.5);
-    const pal = BPAL[b.kind] || BPAL[0], rr = hash01(t.tx * 7919 + bi, t.ty * 104729 + bi);
+    const pal = b.kind === 7 && b.h >= 6 ? BPAL[b.h < 16 ? 2 : 3] : BPAL[b.kind] || BPAL[0], rr = hash01(t.tx * 7919 + bi, t.ty * 104729 + bi);
     const wc = pal.w[Math.floor(rr * pal.w.length)], rc = pal.r[Math.floor(hash01(bi, t.tx + t.ty * 31) * pal.r.length)];
     const shade = 0.97 + rr * 0.06;
-    const wtype = ((b.kind === 6 || b.kind === 7) ? 0 : b.kind === 8 ? 2 : 1) + (b.est ? 10 : 0), rtype = b.est ? 10 : 0;
+    const zx = (b.est ? 100 : 0) + (5 + Math.floor(rr * 90)) / 100, typ = (b.kind === 7 || b.kind === 0) ? (b.h < 6 ? 0 : b.h < 16 ? 4 : 5) : FACADE[b.kind] ?? 1, wtype = typ + (b.shop || 0) * 10 + zx, rtype = zx;
+    const tall = b.h > 20;
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
@@ -835,7 +936,8 @@ function buildBuildings(t, grp) {
       const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
       B.pos.push(ax, base, -ay, bx, base, -by, bx, top, -by, ax, top, -ay);
       for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(wc[0] * shade, wc[1] * shade, wc[2] * shade); }
-      B.win.push(u, base - gavg, wtype, u + L, base - gavg, wtype, u + L, top - gavg, wtype, u, top - gavg, wtype);
+      const wt = typ === 3 && tall && L < 14 ? wtype + 4 : wtype; // 아파트 좁은 옆벽은 창 없이
+      B.win.push(u, base - gavg, wt, u + L, base - gavg, wt, u + L, top - gavg, wt, u, top - gavg, wt);
       B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       u += L;
     }
@@ -847,6 +949,7 @@ function buildBuildings(t, grp) {
       const cr = (pts[b2][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b2][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
       if (cr >= 0) B.idx.push(k0 + a, k0 + b2, k0 + c); else B.idx.push(k0 + a, k0 + c, k0 + b2);
     }
+    roofBoxes(B, pts, b, top, wc, rc, zx, bi);
     const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
     hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top }, t.bkeys);
   }
