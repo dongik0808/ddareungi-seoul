@@ -12,6 +12,7 @@ P="${PYTHON:-python} ../tools/fetch_overture.py"
 [ -f infra.parquet ] || $P base infrastructure infra.parquet
 [ -f place.parquet ] || $P places place place.parquet
 [ -f division_area.parquet ] || $P divisions division_area division_area.parquet
+[ -f osm_rail.json ] || ${PYTHON:-python} ../tools/fetch_osm_rail.py
 mkdir -p dem
 for x in $(seq 6980 6990); do for y in $(seq 3167 3176); do
   [ -f dem/${x}_${y}.png ] || curl -sf -o dem/${x}_${y}.png https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/$x/$y.png

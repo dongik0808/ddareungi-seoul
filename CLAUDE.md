@@ -8,6 +8,7 @@
 - 데이터 재생성: `python -m venv .venv && .venv/Scripts/pip install -r requirements.txt` 후
   `PYTHON=$PWD/.venv/Scripts/python bash tools/fetch_all.sh && .venv/Scripts/python tools/build.py` (raw/ 는 git 제외, 다운로드 ~5분, 빌드 ~45초).
   build.py 끝에서 `tools/build_bridges.py`(교량 이름 → `bridges.bin`)도 자동 실행.
+  역별 호선은 `raw/osm_rail.json`(OSM 노선 relation, `tools/fetch_osm_rail.py` 가 Overpass 로 받음)을 `tools/rail_lines.py` 가 역 이름·위치에 맞춘다.
 - 브라우저 테스트: Playwright + 설치된 Chrome(`channel: 'chrome'`), three 는 jsDelivr 요청을 로컬 파일로 route. `tools/smoke-test.js` 참고.
 - 실거래가: 키는 `.env`(또는 `.env.txt`)의 `DATA_GO_KR_KEY` (git 제외, 화면·로그에 출력 금지).
   `.venv/Scripts/python tools/fetch_rtms.py [개월=36]` → `raw/rtms/` 캐시, `tools/build_rtms.py` → `web/data/rtms.bin` + `web/data/rtms/{구코드}.bin`.
@@ -34,6 +35,11 @@
 - 실거래가(`RT`): 좌표 없는 국토부 자료를 build_rtms.py 가 Overture 장소 주소의 지번 → 같은 구의 단지 경계·장소·건물 이름(동 일치 가산) 순으로 위치를 맞춤. 못 맞춘 단지는 x=null.
   단지 위 시세 라벨(3.3㎡당 가격 구간별 색, `LST.price0..4`, 텍스트 '이름	가격'은 두 색), 단지 경계에 들어가면 임장 카드(`#imj`, I 키로 고정)가 열리고 구별 상세 파일을 그때 불러옴.
   카드의 입지 정보는 search.bin 의 역·학교·마트·병원·공원·도서관·대여소까지 직선거리.
+- 지하철 호선: 역 점 이름이 `'강남역|2,SS'`, search.bin 역 항목 5번째 칸이 `'2,SS'`. 코드·공식 색은 index.html `LINES` 와 rail_lines.py `ORDER` 가 같아야 한다.
+  역 라벨·핀·미니맵·전체 지도·검색·임장 카드가 호선 배지/색을 쓴다(1~9호선은 숫자 원, 나머지는 이름 막대).
+- 랜드마크(`LANDMARKS`): N서울타워는 Overture 에 높이 없는 바닥 건물뿐이라 `buildLandmarks()` 가 직접 모델링(정상 위 236.7m). 타일과 무관하게 늘 장면에 있고,
+  장면 안개 대신 `updateLandmarks()` 가 거리별로 지평선 색을 약하게 섞어 멀리서도 보인다. 라벨은 34개 한도와 상관없이 표시, `LM_SOLID` 로 `bldAt()` 충돌.
+  build.py 는 타워 120m 안의 추정 높이 건물을 9m 로 낮춘다.
 - POI(점 kind): 1 대여소 2 역 3 단지 4 학교 5 대학 6 공원 7 병원 8 산 9 동 10 건물명 11 아파트 동번호 12 나무 13 대형마트 14 백화점 15 유치원·어린이집 16 도서관 17 웨딩홀·컨벤션(이름 규칙으로 걸러냄).
 - 라벨 아이콘: `ICON`(색 원 + 흰 기호를 캔버스로 그림)이 라벨 앞에 붙는다. 라벨 거리 밖이거나 34개 한도에서 밀린 주요 시설은 `PIN` 표의 거리·개수·우선순위대로 글자 없는 핀으로 보이고,
   `placePins()` 가 화면 좌표로 글자 라벨·다른 핀과 겹치는 것을 뺀다(동·산 이름은 무시). 병원은 `BIG_HOSP` 이름만, 단지는 큰 단지만 핀. 설정 '랜드마크 아이콘'(icons).

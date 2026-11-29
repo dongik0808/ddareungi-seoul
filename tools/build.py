@@ -301,6 +301,7 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'commercial': 3, 'retail': 3, 'office': 3, 'hotel': 3, 'school': 4, 'university': 4, 'college': 4, 'kindergarten': 4,
             'church': 5, 'public': 5, 'hospital': 5, 'temple': 5, 'government': 5, 'civic': 5,
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
+NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
 nb = 0
 for i, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.is_empty: continue
@@ -347,8 +348,9 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             else:
                 f0 = 2 if a < 150 else 3 if a < 300 else 4 if a < 800 else 6
                 h = (f0 + jit) * 3.3
-        if h > 120 and kind != 1: kind = 8
         c = p.centroid
+        if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
+        if h > 120 and kind != 1: kind = 8
         tk = tkey(c.x, c.y)
         lab = ''
         if nm and (numeric and kind == 1 or (not numeric and a > 900)):
@@ -467,10 +469,15 @@ for g, r in zip(g_i, r_i):
     else:
         if not nm: continue
         nm2 = nm if nm.endswith('역') else nm + '역'
-        if dedupe_add(seen[2], 2, nm2, p.x, p.y, 500):
-            tiles[tkey(p.x, p.y)].pts.append((2, nm2, p.x, p.y, 0))
-            search.append([nm2, 'subway', round(p.x), round(p.y)])
-log('infra done; bike', len(seen[1]), 'stations', len(seen[2]))
+        dedupe_add(seen[2], 2, nm2, p.x, p.y, 500)
+# 역별 노선(OpenStreetMap 노선 relation, raw/osm_rail.json): 점 이름은 '강남역|2,SS', 검색 항목 5번째 칸도 '2,SS'
+sys.path.insert(0, str(ROOT / 'tools')); import rail_lines
+stops = rail_lines.load_stops(f'{D}/osm_rail.json', lambda lon, lat: ((lon - LON0) * KX, (lat - LAT0) * KY))
+lines_of = rail_lines.match(seen[2], stops) if stops else [[] for _ in seen[2]]
+for (nm2, x, y), ln in zip(seen[2], lines_of):
+    tiles[tkey(x, y)].pts.append((2, nm2 + ('|' + ','.join(ln) if ln else ''), x, y, 0))
+    search.append([nm2, 'subway', round(x), round(y)] + ([','.join(ln)] if ln else []))
+log('infra done; bike', len(seen[1]), 'stations', len(seen[2]), 'with lines', sum(1 for l in lines_of if l), '(no osm_rail.json)' if not stops else '')
 
 # places: schools not already covered
 g_p, r_p = load('place', ['geometry', 'basic_category', 'names', 'confidence'])
