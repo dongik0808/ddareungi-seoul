@@ -2,6 +2,8 @@
 
 실제 서울 도로망·건물·지형 위를 따릉이로 달리며 동네를 익히는 3D 라이딩 게임 (Three.js, 정적 웹).
 
+**플레이: https://dongik0808.github.io/ddareungi-seoul/** (master 에 push 하면 GitHub Actions 가 `web/` 을 자동 배포)
+
 ## 바로 실행
 
 ```bash
