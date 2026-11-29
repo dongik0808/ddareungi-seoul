@@ -1,10 +1,11 @@
-"""Download one Overture Maps theme/type for the Seoul bbox into raw/<out>.
+"""Download one Overture Maps theme/type for the map bbox (tools/region.py) into raw/<out>.
 Usage: python tools/fetch_overture.py <theme> <type> <out.parquet> [col,col,...]
 Proxy: set OVERTURE_PROXY (e.g. http://127.0.0.1:42099) and OVERTURE_CA (CA bundle path) only when needed."""
 import os, sys, time, pyarrow.dataset as ds, pyarrow.fs as fs, pyarrow.compute as pc, pyarrow.parquet as pq
 REL = os.environ.get('OVERTURE_RELEASE', '2026-11-18.0')
 theme, typ, out = sys.argv[1], sys.argv[2], sys.argv[3]
-W, S, E, N = 126.76, 37.41, 127.19, 37.72
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from region import W, S, E, N
 kw = dict(anonymous=True, region='us-west-2', connect_timeout=30, request_timeout=120)
 if os.environ.get('OVERTURE_PROXY'): kw['proxy_options'] = os.environ['OVERTURE_PROXY']
 if os.environ.get('OVERTURE_CA'): kw['tls_ca_file_path'] = os.environ['OVERTURE_CA']

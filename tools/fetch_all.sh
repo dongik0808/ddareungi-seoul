@@ -13,8 +13,12 @@ P="${PYTHON:-python} ../tools/fetch_overture.py"
 [ -f place.parquet ] || $P places place place.parquet
 [ -f division_area.parquet ] || $P divisions division_area division_area.parquet
 [ -f osm_rail.json ] || ${PYTHON:-python} ../tools/fetch_osm_rail.py
+# 행정동 경계(통계청 SGIS 기반, github.com/vuski/admdongkor, 공공누리 1유형·CC BY 4.0)
+ADMV=ver20261001
+mkdir -p admdong && [ -f admdong/HangJeongDong_$ADMV.geojson ] || curl -sfL -o admdong/HangJeongDong_$ADMV.geojson https://raw.githubusercontent.com/vuski/admdongkor/master/$ADMV/HangJeongDong_$ADMV.geojson
 mkdir -p dem
-for x in $(seq 6980 6990); do for y in $(seq 3167 3176); do
+read X0 X1 Y0 Y1 < <(${PYTHON:-python} ../tools/region.py dem)
+for x in $(seq $X0 $X1); do for y in $(seq $Y0 $Y1); do
   [ -f dem/${x}_${y}.png ] || curl -sf -o dem/${x}_${y}.png https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/$x/$y.png
 done; done
 echo "raw data ready"

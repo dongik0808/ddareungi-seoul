@@ -286,7 +286,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 <div class="hud" id="hint"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="loadpill" hidden>지도 불러오는 중…</div>
-<div class="hud" id="credit">지도 © OpenStreetMap 기여자 · Overture Maps Foundation · 지형 AWS Terrain Tiles</div>
+<div class="hud" id="credit">지도 © OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 AWS Terrain Tiles</div>
 
 <div id="touch">
   <div class="grp"><button class="tb" data-k="left" aria-label="왼쪽">◀</button><button class="tb" data-k="right" aria-label="오른쪽">▶</button></div>
@@ -299,7 +299,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div class="logo" aria-hidden="true">
         <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="25" r="6.5"/><circle cx="29" cy="25" r="6.5"/><path d="M9 25l7-11h9l4 11M16 14l4 11h-11M22 9h5M25 14l2-5"/></svg>
       </div>
-      <div><h1>따릉이 서울 임장</h1><p>실제 서울 도로망 위를 따릉이로 달리며 동네를 익히는 3D 라이딩</p></div>
+      <div><h1>따릉이 서울 임장</h1><p>실제 서울·1기 신도시 도로망 위를 따릉이로 달리며 동네를 익히는 3D 라이딩</p></div>
     </div>
     <p class="lead">오버추어·오픈스트리트맵의 실제 도로 27만여 조각, 건물 50만 동, 따릉이 대여소 2,877곳과 20m 격자 지형을 그대로 옮겼습니다. 언덕은 실제로 힘들고, 한강 다리는 실제로 높습니다. 따릉이가 답답하면 자동차·종이비행기·보트로 갈아탈 수 있어요. 출발할 동네를 고르세요.</p>
     <div class="spots" id="spots"></div>
@@ -311,7 +311,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
-    <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
+    <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
   </div>
 </div>
 
@@ -325,7 +325,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
 <div class="ov" id="mapOv" hidden>
   <canvas id="bigmap"></canvas>
-  <div id="mapbar"><div class="t">서울 전체 지도</div><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
+  <div id="mapbar"><div class="t">전체 지도 · 서울과 1기 신도시</div><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
   <div id="mapinfo"><div class="a" id="miA">지도를 눌러 위치를 고르세요</div><div class="b" id="miB">드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.</div><div class="row" id="miBtns"></div></div>
   <div id="mapzoom"><button class="ib" id="mapIn" aria-label="확대">+</button><button class="ib" id="mapOut" aria-label="축소">−</button><button class="ib" id="mapMe" aria-label="내 위치">◎</button></div>
 </div>
@@ -624,7 +624,11 @@ function buildFar() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
-  const tex = new THREE.Texture(OVIMG); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
+  // 먼 경관 텍스처는 GPU 한도(모바일 2048, PC 4096) 안으로 줄여서 올린다. 전체 지도(M)는 원본 OVIMG 를 그대로 쓴다.
+  const lim = Math.min(renderer.capabilities.maxTextureSize, GT === 512 ? 2048 : 4096), fs = Math.min(1, lim / Math.max(OVIMG.width, OVIMG.height));
+  let src = OVIMG;
+  if (fs < 1) { src = document.createElement('canvas'); src.width = Math.round(OVIMG.width * fs); src.height = Math.round(OVIMG.height * fs); src.getContext('2d').drawImage(OVIMG, 0, 0, src.width, src.height); }
+  const tex = new THREE.Texture(src); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
   const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 6 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tmask = { value: tileMask };

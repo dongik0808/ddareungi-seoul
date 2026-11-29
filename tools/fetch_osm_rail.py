@@ -2,9 +2,11 @@
 build.py 가 역마다 노선(호선) 목록을 붙이는 데 쓴다. 공개 Overpass 서버가 바쁘면 다른 서버로 넘어간다."""
 import sys, time, urllib.request, urllib.parse
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from region import W, S, E, N
 OUT = Path(__file__).resolve().parents[1] / 'raw' / 'osm_rail.json'
-Q = '''[out:json][timeout:180];
-rel[route~"^(subway|light_rail|train|monorail)$"](37.41,126.76,37.72,127.19)->.r;
+Q = f'''[out:json][timeout:180];
+rel[route~"^(subway|light_rail|train|monorail)$"]({S},{W},{N},{E})->.r;
 .r out body;
 node(r.r);
 out;'''

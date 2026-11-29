@@ -8,6 +8,10 @@
 - 데이터 재생성: `python -m venv .venv && .venv/Scripts/pip install -r requirements.txt` 후
   `PYTHON=$PWD/.venv/Scripts/python bash tools/fetch_all.sh && .venv/Scripts/python tools/build.py` (raw/ 는 git 제외, 다운로드 ~5분, 빌드 ~45초).
   build.py 끝에서 `tools/build_bridges.py`(교량 이름 → `bridges.bin`)도 자동 실행.
+- 지도 범위: `tools/region.py` 한 곳(서울 + 1기 신도시: 경도 126.70~127.19, 위도 37.32~37.72). 바꾸면 raw/ 를 지우고 fetch_all.sh 부터 다시.
+  DEM 타일 번호도 여기서 계산한다. 원래 서울만 받던 raw 는 `raw/_seoul_v1/` 에 백업.
+- 행정동 경계: `raw/admdong/HangJeongDong_ver*.geojson`(통계청 SGIS 기반 admdongkor, 공공누리 1유형·CC BY 4.0, 출처표시 필수).
+  Overture 에 성남·부천·과천 등 동 경계가 없어서 동은 전부 이걸 쓰고, Overture locality 는 구·시 이름만 쓴다.
   역별 호선은 `raw/osm_rail.json`(OSM 노선 relation, `tools/fetch_osm_rail.py` 가 Overpass 로 받음)을 `tools/rail_lines.py` 가 역 이름·위치에 맞춘다.
 - 브라우저 테스트: Playwright + 설치된 Chrome(`channel: 'chrome'`), three 는 jsDelivr 요청을 로컬 파일로 route. `tools/smoke-test.js` 참고.
 - 실거래가: 키는 `.env`(또는 `.env.txt`)의 `DATA_GO_KR_KEY` (git 제외, 화면·로그에 출력 금지).

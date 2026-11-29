@@ -17,7 +17,8 @@ LAT0, LON0 = 37.5665, 126.978
 phi = math.radians(LAT0)
 KY = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
 KX = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
-W, S, E, N = 126.76, 37.41, 127.19, 37.72
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from region import W, S, E, N, DEM_X0, DEM_X1, DEM_Y0, DEM_Y1
 TS = 1000  # tile size m
 PACK = 8
 XMIN = math.floor((W - LON0) * KX / TS) * TS
@@ -72,10 +73,11 @@ NX = (XMAX - XMIN) // STEP + 1
 NY = (YMAX - YMIN) // STEP + 1
 log('dem grid', NX, NY)
 Z = 13; NT = 2 ** Z
-TX0, TY0 = 6980, 3167
-mos = np.zeros((10 * 256, 11 * 256), dtype=np.float32)
-for i in range(11):
-    for j in range(10):
+TX0, TY0 = DEM_X0, DEM_Y0
+DTW, DTH = DEM_X1 - DEM_X0 + 1, DEM_Y1 - DEM_Y0 + 1
+mos = np.zeros((DTH * 256, DTW * 256), dtype=np.float32)
+for i in range(DTW):
+    for j in range(DTH):
         im = np.asarray(Image.open(f'{D}/dem/{TX0+i}_{TY0+j}.png').convert('RGB')).astype(np.float32)
         mos[j*256:(j+1)*256, i*256:(i+1)*256] = im[:, :, 0] * 256 + im[:, :, 1] + im[:, :, 2] / 256 - 32768
 gx = XMIN + np.arange(NX) * STEP
@@ -568,8 +570,25 @@ locs = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 
         and not re.fullmatch(r'\d+\s*(통|반)', r['names']['primary'] or '')]  # 통/반 sub-units clutter the sky
 admin = []
 bbox_poly = shapely.box(XMIN, YMIN, XMAX, YMAX)
+# 행정동 경계: 통계청 SGIS 기반 admdongkor(raw/admdong/*.geojson, 공공누리 1유형·CC BY 4.0)가 있으면 그걸 쓴다.
+# Overture 는 성남·부천·과천·안양 만안구 등에 동 경계가 없다. 이때 Overture locality 는 구·시 이름만 남긴다.
+import glob
+from shapely.geometry import shape as _shape
+ADM = sorted(glob.glob(f'{D}/admdong/HangJeongDong_ver*.geojson'))
+adm_dongs = []
+if ADM:
+    for ft in json.load(open(ADM[-1], encoding='utf-8'))['features']:
+        pr = ft['properties']
+        g = shapely.transform(_shape(ft['geometry']), proj_xy)
+        if not g.intersects(bbox_poly): continue
+        nm = pr['adm_nm'].split(' ')[-1]
+        m = re.fullmatch(r'(.+?시)(.+구)', pr['sggnm'])  # '성남시분당구' → '성남시 분당구'
+        sgg = m.group(1) + ' ' + m.group(2) if m else pr['sggnm']
+        adm_dongs.append((g, nm, ' '.join([REG_SHORT.get(pr['sidonm'], pr['sidonm']), sgg, nm])))
+    log('admdong', os.path.basename(ADM[-1]), len(adm_dongs))
 for g, nm in locs:
     if not g.intersects(bbox_poly): continue
+    if adm_dongs and not (nm.endswith('구') or nm.endswith('시')): continue
     rp = g.point_on_surface()
     reg = next((REG_SHORT.get(n, n) for gg, n in regions if gg.contains(rp)), '')
     cty = [n for gg, n in counties if gg.contains(rp)]
@@ -582,6 +601,28 @@ for g, nm in locs:
     if not nm.endswith('구') and not nm.endswith('시'):
         tiles[tkey(rp.x, rp.y)].pts.append((9, nm, rp.x, rp.y, min(65535, int(math.sqrt(g.area)))))
         search.append([nm, 'dong', round(rp.x), round(rp.y), full])
+    elif g.area > 4e6 and bbox_poly.contains(rp):  # 구·시 이름(분당구, 일산동구…)도 검색으로 바로 갈 수 있게
+        search.append([nm, 'dong', round(rp.x), round(rp.y), full])
+for g, nm, full in adm_dongs:
+    rp = g.point_on_surface()
+    gs = shapely.simplify(g, 6)
+    ps = [gs] if gs.geom_type == 'Polygon' else [x for x in getattr(gs, 'geoms', []) if x.geom_type == 'Polygon']
+    rings = [np.round(np.asarray(p.exterior.coords)[:-1, :2]).astype(int).ravel().tolist() for p in ps]
+    admin.append({'n': full, 's': nm, 'a': round(g.area), 'r': rings})
+    if bbox_poly.contains(rp):
+        tiles[tkey(rp.x, rp.y)].pts.append((9, nm, rp.x, rp.y, min(65535, int(math.sqrt(g.area)))))
+        search.append([nm, 'dong', round(rp.x), round(rp.y), full])
+for g, nm in counties:  # 시 이름(군포시, 광명시…)
+    rp = g.point_on_surface()
+    if bbox_poly.contains(rp):
+        reg = next((REG_SHORT.get(n, n) for gg, n in regions if gg.contains(rp)), '')
+        search.append([nm, 'dong', round(rp.x), round(rp.y), (reg + ' ' + nm).strip()])
+# 신도시는 행정구역 이름이 아니라서 따로 넣는다(중심 역 부근).
+NEWTOWNS = [('분당신도시', 37.3850, 127.1234, '성남시 분당구'), ('일산신도시', 37.6597, 126.7733, '고양시 일산동구·일산서구'),
+            ('평촌신도시', 37.3920, 126.9570, '안양시 동안구'), ('산본신도시', 37.3580, 126.9330, '군포시'),
+            ('중동신도시', 37.5045, 126.7630, '부천시')]
+for nm, la, lo, sub in NEWTOWNS:
+    search.append([nm, 'dong', round((lo - LON0) * KX), round((la - LAT0) * KY), '경기 ' + sub + ' · 1기 신도시'])
 with gzip.open(f'{OUT}/admin.bin', 'wb', 9) as f:
     f.write(json.dumps(admin, ensure_ascii=False, separators=(',', ':')).encode())
 log('admin', len(admin), os.path.getsize(f'{OUT}/admin.bin'))
@@ -667,7 +708,7 @@ for pk, tl in packs.items():
 log('packs', len(packs), 'total bytes', total)
 meta = {'lat0': LAT0, 'lon0': LON0, 'kx': KX, 'ky': KY, 'ts': TS, 'pack': PACK,
         'xmin': XMIN, 'xmax': XMAX, 'ymin': YMIN, 'ymax': YMAX, 'packs': index,
-        'source': 'Overture Maps Foundation release 2026-11-18.0 (OpenStreetMap contributors, ODbL et al.); terrain: AWS Terrain Tiles (Mapzen terrarium)'}
+        'source': 'Overture Maps Foundation release 2026-11-18.0 (OpenStreetMap contributors, ODbL et al.); terrain: AWS Terrain Tiles (Mapzen terrarium); 행정동 경계: 통계청 SGIS(KOGL Type 1) via github.com/vuski/admdongkor (CC BY 4.0)'}
 json.dump(meta, open(f'{OUT}/meta.json', 'w'), ensure_ascii=False)
 
 # ---------------------------------------------------------------- overview map

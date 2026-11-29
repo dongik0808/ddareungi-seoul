@@ -38,3 +38,4 @@ python tools/publish_data.py  # 릴리스로 올리고 DATA_VERSION 갱신 → �
 ## 데이터 출처
 
 © OpenStreetMap contributors (ODbL), Overture Maps Foundation (release 2026-11-18.0), AWS Terrain Tiles (Mapzen terrarium).
+행정동 경계: 통계청 SGIS(공공누리 제1유형), [admdongkor](https://github.com/vuski/admdongkor) 가공본(CC BY 4.0).
