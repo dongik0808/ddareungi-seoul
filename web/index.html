@@ -1051,7 +1051,7 @@ function emitTunnel(TU, R, w, lift, ox, oy) {
 
 function hash01(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 // 건물 kind → 외벽 종류(FACADE_GLSL 참고)
-const FACADE = { 0: 1, 1: 3, 2: 4, 3: 5, 4: 6, 5: 6, 6: 8, 7: 0, 8: 2 };
+const FACADE = { 0: 1, 1: 3, 2: 4, 3: 5, 4: 6, 5: 6, 6: 8, 7: 0, 8: 2, 9: 0 }; // 9 전통 건축은 buildHanok 이 따로 그림
 // 옥상 구조물: 아파트는 계단·승강기탑을 동 길이에 따라 1~4개, 상가·업무는 기계실 1개, 빌라는 일부만 옥탑. 가장 긴 벽 방향으로 놓는다.
 function roofBoxes(B, pts, b, top, wc, rc, zx, bi) {
   if (b.h < 7 || pts.length > 40 || !(b.kind === 1 || b.kind === 3 || b.kind === 2 || b.kind === 5 || b.kind === 4)) return;
@@ -1094,6 +1094,12 @@ function buildBuildings(t, grp) {
     let gmin = 1e9, gsum = 0, minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (const [x, y] of pts) { const h = H(ox + x, oy + y); gmin = Math.min(gmin, h); gsum += h; minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
     const gavg = gsum / n, base = gmin - 2.5, top = Math.max(gavg + b.h, gmin + 2.5);
+    if (b.kind === 9) { // 전통 건축(문화재): 돌 기단 + 붉은 벽 + 기와지붕
+      const rt = buildHanok(B, pts, b, base, gavg, bi);
+      const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
+      hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top: rt }, t.bkeys);
+      continue;
+    }
     const pal = b.kind === 7 && b.h >= 6 ? BPAL[b.h < 16 ? 2 : 3] : BPAL[b.kind] || BPAL[0], rr = hash01(t.tx * 7919 + bi, t.ty * 104729 + bi);
     const wc = pal.w[Math.floor(rr * pal.w.length)], rc = pal.r[Math.floor(hash01(bi, t.tx + t.ty * 31) * pal.r.length)];
     const shade = 0.97 + rr * 0.06;
@@ -1127,6 +1133,71 @@ function buildBuildings(t, grp) {
   if (g) { const m = new THREE.Mesh(g, matBld); m.castShadow = true; m.receiveShadow = true; grp.add(m); }
 }
 
+// 전통 건축: 발자국을 감싸는 가장 작은 직사각형이 발자국과 비슷하면(72% 이상) 우진각 기와지붕(처마 내밀고 네 귀 살짝 들림,
+// 용마루 쪽이 가파른 오목한 경사). 아니면(ㄱ·ㄷ자 행각 등) 처마를 조금 내민 평평한 기와 덮개. 반환값은 지붕 꼭대기 높이(충돌용)
+const CITY_GATES = new Set(['숭례문', '흥인지문', '광화문', '돈의문', '혜화문', '창의문', '숙정문', '광희문', '대한문', '돈화문', '홍화문', '흥례문']);
+const HANOK = { stone: C('#b8b1a3'), wall: C('#8f3326'), band: C('#3f6e57'), roof: C('#3b3f46'), roof2: C('#2e3238'), soffit: C('#5e4a3c') };
+function buildHanok(B, pts, b, base, gavg, bi) {
+  const zx = (5 + (bi * 37) % 90) / 100, n = pts.length;
+  // 성문(숭례문·흥인지문·광화문 등)은 높은 돌 석축 위에 문루가 앉는다
+  const gate = CITY_GATES.has(b.name) || (b.name && /문$/.test(b.name) && b.h >= 14);
+  const hh = gate ? Math.max(b.h, 20) : b.h;
+  const plinth = gavg + (gate ? hh * 0.4 : 0.7), wallTop = plinth + Math.max(2.4, (gate ? hh * 0.6 : hh) * 0.36), roofTop = Math.max(gavg + hh, wallTop + 2);
+  const P = (x, h, y) => [x, h, -y];
+  const tri = (a, c, d, col, down) => { // 법선을 계산해 위(또는 아래)를 보게
+    const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+    if ((ny < 0) !== !!down) { [c, d] = [d, c]; nx = -nx; ny = -ny; nz = -nz; }
+    const k = B.pos.length / 3; B.pos.push(...a, ...c, ...d);
+    for (let q = 0; q < 3; q++) { B.nor.push(nx / l, ny / l, nz / l); B.col.push(...col); B.win.push(0, 0, zx); }
+    B.idx.push(k, k + 1, k + 2);
+  };
+  const quad = (a, c, d, e, col, down) => { tri(a, c, d, col, down); tri(a, d, e, col, down); };
+  // 벽: 기단(돌) → 몸체(붉은 벽) → 처마 밑 띠(단청 녹색)
+  for (const [h0, h1, col] of [[base, plinth, HANOK.stone], [plinth, wallTop - 0.5, HANOK.wall], [wallTop - 0.5, wallTop, HANOK.band]]) {
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
+      const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
+      B.pos.push(ax, h0, -ay, bx, h0, -by, bx, h1, -by, ax, h1, -ay);
+      for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(...col); B.win.push(0, 0, zx); }
+      B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  }
+  // 가장 작은 둘레 직사각형(변 방향마다 투영)
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], L = Math.hypot(bx - ax, by - ay); if (L < 0.5) continue;
+    const ux = (bx - ax) / L, uy = (by - ay) / L; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, y] of pts) { const pu = x * ux + y * uy, pv = -x * uy + y * ux; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
+    const ar = (u1 - u0) * (v1 - v0); if (!best || ar < best.ar) best = { ar, ux, uy, u0, u1, v0, v1 };
+  }
+  let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; area = Math.abs(area) / 2;
+  if (best && area / best.ar > 0.72) {
+    let { ux, uy, u0, u1, v0, v1 } = best; if (u1 - u0 < v1 - v0) { [ux, uy] = [-uy, ux]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // u 를 긴 쪽으로
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, a = (u1 - u0) / 2, bb = (v1 - v0) / 2;
+    const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, r = Math.max(0, A - Bh * 1.05), lift = Math.min(0.9, 0.25 + bb * 0.05), e0 = wallTop + 0.25;
+    const at = (pu, pv, h) => P(pu * ux - pv * uy, h, pu * uy + pv * ux); // (u, v) → 타일 좌표
+    const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), Rr = (su) => at(cu + su * r, cv, roofTop);
+    const M = (su, sv) => at(cu + su * (A + r) / 2, cv + sv * Bh / 2, e0 + lift * 0.5 + (roofTop - e0) * 0.32);
+    for (const sv of [1, -1]) { // 앞뒤 긴 면: 처마→중간(완만), 중간→용마루(가파름)
+      quad(E(-1, sv), E(1, sv), M(1, sv), M(-1, sv), HANOK.roof); quad(M(-1, sv), M(1, sv), Rr(1), Rr(-1), HANOK.roof2);
+    }
+    for (const su of [1, -1]) { // 양 옆 합각(삼각) 면
+      quad(E(su, 1), E(su, -1), M(su, -1), M(su, 1), HANOK.roof); tri(M(su, 1), M(su, -1), Rr(su), HANOK.roof2);
+    }
+    quad(E(-1, 1), E(1, 1), E(1, -1), E(-1, -1), HANOK.soffit, true); // 처마 밑(아래에서 볼 때 비지 않게)
+  } else {
+    // 행각처럼 꺾인 건물: 벽 위에 처마를 조금 내민 기와 덮개(가장자리가 살짝 낮은 판)
+    const cx = pts.reduce((q, p) => q + p[0], 0) / n, cy = pts.reduce((q, p) => q + p[1], 0) / n;
+    const out = pts.map(([x, y]) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, e = Math.min(1.2, l * 0.2); return [x + dx / l * e, y + dy / l * e]; });
+    const rt = Math.min(roofTop, wallTop + 1.6), contour = out.map(([x, y]) => new THREE.Vector2(x, y));
+    let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { tris = []; }
+    for (const [i, j, k] of tris) tri(P(out[i][0], rt, out[i][1]), P(out[j][0], rt, out[j][1]), P(out[k][0], rt, out[k][1]), HANOK.roof);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; quad(P(out[i][0], wallTop, out[i][1]), P(out[j][0], wallTop, out[j][1]), P(out[j][0], rt, out[j][1]), P(out[i][0], rt, out[i][1]), HANOK.roof2); }
+    return rt;
+  }
+  return roofTop;
+}
 function buildTrees(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, list = [];
   for (const p of t.data.pts) if (p.kind === 12) list.push([p.x, p.y, 0]);
@@ -1302,6 +1373,53 @@ function buildLandmarks() {
   LM_SOLID.push({ x, y, r2: 3.2 * 3.2, top: g + 236.7, name: 'N서울타워' }, { x, y, r2: 15.3 * 15.3, top: g + 147.5, name: 'N서울타워' });
   LANDMARKS.push({ k: 'LMnseoul', text: 'N서울타워', st: 'landmark', x, y, z: g + 250, maxd: 16000, obj: grp });
   for (const n of ['N서울타워', '남산타워']) SEARCH.push([n, 'landmark', Math.round(x), Math.round(y)]);
+  buildStatues(mat);
+}
+// 광화문광장 동상(남쪽 세종대로를 바라봄). 단순한 저폴리 모형: 화강암 받침 + 청동 인물
+function buildStatues(mat) {
+  const granite = mat('#cfcac0'), granite2 = mat('#b9b3a8'), bronze = mat('#4f5446'), bronzeD = mat('#3b4036'), gold = mat('#8a7445');
+  const at = (lat, lon) => { const x = (lon - META.lon0) * META.kx, y = (lat - META.lat0) * META.ky; return [x, y, H(x, y)]; };
+  const part = (grp, geo, m, px, py, pz, rx = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); me.rotation.x = rx; me.castShadow = true; me.receiveShadow = true; grp.add(me); return me; };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (r0, r1, h, s = 14) => new THREE.CylinderGeometry(r1, r0, h, s);
+  { // 이순신 장군상: 단 + 기둥 받침(약 10.5m) + 갑옷 입고 칼을 짚은 입상(약 6.5m)
+    const [x, y, g] = at(37.57105, 126.97690), grp = new THREE.Group(); grp.position.set(x, g - 0.3, -y);
+    part(grp, box(13, 1.2, 13), granite2, 0, 0.6, 0); part(grp, box(9, 1.2, 9), granite, 0, 1.8, 0); part(grp, box(6, 1.4, 6), granite2, 0, 3.1, 0);
+    part(grp, cyl(2.3, 1.9, 6.6, 4), granite, 0, 7.1, 0).rotation.y = Math.PI / 4; part(grp, box(4.2, 0.6, 4.2), granite2, 0, 10.7, 0);
+    const B0 = 11;
+    part(grp, cyl(1.0, 0.8, 0.5), bronzeD, 0, B0 + 0.25, 0);                       // 발판
+    part(grp, cyl(0.85, 0.62, 2.6), bronze, 0, B0 + 1.8, 0);                         // 갑옷 아랫자락·다리
+    part(grp, cyl(0.62, 0.78, 1.9), bronze, 0, B0 + 3.9, 0);                         // 몸통
+    part(grp, box(2.1, 0.5, 0.9), bronze, 0, B0 + 4.85, 0);                          // 어깨
+    part(grp, cyl(0.2, 0.2, 0.5), bronze, 0, B0 + 5.25, 0);                          // 목
+    part(grp, new THREE.SphereGeometry(0.46, 12, 10), bronze, 0, B0 + 5.7, 0);       // 머리
+    part(grp, cyl(0.55, 0.3, 0.55), bronzeD, 0, B0 + 6.15, 0);                       // 투구
+    part(grp, cyl(0.05, 0.05, 0.6), bronzeD, 0, B0 + 6.65, 0);                       // 투구 꼭지
+    for (const sx of [-1, 1]) part(grp, cyl(0.2, 0.17, 2.0), bronze, sx * 0.95, B0 + 3.9, 0.25, -0.25);   // 팔
+    part(grp, box(0.16, 3.3, 0.16), bronzeD, 0, B0 + 2.6, 0.95);                     // 큰 칼(앞에 세워 짚음)
+    part(grp, box(0.7, 0.14, 0.2), bronzeD, 0, B0 + 3.9, 0.95);                      // 칼 코등이
+    scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 6.6 * 6.6, top: g + 17.5, name: '이순신 장군상' });
+    LANDMARKS.push({ k: 'LMyi', text: '이순신 장군상', st: 'landmark', x, y, z: g + 20, maxd: 2200, obj: grp });
+    for (const n of ['이순신 장군상', '충무공 이순신 동상']) SEARCH.push([n, 'landmark', Math.round(x), Math.round(y)]);
+  }
+  { // 세종대왕상: 넓은 단 + 받침 + 어좌에 앉은 좌상(약 6.2m), 앞에 해시계·측우기·혼천의 자리
+    const [x, y, g] = at(37.57260, 126.97690), grp = new THREE.Group(); grp.position.set(x, g - 0.3, -y);
+    part(grp, box(16, 0.9, 12), granite2, 0, 0.45, 0); part(grp, box(9.5, 2.6, 6.5), granite, 0, 2.2, -0.5); part(grp, box(10.2, 0.5, 7.2), granite2, 0, 3.7, -0.5);
+    const B0 = 3.95;
+    part(grp, box(4.6, 2.2, 2.6), gold, 0, B0 + 1.1, -0.9);                          // 어좌
+    part(grp, box(4.6, 3.6, 0.5), gold, 0, B0 + 3.0, -2.1);                          // 등받이
+    part(grp, box(2.6, 1.3, 2.2), gold, 0, B0 + 1.65, 0.4);                          // 무릎·곤룡포 자락
+    part(grp, cyl(1.15, 0.85, 2.6), gold, 0, B0 + 3.4, -0.9);                        // 상체
+    part(grp, box(2.9, 0.6, 1.4), gold, 0, B0 + 4.5, -0.9);                          // 어깨
+    part(grp, new THREE.SphereGeometry(0.62, 12, 10), gold, 0, B0 + 5.35, -0.9);     // 머리
+    part(grp, cyl(0.55, 0.62, 0.7), bronzeD, 0, B0 + 5.95, -0.9);                    // 익선관
+    part(grp, box(0.6, 0.8, 0.12), gold, 0.55, B0 + 3.0, 0.1);                       // 책(왼손)
+    for (const [dx, dz, m] of [[-5.2, 4.2, bronze], [0, 4.6, bronzeD], [5.2, 4.2, bronze]]) part(grp, cyl(0.6, 0.6, 1.4, 10), m, dx, 1.6, dz); // 앞쪽 과학 기구 자리
+    scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 6.2 * 6.2, top: g + 10.5, name: '세종대왕상' });
+    LANDMARKS.push({ k: 'LMsejong', text: '세종대왕상', st: 'landmark', x, y, z: g + 13, maxd: 2200, obj: grp });
+    for (const n of ['세종대왕상', '세종대왕 동상']) SEARCH.push([n, 'landmark', Math.round(x), Math.round(y)]);
+  }
 }
 const _lmC = new THREE.Color();
 function updateLandmarks() {

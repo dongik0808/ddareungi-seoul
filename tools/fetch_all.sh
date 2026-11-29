@@ -13,6 +13,7 @@ P="${PYTHON:-python} ../tools/fetch_overture.py"
 [ -f place.parquet ] || $P places place place.parquet
 [ -f division_area.parquet ] || $P divisions division_area division_area.parquet
 [ -f osm_rail.json ] || ${PYTHON:-python} ../tools/fetch_osm_rail.py
+[ -f osm_heritage.json ] || ${PYTHON:-python} ../tools/fetch_osm_heritage.py
 # 행정동 경계(통계청 SGIS 기반, github.com/vuski/admdongkor, 공공누리 1유형·CC BY 4.0)
 ADMV=ver20261001
 mkdir -p admdong && [ -f admdong/HangJeongDong_$ADMV.geojson ] || curl -sfL -o admdong/HangJeongDong_$ADMV.geojson https://raw.githubusercontent.com/vuski/admdongkor/master/$ADMV/HangJeongDong_$ADMV.geojson

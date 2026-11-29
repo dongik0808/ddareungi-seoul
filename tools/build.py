@@ -369,6 +369,27 @@ nb = 0
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
 _brl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 4 and not (fl & 3) and len(pts) >= 2]
 big_road_tree = STRtree(_brl); nroof = ncover = 0
+# 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
+# 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외
+HERIT = []
+_hp = ROOT / 'raw' / 'osm_heritage.json'
+if _hp.exists():
+    for e in json.load(open(_hp, encoding='utf-8'))['elements']:
+        tg = e.get('tags') or {}
+        rings = []
+        if e['type'] == 'way' and e.get('geometry'): rings = [e['geometry']]
+        elif e['type'] == 'relation': rings = [m['geometry'] for m in e.get('members', []) if m.get('geometry') and m.get('role') in ('outer', '')]
+        lines = [shapely.LineString(proj_xy(np.array([[q['lon'], q['lat']] for q in rg]))) for rg in rings if len(rg) >= 2]  # relation 테두리 조각은 점 2개짜리도 있다(버리면 고리가 끊김)
+        if not lines: continue
+        pg = shapely.unary_union(list(shapely.ops.polygonize(shapely.unary_union(lines))))
+        if pg.is_empty or pg.area < 20: continue
+        HERIT.append(pg)
+herit_tree = STRtree(HERIT); nherit = 0
+MODERN = re.compile(r'(박물관|미술관|기념관|전시관|센터|빌딩|타워|호텔|아파트|오피스|매표소|화장실|관리|사무소|주차|편의|카페|식당|학교|교회|성당)')
+def herit_of(p, nm, r):
+    if not HERIT or (nm and MODERN.search(nm)) or (r['num_floors'] or 0) >= 3 or (r['height'] or 0) > 32 or p.area > 6000: return False
+    c = p.representative_point()
+    return any(HERIT[j].contains(c) for j in herit_tree.query(c))
 for i, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.is_empty: continue
     polys = [g] if g.geom_type == 'Polygon' else (list(g.geoms) if g.geom_type == 'MultiPolygon' else [])
@@ -376,7 +397,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     if r['is_underground'] or (r['min_height'] or 0) > 3 or (nm and UNDER.search(nm)):
         nskip += 1; continue
     rnd = h32(r['id']) / 2 ** 32
-    if r['class'] == 'roof': nroof += 1; continue
+    if r['class'] == 'roof' and not any(herit_of(pp, nm, r) for pp in polys): nroof += 1; continue  # 궁궐 행각(회랑)은 살린다
     for p in polys:
         a = p.area
         if a < 12: continue
@@ -426,21 +447,27 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
                 f0 = 2 if a < 150 else 3 if a < 300 else 4 if a < 800 else 6
                 h = (f0 + jit) * 3.3
         c = p.centroid
+        if herit_of(p, nm, r):
+            # 전통 건축 높이(용마루까지): 실측이 있으면 쓰고, 없으면 면적으로(전각 18 · 큰 건물 13 · 9 · 작은 건물 6.5m), 문은 12m 이상
+            kind = 9; nherit += 1
+            if not (r['height'] and 0 < r['height'] <= 32): h = 18.0 if a >= 800 else 13.0 if a >= 300 else 9.0 if a >= 120 else 6.5
+            if nm and nm.endswith('문') and a >= 150: h = max(h, 12.0)
+            if r['class'] == 'roof' and not r['height']: h = 6.0
         if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
-        if h > 120 and kind != 1: kind = 8
+        if h > 120 and kind not in (1, 9): kind = 8
         tk = tkey(c.x, c.y)
         lab = ''
-        if nm and (numeric and kind == 1 or (not numeric and a > 900)):
+        if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
             lab = nm.strip()
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
         if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
         if lab and not numeric:
             tiles[tk].pts.append((10, lab, c.x, c.y, min(65535, int(h * 10))))
-            if a > 2500: search.append([lab, 'bldg', round(c.x), round(c.y)])
+            if a > 2500 or kind == 9: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
-log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
