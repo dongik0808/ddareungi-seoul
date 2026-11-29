@@ -722,12 +722,14 @@ slope = np.arctan(np.hypot(dzdx, dzdy) * 1.5); aspect = np.arctan2(dzdy, -dzdx)
 hs = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - math.pi / 2 + aspect)
 hs = np.clip(hs, 0, 1)
 hsimg = Image.fromarray((hs[::-1] * 255).astype(np.uint8)).resize((OW, OH), Image.BILINEAR)
-img = Image.new('RGB', (OW, OH), (236, 232, 222))
+# 밝은 지도 앱 톤. 색은 index.html 의 MAP_BG·MAP_AREA·MAP_ROAD 와 맞춘다(미니맵·전체 지도 확대 타일과 이어져 보이게).
+hx = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+BG = hx('#f2efe9')
+img = Image.new('RGB', (OW, OH), BG)
 dr = ImageDraw.Draw(img)
-COL = {1: (156, 196, 230), 2: (170, 205, 150), 3: (200, 225, 170), 4: (180, 220, 160), 5: (240, 232, 220), 6: (245, 222, 222),
-       7: (225, 220, 232), 8: (170, 215, 170), 9: (232, 236, 190), 10: (200, 215, 190), 11: (248, 236, 200), 12: (245, 215, 215),
-       13: (215, 210, 200), 14: (175, 225, 160), 15: (232, 228, 236), 16: (225, 220, 215), 17: (215, 210, 200), 18: (240, 230, 190),
-       19: (225, 215, 195), 20: (190, 210, 160)}
+COL = {k: hx(v) for k, v in {1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9',
+       9: '#eef0d9', 10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc',
+       18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6'}.items()}
 ORDER = [17, 9, 20, 3, 2, 5, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1]
 def P(xy):
     return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
@@ -737,21 +739,28 @@ for kind in ORDER:
             if k != kind: continue
             dr.polygon(P(rings[0]), fill=COL[k])
             for hole in rings[1:]:
-                if kind == 1: dr.polygon(P(hole), fill=(236, 232, 222))
+                if kind == 1: dr.polygon(P(hole), fill=BG)
 for t in tiles.values():
     for k, wdm, pts in t.lines:
         dr.line(P(pts), fill=COL[1], width=max(1, int(wdm / 10 / MPP * 2)))
-RW = {1: 4, 2: 4, 3: 3, 4: 3, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1}
-RC = {1: (232, 140, 90), 2: (240, 170, 100), 3: (250, 205, 120), 4: (255, 230, 150), 5: (255, 255, 255)}
-for lvl in [9, 8, 7, 6, 5, 4, 3, 2, 1]:
-    for t in tiles.values():
-        for cls, fl, nm, pts, z in t.roads:
-            if cls != lvl or (fl & 2): continue
-            dr.line(P(pts), fill=RC.get(cls, (255, 255, 255)), width=RW[cls])
+# 도로: [채움, 테두리, 폭 px]. 큰 길만 테두리, 테두리를 먼저 다 깐 뒤 채움.
+RS = {1: ('#f8a35b', '#d9823f', 4), 2: ('#fbbd6e', '#dc9a4b', 4), 3: ('#ffd98c', '#e0b35c', 3), 4: ('#fff6d6', '#d6c48e', 2),
+      5: ('#ffffff', None, 2), 6: ('#ffffff', None, 1), 7: ('#ffffff', None, 1), 8: ('#ffffff', None, 1), 9: ('#ffffff', None, 1)}
+for pas in (0, 1):
+    for lvl in [9, 8, 7, 6, 5, 4, 3, 2, 1]:
+        fill, edge, w = RS[lvl]
+        if pas == 0 and not edge: continue
+        for t in tiles.values():
+            for cls, fl, nm, pts, z in t.roads:
+                if cls != lvl or (fl & 2): continue
+                dr.line(P(pts), fill=hx(edge) if pas == 0 else hx(fill), width=w + 2 if pas == 0 else w)
 for t in tiles.values():
     for cls, fl, nm, pts, z in t.roads:
-        if cls in (21, 22) and not (fl & 2): dr.line(P(pts), fill=(120, 120, 130), width=1)
-arr = np.asarray(img).astype(np.float32) * (0.55 + 0.45 * np.asarray(hsimg).astype(np.float32)[..., None] / 255)
+        if cls in (21, 22) and not (fl & 2): dr.line(P(pts), fill=(160, 166, 172), width=1)
+# 산 그림자는 옅게: 평지는 그대로(1.0), 그늘진 사면만 어둡게
+flat = math.sin(alt)
+shade = np.clip(1 + 0.3 * (np.asarray(hsimg).astype(np.float32) / 255 - flat), 0.84, 1.05)
+arr = np.asarray(img).astype(np.float32) * shade[..., None]
 Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(f'{OUT}/overview.jpg', quality=84, optimize=True)
 log('overview written', os.path.getsize(f'{OUT}/overview.jpg'))
 

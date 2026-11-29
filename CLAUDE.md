@@ -32,6 +32,11 @@
   `roofBoxes()` 가 옥상 계단·승강기탑을 붙인다. 바닥 그림은 PC 1024px/km(모바일 512), `GRAIN` 노이즈를 곱한다.
 - 지형: `H(x,y)` 는 지형 메시와 같은 삼각형 보간. 원 DEM(SRTM 계열)에 건물 옥상 높이가 섞여 있어 build.py 에서 시가지만 grey opening 으로 깎음.
 - 먼 경관은 overview.jpg 를 입힌 저해상도 전체 지형 메시, 로드된 타일 영역은 마스크 텍스처로 discard.
+- 화면 톤: 밝은 지도 앱 스타일(흰 카드 + 옅은 그림자, 강조색 따릉이 초록). 글꼴은 Pretendard(OFL, jsDelivr 가변 woff2 2MB) 하나.
+  3D 라벨은 캔버스에 그려 캐시하므로 boot 가 글꼴 로드를 최대 4초 기다리고, 늦게 오면 `refreshLabelFont()` 로 다시 그린다.
+- 지도 그림: 미니맵·전체 지도 확대는 `drawMapTile()`(타일별 512px, 프레임당 2장씩 지연 생성 `mapCanvas()`)이 그린 지도 스타일 타일을 쓰고,
+  3D 바닥(`drawGround`)과는 따로다. 색 `MAP_BG`·`MAP_AREA`·`MAP_ROAD` 는 build.py 의 overview.jpg 색과 같아야 이어져 보인다.
+  전체 지도 지명은 멀리서 구·시·신도시, 가까이서 역·동 순으로 겹치면 뺀다.
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.
