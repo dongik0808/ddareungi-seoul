@@ -500,8 +500,8 @@ scene.add(sun); scene.add(sun.target);
 // ------------------------------------------------------------------ colours
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const AREA_COL = { 1: '#8fb8d8', 2: '#9dbb86', 3: '#b9cf98', 4: '#a9cc8e', 5: '#d6d0c4', 6: '#dcc9c4', 7: '#cdc8cf', 8: '#93c08a', 9: '#cfd3a1',
-  10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c' };
-const AREA_ORDER = [17, 9, 20, 3, 2, 5, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1];
+  10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98' }; // 21 단지 녹지 22 주차장
+const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1];
 const RW = { 1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3, 20: 3.2, 21: 3.2, 22: 2.6 };
 const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#606265', 6: '#696a6c', 7: '#6e6f70', 8: '#7a7976', 9: '#7f7e7b', 10: '#b5a898',
   11: '#bdae9f', 12: '#a69878', 13: '#5a7d66', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
@@ -770,7 +770,7 @@ function drawGround(T) {
   // mask: R=water, G=forest(255)/park(128), roads cut out
   const m = document.createElement('canvas'); m.width = m.height = 128; const h = m.getContext('2d', { willReadFrequently: true });
   h.fillStyle = '#000'; h.fillRect(0, 0, 128, 128); const s2 = 128 / TS; h.setTransform(s2, 0, 0, -s2, 0, 128);
-  for (const [k, col] of [[2, '#00ff00'], [20, '#00ff00'], [4, '#008000'], [10, '#008000']]) {
+  for (const [k, col] of [[2, '#00ff00'], [20, '#00ff00'], [4, '#008000'], [10, '#008000'], [21, '#0000ff']]) {
     if (!byKind[k]) continue; h.fillStyle = col;
     for (const a of byKind[k]) { h.beginPath(); for (const r of a.rings) { h.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) h.lineTo(r[i], r[i + 1]); h.closePath(); } h.fill('evenodd'); }
   }
@@ -779,7 +779,7 @@ function drawGround(T) {
   h.fillStyle = '#ff0000';
   if (byKind[1]) for (const a of byKind[1]) { h.beginPath(); for (const r of a.rings) { h.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) h.lineTo(r[i], r[i + 1]); h.closePath(); } h.fill('evenodd'); }
   const id = h.getImageData(0, 0, 128, 128).data; const mask = new Uint8Array(128 * 128);
-  for (let i = 0; i < mask.length; i++) mask[i] = (id[4 * i] > 128 ? 1 : 0) | (id[4 * i + 1] > 190 ? 2 : id[4 * i + 1] > 60 ? 4 : 0);
+  for (let i = 0; i < mask.length; i++) mask[i] = (id[4 * i] > 128 ? 1 : 0) | (id[4 * i + 1] > 190 ? 2 : id[4 * i + 1] > 60 ? 4 : 0) | (id[4 * i + 2] > 128 ? 8 : 0);
   return { canvas: c, mask };
 }
 
@@ -787,7 +787,7 @@ function drawGround(T) {
 // 처음 필요할 때 프레임당 최대 2장씩 만든다(mcBudget). 타일이 내려가면 같이 버린다.
 const MAP_BG = '#f2efe9';
 const MAP_AREA = { 1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9', 9: '#eef0d9',
-  10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc', 18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6' };
+  10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc', 18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc' };
 // [채움, 테두리, 폭(m)] — 실제 폭보다 굵게(작은 배율에서도 길이 보이게)
 const MAP_ROAD = { 1: ['#f8a35b', '#d9823f', 22], 2: ['#fbbd6e', '#dc9a4b', 20], 3: ['#ffd98c', '#e0b35c', 18], 4: ['#fff6d6', '#dccb98', 14],
   5: ['#ffffff', '#d4cec4', 11], 6: ['#ffffff', '#d8d2c8', 8], 7: ['#ffffff', '#dad4ca', 7], 8: ['#ffffff', '#dcd6cc', 6], 9: ['#ffffff', '#dcd6cc', 5.5],
@@ -1101,8 +1101,13 @@ function buildTrees(t, grp) {
     if (m & 1) continue;
     if (m & 2) list.push([x, y, 1]); else if ((m & 4) && rnd() < 0.55) list.push([x, y, 0]);
   }
+  // 아파트 단지 녹지(마스크 8): 동 사이 조경수. 1km² 에 13000번 찍어 녹지에 떨어진 곳의 80%(녹지 약 95m² 당 1그루)
+  for (let k = 0; k < 13000 && list.length < 2800; k++) {
+    const x = rnd() * TS, y = rnd() * TS, u = Math.floor(x / TS * 128), v = Math.floor((1 - y / TS) * 128);
+    if ((t.mask[v * 128 + u] & 8) && !(t.mask[v * 128 + u] & 1) && rnd() < 0.8) list.push([x, y, 2]);
+  }
   if (!list.length) return;
-  const nCone = list.filter((a) => a[2] === 1 && hash01(a[0] * 10 | 0, a[1] * 10 | 0) < 0.45).length;
+  const nCone = list.filter((a) => { const r = hash01(a[0] * 10 | 0, a[1] * 10 | 0); return (a[2] === 1 && r < 0.45) || (a[2] === 2 && r < 0.18); }).length;
   const trunk = new THREE.InstancedMesh(geoTrunk, matTrunk, list.length);
   const round = new THREE.InstancedMesh(geoRound, matCrown, list.length - nCone);
   const cone = new THREE.InstancedMesh(geoCone, matCrown, Math.max(1, nCone));
@@ -1110,9 +1115,9 @@ function buildTrees(t, grp) {
   let ir = 0, ic = 0;
   list.forEach(([x, y, f], i) => {
     const r = hash01(x * 10 | 0, y * 10 | 0), r2 = hash01(y * 7 | 0, x * 3 | 0);
-    const gh = H(ox + x, oy + y), th = 1.8 + r * 1.6, cr = 1.8 + r2 * 2.0;
+    const gh = H(ox + x, oy + y), th = f === 2 ? 2.2 + r * 2.4 : 1.8 + r * 1.6, cr = f === 2 ? 1.5 + r2 * 2.6 : 1.8 + r2 * 2.0; // 단지 조경수는 크기가 더 들쭉날쭉
     mtx.compose(ps.set(x, gh - 0.3, -y), q, sc.set(1, th + 0.5, 1)); trunk.setMatrixAt(i, mtx);
-    const isCone = f === 1 && r < 0.45;
+    const isCone = (f === 1 && r < 0.45) || (f === 2 && r < 0.18);
     const col = TREE_COLS[Math.floor(r2 * TREE_COLS.length)];
     if (isCone) { mtx.compose(ps.set(x, gh + th + cr * 0.6, -y), q, sc.set(cr * 0.8, cr * 1.3, cr * 0.8)); cone.setMatrixAt(ic, mtx); cone.setColorAt(ic++, col); }
     else { mtx.compose(ps.set(x, gh + th + cr * 0.7, -y), q, sc.set(cr, cr * 1.15, cr)); round.setMatrixAt(ir, mtx); round.setColorAt(ir++, col); }

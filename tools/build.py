@@ -309,6 +309,8 @@ apt_id = np.full(len(geoms), -1, np.int64)
 idx = apt_tree.query(cent, predicate='within')
 in_apt[idx[0]] = True
 apt_id[idx[0]] = idx[1]
+apt_blds = collections.defaultdict(list)  # 단지 번호 → 단지 안 건물 바닥(단지 녹지 계산용)
+apt_tw = collections.Counter()  # 단지 번호 → 아파트 동 수
 # 1층 가게 종류: 건물 안에 있는 Overture 장소의 업종 중 가장 많은 것(index.html 이 간판 색으로 씀). 건물 kind 바이트의 4~6비트.
 # 1 음식점·술집 2 카페 3 편의점 4 상점 5 병원·약국 6 미용·운동 7 은행·학원·부동산 등 서비스
 SHOP_OF = {}
@@ -402,6 +404,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if nm and (numeric and kind == 1 or (not numeric and a > 900)):
             lab = nm.strip()
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
+        if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
         if lab and not numeric:
             tiles[tk].pts.append((10, lab, c.x, c.y, min(65535, int(h * 10))))
@@ -431,7 +434,7 @@ def add_area(g, kind):
                 if rings: tiles[(tx, ty)].areas.append((kind, rings))
 
 # kinds: 1 water 2 forest 3 grass 4 park 5 residential 6 commercial 7 industrial 8 pitch 9 farmland 10 cemetery
-# 11 education 12 medical 13 military 14 golf 15 plaza 16 railway 17 bare 18 sand 19 construction 20 scrub
+# 11 education 12 medical 13 military 14 golf 15 plaza 16 railway 17 bare 18 sand 19 construction 20 scrub 21 단지 녹지 22 주차장
 g_lc, r_lc = load('land_cover', ['geometry', 'subtype'])
 LC = {'forest': 2, 'shrub': 20, 'grass': 3, 'crop': 9, 'barren': 17, 'wetland': 3}
 for g, r in zip(g_lc, r_lc):
@@ -479,6 +482,36 @@ for g, r in zip(lu_geoms, lu_rows):
         tiles[tkey(rp.x, rp.y)].pts.append((pk, nm, rp.x, rp.y, imp))
         search.append([nm, {3: 'apt', 4: 'school', 5: 'univ', 6: 'park', 7: 'hospital'}[pk], round(rp.x), round(rp.y)])
 log('land_use done')
+
+# ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
+# 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.
+# 주차장은 Overture infrastructure 의 parking 면(단지 밖 포함)을 회색으로.
+_gi, _ri = load('infra', ['geometry', 'class'])
+park_lots = [g for g, r in zip(_gi, _ri) if r['class'] == 'parking' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 60]
+del _gi, _ri
+for g in park_lots: add_area(g, 22)
+lot_tree = STRtree(park_lots)
+RWB = {1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3}
+rl, rw = [], []
+for t in tiles.values():
+    for cls, fl, nm, pts, z in t.roads:
+        if cls in RWB and len(pts) >= 2: rl.append(shapely.LineString(pts)); rw.append(RWB[cls] / 2 + (2.5 if cls <= 10 else 0.8))  # 차로 옆 보도·연석
+rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
+ngreen, agreen = 0, 0.0
+for ai, cpoly in enumerate(apt_polys):
+    inner = cpoly.buffer(-2.5)
+    if inner.is_empty: continue
+    cut = []
+    if apt_blds.get(ai): cut.append(shapely.union_all(apt_blds[ai]).buffer(5.0, join_style='mitre'))  # 동 둘레 통로·화단 턱
+    ri = road_tree.query(inner)
+    if len(ri): cut.append(shapely.union_all(shapely.buffer(rl[ri], rw[ri], cap_style='flat')))
+    li = lot_tree.query(inner)
+    if len(li): cut.append(shapely.union_all([park_lots[j] for j in li]).buffer(0.8))
+    gr = inner.difference(shapely.union_all(cut)) if cut else inner
+    gr = gr.buffer(-0.6).buffer(0.6)  # 실오라기 같은 틈 정리
+    if gr.is_empty: continue
+    add_area(gr, 21); ngreen += 1; agreen += gr.area
+log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots))
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
@@ -729,8 +762,8 @@ img = Image.new('RGB', (OW, OH), BG)
 dr = ImageDraw.Draw(img)
 COL = {k: hx(v) for k, v in {1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9',
        9: '#eef0d9', 10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc',
-       18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6'}.items()}
-ORDER = [17, 9, 20, 3, 2, 5, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1]
+       18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc'}.items()}
+ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1]
 def P(xy):
     return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
 for kind in ORDER:
