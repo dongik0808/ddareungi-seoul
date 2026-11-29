@@ -1373,7 +1373,67 @@ function buildLandmarks() {
   LM_SOLID.push({ x, y, r2: 3.2 * 3.2, top: g + 236.7, name: 'N서울타워' }, { x, y, r2: 15.3 * 15.3, top: g + 147.5, name: 'N서울타워' });
   LANDMARKS.push({ k: 'LMnseoul', text: 'N서울타워', st: 'landmark', x, y, z: g + 250, maxd: 16000, obj: grp });
   for (const n of ['N서울타워', '남산타워']) SEARCH.push([n, 'landmark', Math.round(x), Math.round(y)]);
-  buildStatues(mat);
+  buildStatues(mat); buildCityLandmarks(mat);
+}
+// 서울 대표 건물: 원본엔 높이 없는 건물(롯데월드타워)·평범한 상자(63빌딩·국회의사당·DDP)뿐이라 직접 만든다.
+// 위치·방향은 원본 발자국(build.py LM_SKIP 이 그 건물을 뺌)에서 잰 값. 방향 a 는 동쪽에서 북쪽으로 잰 긴 축 각도.
+function buildCityLandmarks(mat) {
+  const glass = mat('#bfcbd4'), glassD = mat('#8a99a6'), gold = mat('#c9a14e'), goldD = mat('#9c7a35'), white = mat('#ebe8e1'), stone = mat('#d3cfc6'),
+    copper = mat('#5e8e7b'), silver = mat('#c4c8cc'), silverD = mat('#9fa5ab');
+  const place = (x, y, a, nm, k, top, maxd, solids, build) => {
+    const grp = new THREE.Group(), g = H(x, y) - 0.5; grp.position.set(x, g, -y); grp.rotation.y = a * Math.PI / 180;
+    build(grp); grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(grp);
+    for (const [dx, dy, r, h] of solids) { const ar = a * Math.PI / 180; LM_SOLID.push({ x: x + dx * Math.cos(ar) - dy * Math.sin(ar), y: y + dx * Math.sin(ar) + dy * Math.cos(ar), r2: r * r, top: g + h, name: nm }); }
+    LANDMARKS.push({ k, text: nm, st: 'landmark', x, y, z: g + top + 12, maxd, obj: grp });
+    return g;
+  };
+  const add = (grp, geo, m, px = 0, py = 0, pz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); grp.add(me); return me; };
+  // 둥근 모서리 사각 단면(초타원)을 높이별 크기 rOf(h)로 쌓은 몸체
+  const tower = (rOf, h0, h1, step, m, p = 4) => {
+    const N = 40, rings = [], pos = [], idx = [];
+    for (let h = h0; h <= h1 + 1e-6; h += step) rings.push(h);
+    if (rings[rings.length - 1] < h1) rings.push(h1);
+    for (const h of rings) { const r = rOf(h); for (let i = 0; i < N; i++) { const t = (i / N) * Math.PI * 2, c = Math.cos(t), s2 = Math.sin(t); pos.push(Math.sign(c) * Math.abs(c) ** (2 / p) * r, h, Math.sign(s2) * Math.abs(s2) ** (2 / p) * r); } }
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) { const a0 = j * N + i, a1 = j * N + (i + 1) % N, b0 = a0 + N, b1 = a1 + N; idx.push(a0, b0, a1, a1, b0, b1); }
+    const topC = pos.length / 3; pos.push(0, rings[rings.length - 1], 0); for (let i = 0; i < N; i++) idx.push((rings.length - 1) * N + i, topC, (rings.length - 1) * N + (i + 1) % N);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return new THREE.Mesh(g, m);
+  };
+  // 롯데월드타워 555m: 72m 사각 바닥에서 위로 갈수록 곡선으로 가늘어지고, 꼭대기 왕관(500~555m)은 더 가늘게
+  place(11013.2, -5988.8, 22.7, '롯데월드타워', 'LMlotte', 555, 30000, [[0, 0, 34, 555]], (grp) => {
+    const rOf = (h) => 36 * (1 - 0.56 * Math.pow(h / 555, 1.5));
+    grp.add(tower(rOf, 0, 500, 20, glass));
+    grp.add(tower((h) => rOf(h) * (1 - (h - 500) / 70), 500, 555, 5, glassD));
+    add(grp, new THREE.CylinderGeometry(0.6, 0.6, 14, 6), glassD, 0, 562, 0);
+  });
+  // 63빌딩 249m: 금빛 유리, 위로 갈수록 폭이 좁아짐(65×43m)
+  place(-3335.0, -5177.8, 38.3, '63빌딩', 'LM63', 249, 18000, [[0, 0, 28, 249]], (grp) => {
+    const g = new THREE.BoxGeometry(65, 249, 43, 1, 1, 1).translate(0, 124.5, 0), pa = g.attributes.position;
+    for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 100) { pa.setX(i, pa.getX(i) * 0.62); pa.setZ(i, pa.getZ(i) * 0.8); }
+    g.computeVertexNormals(); add(grp, g, gold);
+    add(grp, new THREE.BoxGeometry(41, 4, 35), goldD, 0, 251, 0);
+  });
+  // 국회의사당: 기단 + 흰 본관을 두른 열주 + 청록 돔(지름 64m, 꼭대기 약 62m)
+  place(-5636.8, -3845.8, 38.1, '국회의사당', 'LMassembly', 62, 6000, [[0, 0, 62, 32]], (grp) => {
+    add(grp, new THREE.BoxGeometry(150, 4, 128), stone, 0, 2, 0);
+    add(grp, new THREE.BoxGeometry(112, 26, 90), white, 0, 17, 0);
+    add(grp, new THREE.BoxGeometry(126, 3, 104), stone, 0, 31.5, 0);
+    const col = new THREE.CylinderGeometry(1.2, 1.2, 26, 8);
+    for (let i = 0; i < 10; i++) { const u = -54 + i * 12; add(grp, col, white, u, 17, 49); add(grp, col, white, u, 17, -49); }
+    for (let i = 1; i < 8; i++) { const v = -44 + i * 11; add(grp, col, white, 60, 17, v); add(grp, col, white, -60, 17, v); }
+    add(grp, new THREE.CylinderGeometry(24, 24, 5, 32), white, 0, 35.5, 0);
+    const dome = add(grp, new THREE.SphereGeometry(32, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), copper, 0, 37.5, 0); dome.scale.y = 0.76;
+    add(grp, new THREE.CylinderGeometry(1.5, 2.5, 3, 10), copper, 0, 62, 0);
+  });
+  // 동대문디자인플라자: 은빛 알루미늄 곡면 덩어리 둘(254×183m, 높이 29m)
+  place(2795.8, 34.8, -75.4, '동대문디자인플라자', 'LMddp', 29, 5000, [[-25, 0, 70, 29], [60, 10, 55, 24]], (grp) => {
+    const half = (rx, ry, rz) => { const g = new THREE.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(rx, ry, rz); return g; };
+    add(grp, half(118, 29, 70), silver, -25, 0, 0);
+    add(grp, half(72, 24, 58), silverD, 62, 0, 12);
+  });
+  for (const [n, nm] of [['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
+    const L = LANDMARKS.find((q) => q.k === nm); if (L) SEARCH.push([n, 'landmark', Math.round(L.x), Math.round(L.y)]);
+  }
 }
 // 광화문광장 동상(남쪽 세종대로를 바라봄). 단순한 저폴리 모형: 화강암 받침 + 청동 인물
 function buildStatues(mat) {

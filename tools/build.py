@@ -364,6 +364,8 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'church': 5, 'public': 5, 'hospital': 5, 'temple': 5, 'government': 5, 'civic': 5,
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
 NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
+# index.html buildCityLandmarks() 가 직접 모델링하는 랜드마크의 원본 건물(무게중심 좌표)은 뺀다: 롯데월드타워·63빌딩·국회의사당·DDP
+LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8)]; nlmskip = 0
 nb = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
@@ -401,6 +403,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     for p in polys:
         a = p.area
         if a < 12: continue
+        cc = p.centroid
+        if a > 2000 and any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_SKIP): nlmskip += 1; continue
         ri = big_road_tree.query(p, predicate='intersects')
         if len(ri) and sum(_brl[j].intersection(p).length for j in ri) > 8: ncover += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
@@ -467,7 +471,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if a > 2500 or kind == 9: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
-log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
