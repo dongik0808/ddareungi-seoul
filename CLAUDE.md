@@ -37,6 +37,9 @@
 - 지도 그림: 미니맵·전체 지도 확대는 `drawMapTile()`(타일별 512px, 프레임당 2장씩 지연 생성 `mapCanvas()`)이 그린 지도 스타일 타일을 쓰고,
   3D 바닥(`drawGround`)과는 따로다. 색 `MAP_BG`·`MAP_AREA`·`MAP_ROAD` 는 build.py 의 overview.jpg 색과 같아야 이어져 보인다.
   전체 지도 지명은 멀리서 구·시·신도시, 가까이서 역·동 순으로 겹치면 뺀다.
+- 낮·밤(`settings.tod` 0 지금 1 낮 2 노을 3 밤, L 키): `applyTOD()` 가 해 고도(지금 = `solarSeoul()` 서울 실제 해 위치, 15초마다)로 하늘·안개·햇빛(밤엔 달빛)·하늘빛을 바꾸고
+  `uNight`(0~1)로 창문 불빛(FACADE_GLSL 의 wm/wc/wp, 칸마다 난수로 켜짐)·간판·먼 경관 큰길 빛·가로등(`buildStreetLights` 기둥·등·가산 혼합 빛 웅덩이)·차 불빛(`TRAF.carLamp/beam`)·내 전조등(SpotLight)·N서울타워 조명을 조절.
+  빛 개수를 바꾸지 않고 세기만 바꿔 셰이더 재컴파일이 없다.
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.

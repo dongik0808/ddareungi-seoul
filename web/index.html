@@ -314,7 +314,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
-      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div>
+      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -351,6 +351,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   <div class="card" role="dialog" aria-label="설정">
     <div class="hd"><h2>설정</h2><button class="x" data-close aria-label="닫기">✕</button></div>
     <div class="setrow"><div>시야 거리<small>멀리 볼수록 무거워져요</small></div><div class="seg" data-set="view"><button data-v="1">1.5km</button><button data-v="2">2.5km</button><button data-v="3">3.5km</button></div></div>
+    <div class="setrow"><div>시간대<small>L 키로도 바꿔요. '지금'은 서울의 실제 해 위치</small></div><div class="seg" data-set="tod"><button data-v="0">지금</button><button data-v="1">낮</button><button data-v="2">노을</button><button data-v="3">밤</button></div></div>
     <div class="setrow"><div>이동 배속<small>넓은 지역을 빨리 둘러볼 때</small></div><div class="seg" data-set="mult"><button data-v="1">1×</button><button data-v="3">3×</button><button data-v="8">8×</button></div></div>
     <div class="setrow"><div>도로명 가리기<small>외우기 연습용. 표지판과 미니맵 이름을 숨겨요</small></div><div class="seg" data-set="hideNames"><button data-v="0">보이기</button><button data-v="1">가리기</button></div></div>
     <div class="setrow"><div>배경음악<small>U 키로도 켜고 끌 수 있어요</small></div><div class="seg" data-set="music"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -377,7 +378,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1 }, store.get('settings', {}));
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -532,38 +533,50 @@ const FACADE_GLSL = `
     float near = 1.0 - smoothstep(220.0, 800.0, vDep), fl = 1.0 - smoothstep(35.0, 130.0, vDep);
     float u = vWin.x, y = vWin.y;
     vec3 base = diffuseColor.rgb, c = base, GL = vec3(0.17, 0.23, 0.30);
+    // 밤 창문 불빛: wm 창 영역, wc 창 칸 번호(칸마다 켜짐 여부를 난수로), wp 켜진 비율, wcol 불빛 색
+    float wm = 0.0, wp = 0.35; vec2 wc = vec2(0.0); vec3 wcol = vec3(1.0, 0.76, 0.45);
     if (typ < 1.5) {
       float fy = fract(y / 3.0), fx = fract(u / 3.4);
-      c = mix(c, GL, step(0.36, fy) * step(fy, 0.8) * step(0.2, fx) * step(fx, 0.8) * step(2.2, y) * 0.68);
+      wm = step(0.36, fy) * step(fy, 0.8) * step(0.2, fx) * step(fx, 0.8) * step(2.2, y); wc = vec2(floor(u / 3.4), floor(y / 3.0));
+      c = mix(c, GL, wm * 0.68);
     } else if (typ < 2.5) {
       float fy = fract(y / 4.0), fx = fract(u / 1.6);
       vec3 g = mix(vec3(0.15, 0.25, 0.35), vec3(0.55, 0.67, 0.77), clamp(0.2 + y / 420.0 + 0.22 * sin(u * 0.07 + seed * 6.28), 0.0, 1.0));
       g = mix(g, base * 0.9, 0.18);
       c = mix(g, base * 1.05, max(step(0.93, fx), step(0.9, fy)) * (0.25 + 0.75 * fl));
+      wm = 1.0 - max(step(0.93, fx), step(0.9, fy)); wc = vec2(floor(u / 4.8), floor(y / 4.0)); wp = 0.4; wcol = vec3(0.78, 0.84, 0.9);
       near = 1.0;
     } else if (typ < 3.5) {
       float fy = fract(y / 2.9), fx = fract(u / 7.2);
       float pier = step(0.92, fx), win = step(0.32, fy) * step(fy, 0.86) * (1.0 - pier) * step(3.2, y);
       win *= 1.0 - step(0.93, fract(u / 1.8)) * fl;
-      c = mix(c, GL * 1.2, win * 0.72);
+      c = mix(c, GL * 1.2, win * 0.72); wm = win; wc = vec2(floor(u / 3.6), floor(y / 2.9)); wp = 0.5;
       c = mix(c, base * 0.8, step(0.32, fy) * step(fy, 0.42) * (1.0 - pier) * step(3.2, y) * 0.55);
       c *= 1.0 + 0.07 * step(fy, 0.12);
     } else if (typ < 4.5) {
       float fy = fract(y / 2.8), fx = fract(u / 3.3);
-      c = mix(c, GL, step(0.36, fy) * step(fy, 0.78) * step(0.28, fx) * step(fx, 0.72) * step(2.8, y) * 0.72);
+      wm = step(0.36, fy) * step(fy, 0.78) * step(0.28, fx) * step(fx, 0.72) * step(2.8, y); wc = vec2(floor(u / 3.3), floor(y / 2.8)); wp = 0.45;
+      c = mix(c, GL, wm * 0.72);
       c *= 1.0 - 0.05 * step(0.5, fract(y / 0.3)) * fl;
       if (shop < 0.5 && seed > 0.55 && y < 2.5) c = mix(c, vec3(0.11, 0.11, 0.12), step(0.12, fract(u / 5.5)) * 0.85);
     } else if (typ < 5.5) {
       float fy = fract(y / 3.6);
-      c = mix(c, GL, step(0.28, fy) * step(fy, 0.86) * (1.0 - step(0.95, fract(u / 2.4)) * fl) * step(4.6, y) * 0.7);
+      wm = step(0.28, fy) * step(fy, 0.86) * (1.0 - step(0.95, fract(u / 2.4)) * fl) * step(4.6, y); wc = vec2(floor(u / 7.2), floor(y / 3.6)); wcol = vec3(0.9, 0.95, 1.0);
+      c = mix(c, GL, wm * 0.7);
     } else if (typ < 6.5) {
       float fy = fract(y / 3.8), fx = fract(u / 9.0);
-      c = mix(c, GL, step(0.32, fy) * step(fy, 0.78) * step(0.06, fx) * step(2.5, y) * 0.65);
+      wm = step(0.32, fy) * step(fy, 0.78) * step(0.06, fx) * step(2.5, y); wc = vec2(floor(u / 9.0), floor(y / 3.8)); wp = 0.1; wcol = vec3(0.9, 0.95, 1.0);
+      c = mix(c, GL, wm * 0.65);
     } else if (typ < 7.5) {
       c *= 1.0 - 0.04 * step(0.96, fract(y / 2.9)) * fl;
     } else {
       c *= 1.0 - 0.07 * step(0.55, fract(u / 0.9)) * fl;
       c = mix(c, GL, step(0.8, fract(y / 7.0)) * step(4.0, y) * 0.5);
+      wm = step(0.8, fract(y / 7.0)) * step(4.0, y); wc = vec2(floor(u / 12.0), floor(y / 7.0)); wp = 0.15; wcol = vec3(0.9, 0.95, 1.0);
+    }
+    if (uNight > 0.01) {
+      float lit = step(fract(sin(dot(wc + seed * 17.0, vec2(12.9898, 78.233))) * 43758.5453), wp);
+      totalEmissiveRadiance += wcol * uNight * (wm * lit * 0.72 * near + wp * 0.2 * (1.0 - near) * step(3.0, y));
     }
     // 1층 가게: 유리 진열창 + 간판(업종별 색). 상가 건물, 또는 가게가 있는 주택(상가주택)
     float gf = typ < 4.5 ? 3.3 : 4.3;
@@ -582,7 +595,7 @@ const FACADE_GLSL = `
       c = mix(c, sc, signB);
       float lt = step(0.3, fract(u * 0.8 + h * 3.0)) * step(gf - 0.78, y) * step(y, gf - 0.24) * step(0.22, fx) * step(fx, 0.78);
       c = mix(c, vec3(0.97), lt * signB * 0.9 * fl);
-      totalEmissiveRadiance += (sc * 0.35 * signB + vec3(0.10, 0.09, 0.07) * glassB) * near;
+      totalEmissiveRadiance += (sc * 0.35 * signB * (1.0 + 1.6 * uNight) + vec3(0.10, 0.09, 0.07) * glassB * (1.0 + 5.0 * uNight)) * near;
     }
     c *= 0.72 + 0.28 * smoothstep(-1.0, 6.0, y);
     diffuseColor.rgb = mix(base, c, near);
@@ -594,8 +607,8 @@ const winShader = (sh) => {
     .replace('#include <color_fragment>', '#include <color_fragment>\n' + FACADE_GLSL);
 };
 const matBld = new THREE.MeshLambertMaterial({ vertexColors: true });
-const uEst = { value: 0 };
-matBld.onBeforeCompile = (sh) => { sh.uniforms.uEst = uEst; winShader(sh); sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWin;', 'varying vec3 vWin;\nuniform float uEst;'); };
+const uEst = { value: 0 }, uNight = { value: 0 }; // uNight: 0 낮 ~ 1 밤(applyTOD)
+matBld.onBeforeCompile = (sh) => { sh.uniforms.uEst = uEst; sh.uniforms.uNight = uNight; winShader(sh); sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWin;', 'varying vec3 vWin;\nuniform float uEst;\nuniform float uNight;'); };
 const matRoad = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
 const matMark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
 const matBridge = new THREE.MeshLambertMaterial({ color: 0xb9b6ae, side: THREE.DoubleSide });
@@ -641,7 +654,11 @@ function buildFar() {
     sh.uniforms.tinfo = { value: new THREE.Vector4(META.xmin, META.ymin, META.xmax - META.xmin, META.ymax - META.ymin) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = vec2(position.x, -position.z);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform sampler2D tmask; uniform vec4 tinfo;')
-      .replace('void main() {', 'void main() {\n if (texture2D(tmask, (vW - tinfo.xy) / tinfo.zw).r > 0.5) discard;');
+      .replace('void main() {', 'void main() {\n if (texture2D(tmask, (vW - tinfo.xy) / tinfo.zw).r > 0.5) discard;')
+      // 밤: 전체 지도 그림에서 큰길(주황·노랑)은 가로등 빛, 시가지는 옅게
+      .replace('#include <map_fragment>', '#include <map_fragment>\n { float rd = smoothstep(0.1, 0.3, diffuseColor.r - diffuseColor.b); totalEmissiveRadiance += uNightF * (vec3(1.0, 0.72, 0.38) * rd * 0.55 + vec3(0.05, 0.045, 0.04) * step(0.88, diffuseColor.g)); }')
+      .replace('uniform vec4 tinfo;', 'uniform vec4 tinfo; uniform float uNightF;');
+    sh.uniforms.uNightF = uNight;
   };
   farMesh = new THREE.Mesh(g, m); farMesh.receiveShadow = false; farMesh.frustumCulled = false; scene.add(farMesh);
 }
@@ -1164,7 +1181,7 @@ function buildTile(t) {
   const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tm = new THREE.Mesh(terrainGeo(ox, oy), new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })); tm.receiveShadow = true; grp.add(tm);
   t.tex = tex;
-  buildRoads(t, grp);
+  buildRoads(t, grp); buildStreetLights(t, grp);
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp);
@@ -1986,7 +2003,50 @@ const geoLamp = new THREE.CylinderGeometry(0.135, 0.135, 0.05, 12).rotateZ(Math.
 const matPole = new THREE.MeshLambertMaterial({ color: 0x8c9196 }), matHead = new THREE.MeshLambertMaterial({ color: 0x1d2024 });
 const matLamp = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const LAMP_ON = [new THREE.Color(0xff3b30), new THREE.Color(0xffc21a), new THREE.Color(0x22e27a)], LAMP_OFF = new THREE.Color(0x2a2d30);
-const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp]);
+// 가로등: 큰길·이면도로 가장자리에 일정 간격. 낮엔 회색 등, 밤엔 등이 켜지고 바닥에 빛 웅덩이(가산 혼합 판, uNight 로 밝기)
+const geoSLPole = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1]; boxInto(G, 0.16, 8, 0.16, 0, 4, 0, W); boxInto(G, 0.08, 0.08, 1.7, 0, 7.9, -0.85, W); return geoFrom(G); })();
+const geoSLHead = new THREE.BoxGeometry(0.34, 0.1, 0.6).translate(0, 7.83, -1.6);
+const geoSLGlow = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const matSLHead = new THREE.MeshBasicMaterial({ color: 0xc9ced2 });
+const SL_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); return t; })();
+const matSLGlow = new THREE.MeshBasicMaterial({ map: SL_TEX, color: 0xffb860, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, fog: false });
+matSLGlow.visible = false;
+const SL_GAP = { 1: 34, 2: 34, 3: 30, 4: 32, 5: 36, 6: 46 };
+function buildStreetLights(t, grp) {
+  const P = [];
+  for (const r of t.data.roads) {
+    const gap = SL_GAP[r.cls]; if (!gap || (r.fl & 2) || (r.fl & 8)) continue;
+    let w = RW[r.cls] || 3; if ((r.fl & 4) && r.cls <= 5) w *= 0.72;
+    const p = r.p, n = p.length / 2, both = r.cls <= 4; let acc = gap * 0.5, k = 0;
+    for (let i = 0; i < n - 1; i++) {
+      const ax = p[2 * i], ay = p[2 * i + 1], dx = p[2 * i + 2] - ax, dy = p[2 * i + 3] - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
+      const ux = dx / L, uy = dy / L;
+      for (let d = gap - acc; d < L; d += gap) {
+        const side = both ? (k & 1 ? 1 : -1) : 1; k++;
+        const x = ax + ux * d - uy * side * (w / 2 + 0.7), y = ay + uy * d + ux * side * (w / 2 + 0.7);
+        if (x < 0 || y < 0 || x >= TS || y >= TS) continue;
+        const z = r.z ? r.z[i] + (r.z[i + 1] - r.z[i]) * d / L : H(t.tx * TS + x, t.ty * TS + y);
+        P.push(x, y, z, Math.atan2(-side * uy, -side * ux), w); // 팔(-z)이 도로 쪽을 보게
+      }
+      acc = (acc + L) % gap;
+    }
+  }
+  const N = P.length / 5; if (!N) return;
+  const poles = new THREE.InstancedMesh(geoSLPole, matPole, N), heads = new THREE.InstancedMesh(geoSLHead, matSLHead, N), glows = new THREE.InstancedMesh(geoSLGlow, matSLGlow, N);
+  const M = new THREE.Matrix4(), G = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), SG = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    const x = P[5 * i], y = P[5 * i + 1], z = P[5 * i + 2], h = P[5 * i + 3], w = P[5 * i + 4];
+    M.compose(V.set(x, z, -y), Q.setFromAxisAngle(Y, h), S1); poles.setMatrixAt(i, M); heads.setMatrixAt(i, M);
+    // 빛 웅덩이: 등 아래(도로 쪽으로 2.5m) 중심, 지름은 도로 폭에 맞춤
+    const gx = x - Math.sin(h) * 2.5, gy = y + Math.cos(h) * 2.5, gs = Math.min(22, Math.max(12, w * 1.6));
+    G.compose(V.set(gx, z + 0.6, -gy), Q.identity(), SG.set(gs, 1, gs)); glows.setMatrixAt(i, G); // 도로 면(최대 0.44m 띄움) 위
+  }
+  poles.castShadow = false; glows.renderOrder = 1; glows.frustumCulled = heads.frustumCulled = poles.frustumCulled = true;
+  for (const m of [poles, heads, glows]) { m.computeBoundingSphere(); grp.add(m); }
+}
+const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp, geoSLPole, geoSLHead, geoSLGlow]);
 function buildSignals(t, grp) {
   const sigNodes = detectSignals(t); t.heads = []; t.stops = [];
   if (!sigNodes.length) return;
@@ -2062,6 +2122,20 @@ const NPC_CAR_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W
 const NPC_BUS_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
 const matNpc = new THREE.MeshLambertMaterial({ vertexColors: true });
+// 전조등·후미등(낮엔 흐린 색, 밤엔 밝게) + 밤에 앞길을 비추는 빛 판. 차 모델과 같은 행렬을 쓴다(앞 = +x)
+const lampGeo = (len, hy, hw) => { const G = { pos: [], nor: [], col: [], idx: [] }, F = [1, 0.96, 0.82], Rr = [0.95, 0.07, 0.05];
+  for (const s of [-1, 1]) { boxInto(G, 0.06, 0.16, 0.34, len / 2 + 0.02, hy, s * hw, F); boxInto(G, 0.06, 0.16, 0.34, -len / 2 - 0.02, hy, s * hw, Rr); } return geoFrom(G); };
+const NPC_CAR_LAMP = lampGeo(4.3, 0.78, 0.62), NPC_BUS_LAMP = lampGeo(11, 0.75, 0.95);
+const matNpcLamp = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x8a8a8a });
+const BEAM_TEX = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d');
+  const gx = g.createLinearGradient(0, 0, 64, 0); gx.addColorStop(0, 'rgba(255,255,255,.9)'); gx.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gx; g.fillRect(0, 0, 64, 32);
+  g.globalCompositeOperation = 'destination-in'; const gy = g.createLinearGradient(0, 0, 0, 32); gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(0.5, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gy; g.fillRect(0, 0, 64, 32); return new THREE.CanvasTexture(c); })();
+const NPC_BEAM = (() => { const g = new THREE.BufferGeometry(); // 차 앞 2.2m 에서 16m 까지 넓어지는 사다리꼴, 바닥 0.1m 위
+  g.setAttribute('position', new THREE.Float32BufferAttribute([2.2, 0.1, -0.9, 16, 0.1, -4.2, 16, 0.1, 4.2, 2.2, 0.1, 0.9], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0.32, 1, 0, 1, 1, 0, 0.68], 2)); g.setIndex([0, 2, 1, 0, 3, 2]); return g; })();
+const matBeam = new THREE.MeshBasicMaterial({ map: BEAM_TEX, color: 0xfff0d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+matBeam.visible = false;
 const CAR_COLS = ['#f2f2ee', '#f2f2ee', '#1d1f22', '#1d1f22', '#9ba1a6', '#c2c6c9', '#3a4b63', '#7a1f22', '#e8e3d8', '#2c4a3a', '#f2a541'].map((h) => new THREE.Color(h));
 const BUS_COLS = ['#3d5bab', '#5bb025', '#5bb025', '#e60012'].map((h) => new THREE.Color(h)); // 간선 · 지선 · 광역
 const PED_COLS = ['#2f4a6e', '#2b2b30', '#8a3b3b', '#c9a227', '#e8e6df', '#4c6b4a', '#6b4f7a', '#b46a3c'].map((h) => new THREE.Color(h));
@@ -2070,6 +2144,8 @@ TRAF.carMesh = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, 150); TRAF.busMesh =
 TRAF.pedBody = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.78, 3, 8).translate(0, 0.95, 0), new THREE.MeshLambertMaterial(), 128);
 TRAF.pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.67, 0), new THREE.MeshLambertMaterial({ color: 0xe0b896 }), 128);
 for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.pedBody, TRAF.pedHead]) { m.count = 0; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+TRAF.carLamp = new THREE.InstancedMesh(NPC_CAR_LAMP, matNpcLamp, 150); TRAF.busLamp = new THREE.InstancedMesh(NPC_BUS_LAMP, matNpcLamp, 16); TRAF.beam = new THREE.InstancedMesh(NPC_BEAM, matBeam, 166);
+for (const m of [TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 const VCLS = { 1: 24, 2: 20, 3: 15, 4: 13, 5: 11, 6: 8, 7: 7, 8: 5, 9: 5 };
 function nearbyEdges(pred) {
   const cx = Math.floor(bike.x / TS), cy = Math.floor(bike.y / TS), out = [];
@@ -2202,10 +2278,11 @@ function updateTraffic(dt) {
   let nc = 0, nb = 0;
   for (const c of TRAF.cars) {
     _m4.compose(_pv.set(c.x, c.z, -c.y), _q.setFromAxisAngle(_yax, c.h), _sv);
-    if (c.bus) { TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col); } else { TRAF.carMesh.setMatrixAt(nc, _m4); TRAF.carMesh.setColorAt(nc++, c.col); }
+    if (matBeam.visible) TRAF.beam.setMatrixAt(nc + nb, _m4);
+    if (c.bus) { TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col); } else { TRAF.carMesh.setMatrixAt(nc, _m4); TRAF.carLamp.setMatrixAt(nc, _m4); TRAF.carMesh.setColorAt(nc++, c.col); }
   }
-  TRAF.carMesh.count = nc; TRAF.busMesh.count = nb;
-  for (const m of [TRAF.carMesh, TRAF.busMesh]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  TRAF.carMesh.count = TRAF.carLamp.count = nc; TRAF.busMesh.count = TRAF.busLamp.count = nb; TRAF.beam.count = matBeam.visible ? nc + nb : 0;
+  for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   let np = 0;
   for (const p of TRAF.peds) {
     _m4.compose(_pv.set(p.x, p.z + Math.abs(Math.sin(p.ph)) * 0.05, -p.y), _q.setFromAxisAngle(_yax, p.h), _sv.set(p.sc, p.sc, p.sc));
@@ -2958,6 +3035,7 @@ document.querySelectorAll('[data-set]').forEach((seg) => seg.addEventListener('c
 function setSetting(k, v) {
   settings[k] = v; store.set('settings', settings); syncSettingsUI();
   if (k === 'estTint') uEst.value = v;
+  if (k === 'tod') applyTOD();
   if (k === 'music' || k === 'sfx' || k === 'mute') { applyAudioSettings(); $('msnd').textContent = settings.mute ? '✕' : '♪'; }
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
@@ -3310,6 +3388,7 @@ addEventListener('keydown', (e) => {
     case 'KeyT': setSetting('hideNames', settings.hideNames ? 0 : 1); toast(settings.hideNames ? '도로명 가리기 켬' : '도로명 보이기', settings.hideNames ? '표지판을 보며 외워 보세요' : ''); break;
     case 'KeyU': setSetting('music', settings.music ? 0 : 1); toast(settings.music ? '배경음악 켬' : '배경음악 끔'); break;
     case 'KeyB': setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드'); break;
+    case 'KeyL': { const nx = [1, 2, 3, 0][settings.tod] ?? 1; setSetting('tod', nx); toast(['지금 시각', '낮', '노을', '밤'][nx], nx ? 'L 키로 시간대를 바꿔요' : `서울 실제 해 위치 · ${TOD.label}`); break; }
     case 'KeyH': $('hint').style.opacity = $('hint').style.opacity === '0' ? '1' : '0'; break;
     case 'Digit1': setSetting('mult', 1); toast('1× 실제 속도'); break;
     case 'Digit2': setSetting('mult', 3); toast('3× 배속'); break;
@@ -3362,6 +3441,8 @@ let last = performance.now(), saveT = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++; mcBudget = 2;
+  if (settings.tod === 0 && frame % 900 === 0) applyTOD();
+  if (headLight.intensity > 0) { headLight.position.set(bike.x, bike.z + (veh === 'car' ? 1.0 : 1.3), -bike.y); headLight.target.position.set(bike.x + Math.cos(bike.h) * 18, bike.z, -bike.y - Math.sin(bike.h) * 18); }
   if (mcPending && !$('mapOv').hidden) { mcPending = false; drawBig(); }
   if (!DEM) return;
   updateTiles(false); processBuildQueue(); if (frame % 15 === 0) updateLandmarks();
@@ -3388,10 +3469,60 @@ function loop(now) {
 }
 
 // ------------------------------------------------------------------ boot
+// ------------------------------------------------------------------ 낮·밤 (settings.tod: 0 지금(서울 실제 해 위치) 1 낮 2 노을 3 밤)
+// 해 고도 e(도)로 하늘·안개·햇빛·하늘빛·달빛·창문·가로등·차 불빛을 한꺼번에 맞춘다. 빛을 새로 켜고 끄지 않아 셰이더 재컴파일이 없다.
+const TOD = { e: 51, az: 226, label: '' };
+const SKY = { topDay: new THREE.Color(0x5f9bd6), topSet: new THREE.Color(0x58679e), topNight: new THREE.Color(0x060b1a),
+  horDay: new THREE.Color(0xd3e0e6), horSet: new THREE.Color(0xf0a274), horNight: new THREE.Color(0x141c33) };
+const headLight = new THREE.SpotLight(0xfff0d8, 0, 75, 0.6, 0.55, 1.1); scene.add(headLight); scene.add(headLight.target);
+{ // 별·달은 하늘 구에 붙여 카메라를 따라다니게
+  const sky = scene.userData.sky, n = 1400, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const u = Math.random() * 2 * Math.PI, v = 0.06 + Math.random() * 0.94, r = Math.sqrt(1 - v * v); pos.set([Math.cos(u) * r * 18500, v * 18500, Math.sin(u) * r * 18500], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  TOD.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  TOD.stars.renderOrder = -9; sky.add(TOD.stars);
+  TOD.moon = new THREE.Mesh(new THREE.SphereGeometry(320, 20, 12), new THREE.MeshBasicMaterial({ color: 0xf3efe0, fog: false }));
+  TOD.moon.renderOrder = -9; sky.add(TOD.moon);
+}
+function solarSeoul(date) { // 서울 기준 해 고도·방위(북쪽에서 시계 방향, 도). 균시차(±16분)는 무시
+  const k = new Date(date.getTime() + 9 * 3600e3), n = Math.floor((k - Date.UTC(k.getUTCFullYear(), 0, 0)) / 864e5);
+  const hr = k.getUTCHours() + k.getUTCMinutes() / 60, dec = 23.44 * Math.sin(2 * Math.PI * (284 + n) / 365) * Math.PI / 180;
+  const ha = (hr + (126.98 - 135) / 15 - 12) * 15 * Math.PI / 180, lat = 37.5665 * Math.PI / 180;
+  const e = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat));
+  return { e: e * 180 / Math.PI, az: az * 180 / Math.PI + 180, label: `${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}` };
+}
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const dirOf = (e, az, v) => { const er = e * Math.PI / 180, ar = az * Math.PI / 180; return v.set(Math.sin(ar) * Math.cos(er), Math.sin(er), -Math.cos(ar) * Math.cos(er)); };
+const _tc = new THREE.Color(), _tc2 = new THREE.Color();
+function applyTOD() {
+  const m = settings.tod | 0;
+  const S = m === 0 ? solarSeoul(new Date()) : m === 2 ? { e: 6, az: 250 } : m === 3 ? { e: -30, az: 300 } : { e: 51.3, az: 226 };
+  TOD.e = S.e; TOD.az = S.az; TOD.label = S.label || '';
+  const e = S.e, day = sstep(-5, 14, e), night = 1 - sstep(-9, 2, e), dusk = clamp(1 - Math.abs(e - 2) / 11, 0, 1);
+  // 하늘·안개
+  _tc.copy(SKY.horNight).lerp(SKY.horDay, day).lerp(SKY.horSet, dusk * 0.8);
+  HORIZON.copy(_tc); scene.fog.color.copy(_tc); scene.background.copy(_tc);
+  scene.userData.sky.material.uniforms.top.value.copy(SKY.topNight).lerp(SKY.topDay, day).lerp(SKY.topSet, dusk * 0.45);
+  TOD.stars.material.opacity = night * 0.9; TOD.stars.visible = night > 0.02;
+  // 해 또는 달
+  const sunUp = sstep(-4, 5, e), moonAz = (S.az + 180) % 360;
+  if (e > -4) { dirOf(Math.max(e, 3), S.az, SUN_DIR); sun.color.set(0xfff1dc).lerp(_tc2.set(0xff8c4a), dusk * 0.85); sun.intensity = 2.1 * sunUp * (1 - dusk * 0.35); }
+  else { dirOf(42, moonAz, SUN_DIR); sun.color.set(0xa9bcff); sun.intensity = 0.42 * night; }
+  dirOf(42, moonAz, TOD.moon.position).multiplyScalar(17500); TOD.moon.visible = night > 0.3;
+  hemi.intensity = 0.42 + 1.13 * day + 0.4 * dusk; hemi.color.set(0x3f4f78).lerp(_tc2.set(0xe6f0ff), day).lerp(_tc2.set(0xffc9a0), dusk * 0.35); hemi.groundColor.set(0x23252c).lerp(_tc2.set(0x8d8576), day);
+  // 밤 불빛
+  uNight.value = night;
+  matSLHead.color.set(0xc9ced2).lerp(_tc2.set(0xffe2a8), night); matSLGlow.opacity = 0.72 * night; matSLGlow.visible = night > 0.02;
+  matNpcLamp.color.setScalar(0.55 + 0.45 * night); matBeam.opacity = 0.22 * night; matBeam.visible = night > 0.02;
+  headLight.intensity = night * 55;
+  for (const mm of lmMats) mm.emissive.copy(mm.userData.base).multiplyScalar(0.5 * night);
+  for (const L of LANDMARKS) L.haze = -1;
+}
 const SPOTS = [['광화문', '광화문역'], ['강남역', '강남역'], ['잠실', '잠실역'], ['성수', '성수역'], ['여의도', '여의도역'], ['목동', '오목교역'], ['공덕', '공덕역'], ['반포', '고속터미널역'], ['중계 학원가', '중계역'], ['압구정', '압구정역'], ['망원', '망원역'], ['노량진', '노량진역'],
   ['분당 서현', '서현역'], ['일산 정발산', '정발산역'], ['평촌 범계', '범계역'], ['산본', '산본역'], ['부천 중동', '부천시청역']];
 async function boot(hotData) {
-  resize(); requestAnimationFrame(loop);
+  applyTOD(); resize(); requestAnimationFrame(loop);
   const prog = $('progress'); const P = (s) => (prog.textContent = s);
   try {
     P('지도 정보…');
