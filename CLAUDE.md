@@ -13,6 +13,8 @@
 - 실거래가: 키는 `.env`(또는 `.env.txt`)의 `DATA_GO_KR_KEY` (git 제외, 화면·로그에 출력 금지).
   `.venv/Scripts/python tools/fetch_rtms.py [개월=36]` → `raw/rtms/` 캐시, `tools/build_rtms.py` → `web/data/rtms.bin` + `web/data/rtms/{구코드}.bin`.
   빌드 스크립트는 `RTMS_RAW`/`RTMS_OUT` 환경변수로 경로를 바꿀 수 있다(합성 데이터 테스트용).
+- 지도 데이터 배포: `web/data/` 는 git 제외. `tools/publish_data.py` 가 zip 을 GitHub Release(`data-YYYYMMDD-HHMM`)로 올리고 `DATA_VERSION` 을 갱신,
+  Pages 워크플로가 그 릴리스를 받아 함께 배포한다. 코드만 바꿀 땐 DATA_VERSION 그대로. 받기만: `tools/get_data.py`.
 - 아티팩트 패키징: `./tools/package_artifact.sh` → `dist/artifact/`
 
 ## 아키텍처 (web/index.html 단일 파일)
