@@ -273,6 +273,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <button class="ib" id="mzo" aria-label="미니맵 축소">−</button>
     <button class="ib" id="mzi" aria-label="미니맵 확대">+</button>
     <button class="ib" id="mrot" aria-label="미니맵 회전 방식">⇧</button>
+    <button class="ib" id="mpoi" aria-label="지도 표시 필터" title="지도 표시 필터 (P)">◉</button>
     <button class="ib" id="msnd" aria-label="소리 켜기·끄기">♪</button>
   </div>
   <div id="mission" hidden>
@@ -341,7 +342,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
       <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
       <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
-      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div><div><kbd>K</kbd> 관심 단지</div>
+      <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div><div><kbd>K</kbd> 관심 단지</div><div><kbd>P</kbd> 지도 표시 필터</div>
     </div>
     <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
     <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
@@ -353,6 +354,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="hd"><h2>어디로 갈까요?</h2><button class="x" data-close aria-label="닫기">✕</button></div>
     <input id="q" type="search" placeholder="역, 동, 도로명, 아파트, 학교, 대여소…" autocomplete="off">
     <ul id="results"></ul>
+  </div>
+</div>
+<div class="ov" id="poiOv" hidden>
+  <div class="card" role="dialog" aria-label="지도 표시">
+    <div class="hd"><h2>지도에 표시할 것</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+    <div class="setrow"><div>프리셋<small>기본 · 임장(학교·병원·마트·단지를 멀리서도) · 깔끔(지하철만)</small></div><div class="seg" id="poiPreset"><button data-p="기본">기본</button><button data-p="임장">임장</button><button data-p="깔끔">깔끔</button></div></div>
+    <div id="poiRows"></div>
+    <div class="setrow"><div><small>'가까이'는 그 근처에 가야 이름표가 뜨고, '멀리'는 먼 곳도 작은 핀으로 보여요. P 키로 열어요.</small></div></div>
   </div>
 </div>
 <div class="ov" id="favOv" hidden>
@@ -394,7 +403,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow"><div>자전거·거리 효과음<small>페달, 체인, 바람, 차 소리, 새소리</small></div><div class="seg" data-set="sfx"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>추정 높이 건물<small>높이 정보가 없어 층수를 추정한 건물을 흐리게 칠해요</small></div><div class="seg" data-set="estTint"><button data-v="0">구분 안 함</button><button data-v="1">흐리게</button></div></div>
     <div class="setrow"><div>아파트 시세<small>단지 위 실거래가 라벨과 임장 카드 (I 키)</small></div><div class="seg" data-set="price"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
-    <div class="setrow"><div>랜드마크 아이콘<small>멀리 있는 역·큰 병원·학교·마트·백화점·웨딩홀·단지를 아이콘으로</small></div><div class="seg" data-set="icons"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
+    <div class="setrow"><div>지도 표시 필터<small>역·학교·병원·마트 등 종류별로 끔·가까이·멀리 (P 키)</small></div><button class="btn" id="setPoi">열기</button></div>
     <div class="setrow"><div>교통량<small>차·버스·보행자·신호등. 느리면 줄이세요</small></div><div class="seg" data-set="traffic"><button data-v="0">없음</button><button data-v="1">보통</button><button data-v="2">많이</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
@@ -413,7 +422,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1 }, store.get('settings', {}));
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1,
+  // 표시 필터(P 키): 0 끔 · 1 가까이(근처에서만 이름표) · 2 멀리(멀리서도 핀). 기본은 지하철만 멀리
+  poi_subway: 2, poi_school: 1, poi_hosp: 1, poi_shop: 1, poi_kinder: 1, poi_lib: 1, poi_park: 1, poi_wed: 0, poi_apt: 1, poi_bike: 1, poi_peak: 1, poi_lm: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -797,8 +808,8 @@ function drawGround(T) {
   for (const r of T.roads) {
     if (!(r.fl & 2) || !r.z) continue;
     const n = r.p.length / 2, open = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const gz = H(T.ox + r.p[2 * i], T.oy + r.p[2 * i + 1]); open[i] = gz - r.z[i] > 0.6 && gz - (r.z[i] + TUN_H) < 0.8 ? 1 : 0; }
-    g.lineWidth = tunnelHalf(r) * 2 - 0.5;
+    for (let i = 0; i < n; i++) { const gz = H(T.ox + r.p[2 * i], T.oy + r.p[2 * i + 1]); open[i] = gz - r.z[i] > 0.6 && gz - (r.z[i] + TUN_H) <= 0.3 ? 1 : 0; } // 열림 기준은 emitTunnel 의 cov(천장 위 흙 0.3m 초과)와 맞춤
+    g.lineWidth = Math.max(0.6, tunnelHalf(r) * 2 - 2.4); // 음수면 canvas 가 무시하고 이전 굵기를 쓴다.  옹벽(tunnelHalf) 안쪽으로 1.2m 씩 좁게: 구멍 가장자리가 벽 밖으로 새지 않게
     for (let i = 0; i < n - 1; i++) if (open[i] || open[i + 1]) { g.beginPath(); g.moveTo(r.p[2 * i], r.p[2 * i + 1]); g.lineTo(r.p[2 * i + 2], r.p[2 * i + 3]); g.stroke(); }
   }
   g.globalCompositeOperation = 'source-over'; g.lineCap = 'round';
@@ -1043,8 +1054,22 @@ function emitTunnel(TU, R, w, lift, ox, oy) {
   const cov = (i) => gz[i] - (R.Z[i] + TUN_H) > 0.3;
   for (const sd of [1, -1]) { // 벽
     const b = TU.pos.length / 3;
-    for (let i = 0; i < n; i++) { const x = R.X[i] + R.NX[i] * sd * hw, y = R.Y[i] + R.NY[i] * sd * hw, z0 = R.Z[i] + lift - 0.3, z1 = Math.max(z0, Math.min(R.Z[i] + TUN_H, gz[i] + 0.2)); TU.pos.push(x, z0, -y, x, z1, -y); }
+    // 열린 구간은 땅보다 0.4m 위까지(지형 구멍의 계단진 가장자리를 가림), 덮인 구간은 천장까지
+    for (let i = 0; i < n; i++) { const x = R.X[i] + R.NX[i] * sd * hw, y = R.Y[i] + R.NY[i] * sd * hw, z0 = R.Z[i] + lift - 0.3, z1 = Math.max(z0, Math.min(R.Z[i] + TUN_H, gz[i] + 0.4)); TU.pos.push(x, z0, -y, x, z1, -y); }
     for (let i = 0; i < n - 1; i++) { const a = b + 2 * i; TU.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    // 옹벽 위 마감대: 벽 꼭대기에서 바깥으로 1.8m 땅 높이를 따라 덮는다(깎은 길 위로 지형이 비어 보이지 않게)
+    const c0 = TU.pos.length / 3;
+    for (let i = 0; i < n; i++) {
+      const top = Math.min(R.Z[i] + TUN_H, gz[i] + 0.4), xa = R.X[i] + R.NX[i] * sd * (hw - 0.2), ya = R.Y[i] + R.NY[i] * sd * (hw - 0.2), xb = R.X[i] + R.NX[i] * sd * (hw + 1.8), yb = R.Y[i] + R.NY[i] * sd * (hw + 1.8);
+      TU.pos.push(xa, top, -ya, xb, Math.max(top - 0.25, H(ox + xb, oy + yb) + 0.08), -yb);
+    }
+    for (let i = 0; i < n - 1; i++) if (!(cov(i) && cov(i + 1)) && gz[i] - R.Z[i] > 0.6) { const a = c0 + 2 * i; TU.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  for (let i = 0; i < n - 1; i++) if (cov(i) !== cov(i + 1)) { // 입구 위 벽: 덮이기 시작하는 점에서 천장부터 땅 위까지 막는다
+    const k = cov(i) ? i : i + 1, top = gz[k] + 0.4; if (top <= R.Z[k] + TUN_H + 0.05) continue;
+    const a = TU.pos.length / 3;
+    for (const sd of [1, -1]) { const x = R.X[k] + R.NX[k] * sd * (hw + 0.3), y = R.Y[k] + R.NY[k] * sd * (hw + 0.3); TU.pos.push(x, R.Z[k] + TUN_H - 0.2, -y, x, top, -y); }
+    TU.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
   const b = TU.pos.length / 3; // 천장
   for (let i = 0; i < n; i++) for (const sd of [1, -1]) { const x = R.X[i] + R.NX[i] * sd * hw, y = R.Y[i] + R.NY[i] * sd * hw; TU.pos.push(x, R.Z[i] + TUN_H, -y); }
@@ -1265,6 +1290,15 @@ function buildStations(t, grp) {
 
 // 멀리서는 글자 대신 아이콘 핀만: [아이콘, 최대 거리 m, 최대 개수, 우선순위]. 병원은 큰 병원만, 단지는 큰 단지만.
 const PIN = { subway: ['M', 3200, 7, 3], hosp: ['hosp', 2600, 6, 2.6], dept: ['dept', 2800, 4, 2.2], mart: ['mart', 2600, 5, 2], wed: ['wed', 2200, 5, 1.8], school: ['school', 1500, 7, 1.4], apt: ['apt', 1900, 6, 1.2] };
+// 라벨 종류 → 표시 필터 항목(settings.poi_*). 동 이름·도로명·건물명·동번호는 필터와 무관
+const POI_CAT = { subway: 'subway', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
+const POI_ROWS = [['subway', '지하철역'], ['school', '학교·대학'], ['hosp', '병원'], ['shop', '대형마트·백화점'], ['kinder', '유치원·어린이집'], ['lib', '도서관'], ['park', '공원'], ['apt', '아파트 단지 이름'], ['bike', '따릉이 대여소'], ['peak', '산 이름'], ['wed', '웨딩홀·컨벤션'], ['lm', '랜드마크 이름']];
+const POI_PRESET = {
+  기본: { subway: 2, school: 1, hosp: 1, shop: 1, kinder: 1, lib: 1, park: 1, wed: 0, apt: 1, bike: 1, peak: 1, lm: 1 },
+  임장: { subway: 2, school: 2, hosp: 2, shop: 2, kinder: 1, lib: 1, park: 1, wed: 0, apt: 2, bike: 0, peak: 0, lm: 1 },
+  깔끔: { subway: 2, school: 0, hosp: 0, shop: 0, kinder: 0, lib: 0, park: 0, wed: 0, apt: 1, bike: 0, peak: 0, lm: 1 },
+};
+const poiMode = (st) => { const c = POI_CAT[st]; return c ? settings['poi_' + c] ?? 1 : 1; };
 const BIG_HOSP = /대학|의료원|종합|세브란스|삼성|아산|성모|백병원|적십자|국립|시립|보훈|보라매|경찰병원|원자력|을지|순천향|한림|서울병원|중앙병원/;
 function collectLabels(t) {
   const ox = t.tx * TS, oy = t.ty * TS; t.labels = [];
@@ -1633,7 +1667,8 @@ function updateLabels() {
     if (t.state !== 'ready') continue;
     for (const L of t.labels) {
       if ((settings.hideNames && L.st === 'aptno') || (L.st === 'apt' && favN.has(L.text))) continue;
-      const d = Math.hypot(L.x - bx, L.y - by), P = settings.icons && PIN[L.st];
+      const pm = poiMode(L.st); if (!pm) continue;
+      const d = Math.hypot(L.x - bx, L.y - by), P = pm === 2 && PIN[L.st];
       if (P && d < P[1] * pinMul && (L.st === 'hosp' ? L.big : L.st !== 'apt' || L.maxd >= 800) && !(L.rt && d < 1400)) pinC.push([d / P[3], L, P]);
       if (L.st === 'apt' && RT && settings.price && d < 1400) { if (L.rt === undefined) L.rt = rtNear(L.x, L.y, 450).some(([dd, c]) => (c.rp || c.js) && (dd < 130 || (c.poly && pip(c.poly, L.x, L.y)))); if (L.rt) continue; }
       if (d < L.maxd) cand.push([d / L.w, L]);
@@ -1653,7 +1688,8 @@ function updateLabels() {
   rtLabelCands(bx, by, cand);
   cand.sort((a, b) => a[0] - b[0]);
   const want = new Map(); for (const [, L] of cand.slice(0, 34)) if (!want.has(L.k)) want.set(L.k, L);
-  for (const L of LANDMARKS) if (Math.hypot(L.x - bx, L.y - by) < L.maxd) want.set(L.k, L);
+  { const lm = settings.poi_lm ?? 1; // 랜드마크 이름: 멀리(원래 거리) · 가까이(1.2km, 높은 탑은 2.5km) · 끔. 3D 모형은 늘 보인다
+    if (lm) for (const L of LANDMARKS) if (Math.hypot(L.x - bx, L.y - by) < (lm === 2 ? L.maxd : Math.min(L.maxd, L.z - H(L.x, L.y) > 200 ? 2500 : 1200))) want.set(L.k, L); }
   for (const f of FAVS) if (Math.hypot(f.x - bx, f.y - by) < 3000) { if (!f.lb) f.lb = { k: 'fav' + f.k, text: '★ ' + f.name, st: 'fav', x: f.x, y: f.y, z: H(f.x, f.y) + 58 }; want.set(f.lb.k, f.lb); } // 랜드마크는 라벨 한도와 상관없이 늘
   if (pinC.length) placePins(pinC, want);
   for (const [k, sp] of activeLabels) if (!want.has(k)) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
@@ -3523,11 +3559,26 @@ function showOv(id) {
   if (id === 'mapOv') { mapView.cx = bike.x; mapView.cy = bike.y; if (mapView.s < 0.05) mapView.s = 0.12; mapPick = null; $('miA').textContent = '지도를 눌러 위치를 고르세요'; $('miB').textContent = '드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.'; $('miBtns').textContent = ''; requestAnimationFrame(drawBig); }
   if (id === 'setOv') syncSettingsUI();
   if (id === 'favOv') renderFavs();
+  if (id === 'poiOv') { syncSettingsUI(); syncPoiPreset(); }
 }
 function closeOv() { if (openOv) { $(openOv).hidden = true; openOv = null; canvas.focus(); } }
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeOv));
 $('mapFav').onclick = () => showOv('favOv');
-for (const id of ['searchOv', 'quizOv', 'setOv', 'favOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
+$('setPoi').onclick = () => showOv('poiOv');
+{ // 표시 필터 행: data-set 를 쓰는 seg 라 setSetting·syncSettingsUI 가 그대로 처리
+  const box = $('poiRows');
+  for (const [k, lb] of POI_ROWS) {
+    const row = document.createElement('div'); row.className = 'setrow';
+    const t = document.createElement('div'); t.textContent = lb;
+    const seg = document.createElement('div'); seg.className = 'seg'; seg.dataset.set = 'poi_' + k;
+    for (const [v, nm] of [[0, '끔'], [1, '가까이'], [2, '멀리']]) { const b = document.createElement('button'); b.dataset.v = v; b.textContent = nm; seg.append(b); }
+    row.append(t, seg); box.append(row);
+  }
+  $('poiPreset').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; for (const [k, v] of Object.entries(POI_PRESET[b.dataset.p])) settings['poi_' + k] = v; store.set('settings', settings); syncSettingsUI(); syncPoiPreset(); updateLabels(); });
+}
+function syncPoiPreset() { for (const b of $('poiPreset').querySelectorAll('button')) b.classList.toggle('on', Object.entries(POI_PRESET[b.dataset.p]).every(([k, v]) => settings['poi_' + k] === v)); }
+$('mpoi').onclick = () => showOv('poiOv');
+for (const id of ['searchOv', 'quizOv', 'setOv', 'favOv', 'poiOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
 $('q').addEventListener('input', (e) => runSearch(e.target.value));
 $('q').addEventListener('keydown', (e) => {
   const bs = $('results').querySelectorAll('button');
@@ -3548,7 +3599,7 @@ function setSetting(k, v) {
   if (k === 'music' || k === 'sfx' || k === 'mute') { applyAudioSettings(); $('msnd').textContent = settings.mute ? '✕' : '♪'; }
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
-  if (k === 'hideNames' || k === 'price' || k === 'icons') { updateLabels(); }
+  if (k === 'hideNames' || k === 'price' || k === 'icons' || k.startsWith('poi_')) { updateLabels(); }
 }
 
 // mission & quiz — one mission type per vehicle (N key)
@@ -3899,6 +3950,7 @@ addEventListener('keydown', (e) => {
     case 'KeyB': setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드'); break;
     case 'KeyL': { const nx = [1, 2, 3, 0][settings.tod] ?? 1; setSetting('tod', nx); toast(['지금 시각', '낮', '노을', '밤'][nx], nx ? 'L 키로 시간대를 바꿔요' : `서울 실제 해 위치 · ${TOD.label}`); break; }
     case 'KeyK': showOv('favOv'); break;
+    case 'KeyP': showOv('poiOv'); break;
     case 'KeyJ': if (ISO.on) clearIso(); else showIso(bike.x, bike.y, curAdmin ? curAdmin.s : '현재 위치'); break;
     case 'KeyH': $('hint').style.opacity = $('hint').style.opacity === '0' ? '1' : '0'; break;
     case 'Digit1': setSetting('mult', 1); toast('1× 실제 속도'); break;
