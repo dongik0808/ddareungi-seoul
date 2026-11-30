@@ -550,7 +550,7 @@ const AREA_COL = { 1: '#8fb8d8', 2: '#9dbb86', 3: '#b9cf98', 4: '#a9cc8e', 5: '#
 const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1];
 const RW = { 1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3, 20: 3.2, 21: 3.2, 22: 2.6 };
 const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#606265', 6: '#696a6c', 7: '#6e6f70', 8: '#7a7976', 9: '#7f7e7b', 10: '#b5a898',
-  11: '#bdae9f', 12: '#a69878', 13: '#5a7d66', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
+  11: '#bdae9f', 12: '#a69878', 13: '#b86a52', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
 const RLIFT = { 1: .44, 2: .41, 3: .38, 4: .35, 5: .32, 6: .29, 7: .28, 8: .27, 9: .24, 10: .22, 11: .2, 12: .18, 13: .23, 14: .19, 15: .17, 20: .3, 21: .3, 22: .3 };
 const RCOL = {}; for (const k in RHEX) RCOL[k] = C(RHEX[k]);
 const CLS_NAME = { 1: '고속도로', 2: '도시고속도로', 3: '주간선도로', 4: '보조간선도로', 5: '집산도로', 6: '이면도로', 7: '소로', 8: '생활도로', 9: '진입로', 10: '보행자 거리', 11: '보도', 12: '산책로', 13: '자전거도로', 14: '계단', 15: '비포장길', 20: '철도', 21: '철도', 22: '철도' };
@@ -833,6 +833,9 @@ function drawGround(T) {
   }
   h.fillStyle = '#ff0000';
   if (byKind[1]) for (const a of byKind[1]) { h.beginPath(); for (const r of a.rings) { h.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) h.lineTo(r[i], r[i + 1]); h.closePath(); } h.fill('evenodd'); }
+  // 하천 구역 안의 둔치 길(도림천·안양천·한강 자전거길·산책로)은 물이 아니다: 물을 칠한 뒤 땅 위 길(다리·터널 제외)을 다시 땅으로
+  h.strokeStyle = '#000'; h.lineWidth = 5;
+  for (const r of T.roads) { if (r.cls > 15 || (r.fl & 3)) continue; h.beginPath(); h.moveTo(r.p[0], r.p[1]); for (let i = 2; i < r.p.length; i += 2) h.lineTo(r.p[i], r.p[i + 1]); h.stroke(); }
   const id = h.getImageData(0, 0, 128, 128).data; const mask = new Uint8Array(128 * 128);
   for (let i = 0; i < mask.length; i++) mask[i] = (id[4 * i] > 128 ? 1 : 0) | (id[4 * i + 1] > 190 ? 2 : id[4 * i + 1] > 60 ? 4 : 0) | (id[4 * i + 2] > 128 ? 8 : 0);
   return { canvas: c, mask };

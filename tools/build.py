@@ -333,7 +333,7 @@ in_apt[idx[0]] = True
 apt_id[idx[0]] = idx[1]
 apt_blds = collections.defaultdict(list)  # 단지 번호 → 단지 안 건물 바닥(단지 녹지 계산용)
 # 국가 GIS건물통합정보(raw/gis_building.parquet ← tools/build_gisbld.py, 브이월드 월간 전체본): 실제 지상층수·높이·용도·사용승인연도.
-# Overture 발자국과 겹치는 면적이 작은 쪽의 40% 넘는 것 중 가장 많이 겹치는 건물을 짝으로 삼는다
+# Overture 발자국과 겹침(작은 쪽 40%↑, 면적 비 0.4~2.5) 최대인 건물을 짝으로 삼는다
 GIS_PATH = ROOT / 'raw' / 'gis_building.parquet'
 gis_of = np.full(len(geoms), -1, np.int64); gis_n = 0
 USE_KIND = {}
@@ -358,7 +358,9 @@ if GIS_PATH.exists():
     _a, _b = STRtree(gis_g).query(_gv, predicate='intersects')
     _ia = shapely.area(shapely.intersection(_gv[_a], gis_g[_b]))
     _fr = _ia / np.maximum(np.minimum(shapely.area(_gv[_a]), shapely.area(gis_g[_b])), 1e-6)
-    _o = np.argsort(_ia); _k = _o[_fr[_o] > 0.4]
+    # 짝: 작은 쪽의 40% 이상 겹치고 면적 차이 2.5배 안. 면적 비를 안 보면 새 아파트 동 안에 남은 철거 전 저층 건물(국가 데이터가 늦게 갱신)과 짝지어져 낮게 그려졌다
+    _ar = shapely.area(gis_g[_b]) / np.maximum(shapely.area(_gv[_a]), 1e-6)
+    _o = np.argsort(_ia); _k = _o[(_fr[_o] > 0.4) & (_ar[_o] > 0.4) & (_ar[_o] < 2.5)]  # 면적 차이 2.5배 안
     gis_of[_a[_k]] = _b[_k]  # 겹침이 큰 짝이 나중에 덮어써서 남는다
     gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[_fr > 0.05]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
     del _gv, _a, _b, _ia, _fr, _o, _k
@@ -519,6 +521,7 @@ if GIS_PATH.exists():
     _hi = herit_tree.query(_ct, predicate='within')[0] if HERIT else np.array([], int)
     _skip = np.zeros(len(_cand), bool); _skip[_hi] = True
     _ap = apt_tree.query(_ct, predicate='within'); _apt = np.full(len(_cand), -1); _apt[_ap[0]] = _ap[1]
+    _skip[_ap[0]] = True  # 아파트 단지 안은 Overture 동 발자국만(철거된 옛 건물이 새 단지 안에 남는 것 방지)
     for k, (j, p) in enumerate(zip(_cand, _gs)):
         if _skip[k] or p is None or p.geom_type != 'Polygon': continue
         ri = _art.query(p, predicate='intersects')
