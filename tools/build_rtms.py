@@ -193,6 +193,23 @@ for g, r in zip(b_g, b_r):
     if not APTNAME.search(nm) and g.area < 600: continue
     c = g.centroid
     cands.append({'nm': re.sub(r'\s*(제?\d+|[A-Z])동$', '', nm), 'x': c.x, 'y': c.y, 'poly': None, 'src': 'bd', 'area': g.area})
+# 국가 GIS건물통합정보(raw/gis_building.parquet)의 필지번호(PNU)로 '시군구·법정동·지번' → 그 필지 건물들의 무게중심.
+# 실거래가의 지번과 바로 맞으므로 이름 대조보다 정확하다(단지 대표 지번에 선 건물들)
+JB_POS = {}
+_gp = ROOT / 'raw' / 'gis_building.parquet'
+if _gp.exists():
+    _G = pq.read_table(_gp, columns=['geometry', 'pnu', 'ldong', 'floors'])
+    _g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj)
+    _c = shapely.get_coordinates(shapely.centroid(_g)); _a = shapely.area(_g)
+    acc = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0])
+    for pnu, ld, (x, y), ar, fl in zip(_G['pnu'].to_pylist(), _G['ldong'].to_pylist(), _c, _a, _G['floors'].to_numpy()):
+        if not pnu or len(pnu) != 19 or pnu[10] != '1' or ar < 20: continue
+        bon, bu = int(pnu[11:15]), int(pnu[15:19])
+        k = (pnu[:5], ld, f'{bon}' if bu == 0 else f'{bon}-{bu}')
+        w = ar * max(1, fl); q = acc[k]; q[0] += x * w; q[1] += y * w; q[2] += w; q[3] += 1
+    for k, (sx, sy, w, n) in acc.items(): JB_POS[k] = (sx / w, sy / w, n)
+    del _G, _g, _c, _a, acc
+    print('gis parcels', len(JB_POS))
 loc = where(np.array([[c['x'], c['y']] for c in cands]))
 by_gu = collections.defaultdict(list)
 for c, (gu, dg) in zip(cands, loc):
@@ -204,6 +221,10 @@ print('candidates', sum(len(v) for v in by_gu.values()), {s: sum(1 for v in by_g
 
 # ---------------------------------------------------------------- 3. match
 SRC_W = {'lu': 6, 'pl': 2, 'bd': 0}
+_lu_all = [c for v in by_gu.values() for c in v if c['src'] == 'lu']
+_lu_tree = STRtree([c['geom'] for c in _lu_all]) if _lu_all else None
+def lu_near(pt):
+    return [_lu_all[j] for j in _lu_tree.query(pt)] if _lu_tree is not None else []
 
 
 def variants(nm, umd, gu):
@@ -252,11 +273,15 @@ for c in cx.values():
     for cand in pool:
         s = score(c, cand)
         if s > bs: best, bs = cand, s
+    gp = JB_POS.get((c['lawd'], c['umd'], c['jibun'])) if bs < 120 else None
+    if gp:  # 국가 건물 정보의 같은 지번 필지 → 그 자리. 이름으로 찾은 후보가 그 근처(250m)면 그 후보(단지 경계)를 쓴다
+        if best and bs >= 70 and math.hypot(best['x'] - gp[0], best['y'] - gp[1]) < 250: bs = 120
+        else: best, bs = {'nm': c['nm'], 'x': gp[0], 'y': gp[1], 'poly': None, 'src': 'gis', 'area': 0}, 120
     if best and bs >= 70:
         c['pos'] = best; c['how'] = 'jibun' if bs >= 120 else best['src']
         if best['src'] != 'lu':  # a place/building point inside a named complex boundary → borrow the boundary for "inside the complex"
             pt = shapely.Point(best['x'], best['y'])
-            for cand in by_gu.get(c['lawd'], ()):
+            for cand in by_gu.get(c['lawd'], ()) if best['src'] != 'gis' else lu_near(pt):
                 if cand['src'] == 'lu' and abs(cand['x'] - pt.x) < 600 and abs(cand['y'] - pt.y) < 600 and cand['geom'].contains(pt):
                     c['pos'] = dict(best, poly=cand['poly']); break
     stat[c.get('how', 'none')] += 1

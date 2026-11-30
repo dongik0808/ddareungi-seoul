@@ -131,7 +131,7 @@ def main():
         return j, len(items), None
 
     errs = {}
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(int(os.environ.get("RTMS_THREADS", 2))) as ex:  # 6 이면 429(요청 과다)로 막힌다
         for j, cnt, err in ex.map(work, jobs):
             if err:
                 fail += 1
