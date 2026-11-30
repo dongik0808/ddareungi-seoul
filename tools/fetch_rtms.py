@@ -4,7 +4,7 @@
 사용: .venv/Scripts/python tools/fetch_rtms.py [개월수=36] [데이터셋,...]
   데이터셋: apt_trade(아파트 매매 상세) apt_rent(아파트 전월세) offi_trade(오피스텔 매매) offi_rent(오피스텔 전월세)
 이미 받은 달은 건너뛰고, 최근 2개월은 신고 지연(계약 후 30일 이내 신고) 때문에 매번 다시 받는다.
-개발계정 트래픽은 API별 하루 1만 건이라 서울 25개 구 × 36개월 = 900건/데이터셋이면 충분하다.
+개발계정 트래픽은 API별 하루 1만 건. 서울 25개 구 + 경기 18개 시·구 × 36개월 ≈ 1550건/데이터셋.
 """
 import concurrent.futures as cf, datetime, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
@@ -26,6 +26,14 @@ SEOUL_GU = {
     '11560': '영등포구', '11590': '동작구', '11620': '관악구', '11650': '서초구', '11680': '강남구', '11710': '송파구',
     '11740': '강동구',
 }
+# 지도 범위(tools/region.py) 안의 경기 시·구 — 1기 신도시(분당·일산·평촌·산본·중동)와 그 사이
+GG_GU = {
+    '41131': '성남시 수정구', '41133': '성남시 중원구', '41135': '성남시 분당구', '41171': '안양시 만안구', '41173': '안양시 동안구',
+    '41192': '부천시 원미구', '41194': '부천시 소사구', '41196': '부천시 오정구', '41190': '부천시',  # 41190: 2023년까지 부천 통합 코드(2024년 구 부활)
+    '41210': '광명시', '41281': '고양시 덕양구', '41285': '고양시 일산동구', '41287': '고양시 일산서구', '41290': '과천시', '41310': '구리시',
+    '41410': '군포시', '41430': '의왕시', '41450': '하남시',
+}
+ALL_GU = {**SEOUL_GU, **GG_GU}
 
 
 def load_key():
@@ -97,7 +105,7 @@ def main():
     jobs = []
     for ds in dss:
         os.makedirs(os.path.join(OUT, ds), exist_ok=True)
-        for lawd in SEOUL_GU:
+        for lawd in ALL_GU:
             for ymd in ms:
                 fn = os.path.join(OUT, ds, f'{lawd}_{ymd}.json.gz')
                 if os.path.exists(fn) and ymd not in fresh: continue

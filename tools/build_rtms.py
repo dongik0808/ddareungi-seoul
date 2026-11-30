@@ -25,9 +25,7 @@ KY = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
 KX = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
 HANGUL = re.compile('[가-힣]')
 sys.path.insert(0, str(Path(__file__).parent))
-from fetch_rtms import SEOUL_GU  # noqa: E402
-
-GU_CODE = {v: k for k, v in SEOUL_GU.items()}
+from fetch_rtms import ALL_GU  # noqa: E402
 
 
 def proj(c):
@@ -111,10 +109,14 @@ def ym_idx(it):
 cx = {}  # key → complex
 
 
+UMD_LAWD = {}  # 부천 2023년 통합 코드(41190) 거래를 법정동 이름으로 원미·소사·오정 구 코드에 붙인다
+
+
 def complex_of(it, typ):
     nm = (it.get('aptNm') or it.get('offiNm') or '').strip()
     lawd = it.get('sggCd') or it['_lawd']
     umd = (it.get('umdNm') or '').strip()
+    if lawd == '41190': lawd = UMD_LAWD.get(umd, lawd)
     jb = (it.get('jibun') or '').strip()
     k = f'{typ}|{lawd}|{umd}|{jb}|{norm(nm)}'
     c = cx.get(k)
@@ -126,7 +128,11 @@ def complex_of(it, typ):
 
 
 trades = read_ds('apt_trade') or read_ds('apt_trade_basic')
-for typ, tr, rt in ((0, trades, read_ds('apt_rent')), (1, read_ds('offi_trade'), read_ds('offi_rent'))):
+_rents = {ds: read_ds(ds) for ds in ('apt_rent', 'offi_trade', 'offi_rent')}
+for it in trades + [x for v in _rents.values() for x in v]:
+    lw = it.get('sggCd') or it['_lawd']
+    if lw in ('41192', '41194', '41196'): UMD_LAWD[(it.get('umdNm') or '').strip()] = lw
+for typ, tr, rt in ((0, trades, _rents['apt_rent']), (1, _rents['offi_trade'], _rents['offi_rent'])):
     for it in tr:
         c = complex_of(it, typ)
         fl = (1 if (it.get('cdealType') or '').strip() else 0) | (2 if '직거래' in (it.get('dealingGbn') or '') else 0)
@@ -140,21 +146,22 @@ print('complexes', len(cx), 'trades', sum(len(c['t']) for c in cx.values()), 're
 if not cx: sys.exit('raw/rtms 가 비어 있습니다. 먼저 tools/fetch_rtms.py 를 실행하세요.')
 
 # ---------------------------------------------------------------- 2. candidate locations from Overture
-g_d, r_d = load('division_area', ['geometry', 'subtype', 'names'])
-seoul = next(g for g, r in zip(g_d, r_d) if r['subtype'] == 'region' and r['names']['primary'] == '서울특별시')
-gus = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'county' and r['names']['primary'] in GU_CODE
-       and seoul.contains(g.point_on_surface())]
-dongs = [(g, r['names']['primary']) for g, r in zip(g_d, r_d) if r['subtype'] == 'locality' and seoul.intersects(g)]
-gu_tree = STRtree([g for g, _ in gus]); dong_tree = STRtree([g for g, _ in dongs])
+# 시군구·행정동 경계: admdongkor(raw/admdong, 통계청 SGIS) — 시군구 코드(sgg)가 실거래가 LAWD_CD 와 같다(서울·경기 모두)
+_adm = sorted((ROOT / 'raw' / 'admdong').glob('HangJeongDong_ver*.geojson'))[-1]
+dongs = []  # (geom, 행정동 이름, 시군구 코드)
+for ft in json.load(open(_adm, encoding='utf-8'))['features']:
+    pr = ft['properties']
+    if pr['sgg'] not in ALL_GU: continue
+    dongs.append((shapely.transform(shapely.geometry.shape(ft['geometry']), proj), pr['adm_nm'].split(' ')[-1], pr['sgg']))
+dong_tree = STRtree([g for g, _, _ in dongs])
 
 
 def where(pts):
     """points → (구코드, 행정동 base) per point"""
     P = shapely.points(pts)
-    gi = np.full(len(pts), -1); di = np.full(len(pts), -1)
-    a = gu_tree.query(P, predicate='within'); gi[a[0]] = a[1]
+    di = np.full(len(pts), -1)
     a = dong_tree.query(P, predicate='within'); di[a[0]] = a[1]
-    return [(GU_CODE[gus[g][1]] if g >= 0 else None, base_dong(dongs[d][1]) if d >= 0 else '') for g, d in zip(gi, di)]
+    return [(dongs[d][2], base_dong(dongs[d][1])) if d >= 0 else (None, '') for d in di]
 
 
 cands = []  # dict(nm, n, nums, x, y, gu, dong, jb, poly, src)
@@ -201,7 +208,8 @@ SRC_W = {'lu': 6, 'pl': 2, 'bd': 0}
 
 def variants(nm, umd, gu):
     n = norm(nm); out = {n}
-    for pre in (umd, base_dong(umd), SEOUL_GU.get(gu, ''), SEOUL_GU.get(gu, '')[:-1]):
+    gnm = ALL_GU.get(gu, '').split(' ')[-1]
+    for pre in (umd, base_dong(umd), gnm, gnm[:-1]):
         if pre and n.startswith(pre) and len(n) - len(pre) >= 2: out.add(n[len(pre):])
     return out
 
@@ -293,4 +301,4 @@ sz = sum(f.stat().st_size for f in (OUT / 'rtms').glob('*.bin'))
 print('rtms.bin', (OUT / 'rtms.bin').stat().st_size, 'detail', len(detail), 'files', sz, 'bytes', 'upd', upd)
 if '-v' in sys.argv:
     for c in [c for c in items if 'pos' not in c and c['typ'] == 0 and len(c['t']) > 20][:40]:
-        print('  unmatched', SEOUL_GU[c['lawd']], c['umd'], c['jibun'], c['nm'], len(c['t']))
+        print('  unmatched', ALL_GU.get(c['lawd'], c['lawd']), c['umd'], c['jibun'], c['nm'], len(c['t']))

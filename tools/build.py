@@ -332,6 +332,37 @@ idx = apt_tree.query(cent, predicate='within')
 in_apt[idx[0]] = True
 apt_id[idx[0]] = idx[1]
 apt_blds = collections.defaultdict(list)  # 단지 번호 → 단지 안 건물 바닥(단지 녹지 계산용)
+# 국가 GIS건물통합정보(raw/gis_building.parquet ← tools/build_gisbld.py, 브이월드 월간 전체본): 실제 지상층수·높이·용도·사용승인연도.
+# Overture 발자국과 겹치는 면적이 작은 쪽의 40% 넘는 것 중 가장 많이 겹치는 건물을 짝으로 삼는다
+GIS_PATH = ROOT / 'raw' / 'gis_building.parquet'
+gis_of = np.full(len(geoms), -1, np.int64); gis_n = 0
+USE_KIND = {}
+for u in ('단독주택',): USE_KIND[u] = 2
+for u in ('제1종근린생활시설', '제2종근린생활시설', '판매시설', '업무시설', '숙박시설', '위락시설', '관광휴게시설'): USE_KIND[u] = 3
+for u in ('교육연구시설', '노유자시설'): USE_KIND[u] = 4
+for u in ('문화및집회시설', '종교시설', '의료시설', '운동시설', '공공용시설', '교정및군사시설', '방송통신시설', '장례식장', '발전시설'): USE_KIND[u] = 5
+for u in ('공장', '창고시설', '위험물저장및처리시설', '자동차관련시설', '동물및식물관련시설', '분뇨.쓰레기처리시설', '자원순환관련시설'): USE_KIND[u] = 6
+def gis_kind(use, fl):
+    if use == '공동주택': return 1 if fl >= 5 else 2
+    return USE_KIND.get(use, 0)
+def gis_height(use, fl, hg):
+    per = 2.9 if use == '공동주택' else 3.2 if use == '단독주택' else 3.8
+    return float(hg) if 2.2 * fl <= hg <= 6 * fl + 8 else fl * per + 1.0
+if GIS_PATH.exists():
+    _G = pq.read_table(GIS_PATH)
+    gis_g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj_xy)
+    gis_fl = _G['floors'].to_numpy(); gis_h = _G['height'].to_numpy(); gis_use = _G['use'].to_numpy(zero_copy_only=False); gis_yr = _G['year'].to_numpy()
+    del _G
+    _bad = ~shapely.is_valid(gis_g); gis_g[_bad] = shapely.make_valid(gis_g[_bad])
+    _gv = geoms.copy(); _bad = ~shapely.is_valid(_gv); _gv[_bad] = shapely.make_valid(_gv[_bad])
+    _a, _b = STRtree(gis_g).query(_gv, predicate='intersects')
+    _ia = shapely.area(shapely.intersection(_gv[_a], gis_g[_b]))
+    _fr = _ia / np.maximum(np.minimum(shapely.area(_gv[_a]), shapely.area(gis_g[_b])), 1e-6)
+    _o = np.argsort(_ia); _k = _o[_fr[_o] > 0.4]
+    gis_of[_a[_k]] = _b[_k]  # 겹침이 큰 짝이 나중에 덮어써서 남는다
+    gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[_fr > 0.05]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
+    del _gv, _a, _b, _ia, _fr, _o, _k
+    log('gis buildings', len(gis_g), 'paired with overture', int((gis_of >= 0).sum()), 'with floors', int(((gis_of >= 0) & (gis_fl[np.maximum(gis_of, 0)] > 0)).sum()))
 apt_tw = collections.Counter()  # 단지 번호 → 아파트 동 수
 # 1층 가게 종류: 건물 안에 있는 Overture 장소의 업종 중 가장 많은 것(index.html 이 간판 색으로 씀). 건물 kind 바이트의 4~6비트.
 # 1 음식점·술집 2 카페 3 편의점 4 상점 5 병원·약국 6 미용·운동 7 은행·학원·부동산 등 서비스
@@ -422,6 +453,11 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         is_tower = (in_apt[i] and a > 220) or (numeric and a > 250) or (kind == 1 and a > 450)
         if is_tower: kind = 1
         elif kind == 1: kind = 2  # small "apartments" are 빌라
+        gj = gis_of[i]
+        if gj >= 0 and gis_fl[gj] > 0:  # 국가 건물 정보의 실제 층수·용도가 있으면 그걸 쓴다
+            fl = int(gis_fl[gj]); h = gis_height(gis_use[gj], fl, gis_h[gj]); measured = True; gis_n += 1
+            k2 = gis_kind(gis_use[gj], fl)
+            if k2: kind = k2
         if h is None or h <= 0 or h > 600:
             if fl and 0 < fl < 130:
                 h = fl * 3.0 + 1.5
@@ -471,6 +507,28 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if a > 2500 or kind == 9: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
+# GIS 에만 있는 건물(Overture 에 빠진 빌라·상가): 층수가 있고 30㎡ 넘고 Overture 건물과 겹치지 않는 것만 더한다
+ngis_add = 0
+if GIS_PATH.exists():
+    _cand = np.where(~gis_touched & (gis_fl > 0) & (shapely.area(gis_g) >= 30))[0]
+    _gs = shapely.simplify(gis_g[_cand], 0.4, preserve_topology=True)
+    _ct = shapely.centroid(_gs)
+    _hi = herit_tree.query(_ct, predicate='within')[0] if HERIT else np.array([], int)
+    _skip = np.zeros(len(_cand), bool); _skip[_hi] = True
+    _ap = apt_tree.query(_ct, predicate='within'); _apt = np.full(len(_cand), -1); _apt[_ap[0]] = _ap[1]
+    for k, (j, p) in enumerate(zip(_cand, _gs)):
+        if _skip[k] or p is None or p.geom_type != 'Polygon': continue
+        ri = big_road_tree.query(p, predicate='intersects')
+        if len(ri) and sum(_brl[q].intersection(p).length for q in ri) > 8: continue
+        ext = np.asarray(p.exterior.coords)[:-1, :2]
+        if len(ext) < 3 or len(ext) > 2000: continue
+        fl = int(gis_fl[j]); kind = gis_kind(gis_use[j], fl) or (2 if fl <= 5 else 3); h = gis_height(gis_use[j], fl, gis_h[j])
+        if h > 120 and kind != 1: kind = 8
+        c = p.centroid
+        tiles[tkey(c.x, c.y)].blds.append((h, kind, '', ext)); ngis_add += 1; nb += 1
+        if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
+    del _cand, _gs, _ct
+log('gis floors used', gis_n, 'gis-only added', ngis_add)
 log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip)
 del geoms, rows, cent
 
