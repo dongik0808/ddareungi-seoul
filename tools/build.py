@@ -133,6 +133,33 @@ del _bg
 o21 = ndimage.gaussian_filter(ndimage.grey_opening(dem_nat, size=(21, 21)), 3)
 wb = np.clip((dens - 0.12) * 4, 0, 1) * (1 - wn)
 dem = np.minimum(dem, wb * o21 + (1 - wb) * dem).astype(np.float32)
+# --- 국토지리정보원 1:5,000 수치지형도 등고선·표고점(raw/ngii_pts.npz ← tools/build_ngii_dem.py)이 있는 도엽은 그걸로 다시 만든다.
+# 건물 높이가 섞이지 않은 실제 지형이라 위의 '시가지 깎기'로 같이 뭉개지던 동네 언덕(북아현동 등)·제방이 살아난다. 도엽 경계는 100m 에 걸쳐 섞는다
+NGII = ROOT / 'raw' / 'ngii_pts.npz'
+if NGII.exists():
+    from scipy.interpolate import LinearNDInterpolator
+    _d = np.load(NGII, allow_pickle=True)
+    _px, _py, _pz = (_d['lon'] - LON0) * KX, (_d['lat'] - LAT0) * KY, _d['z'].astype(np.float64)
+    _ng = np.full(dem.shape, np.nan)
+    for _h in _d['hulls']:
+        hp = shapely.Polygon(np.column_stack([(_h[:, 0] - LON0) * KX, (_h[:, 1] - LAT0) * KY]))
+        cells = np.argwhere(raster_mask([hp]))
+        if not len(cells): continue
+        x0, y0, x1, y1 = hp.buffer(300).bounds
+        sel = (_px > x0) & (_px < x1) & (_py > y0) & (_py < y1)
+        f = LinearNDInterpolator(np.column_stack([_px[sel], _py[sel]]), _pz[sel])
+        v = f(XMIN + cells[:, 1] * STEP, YMIN + cells[:, 0] * STEP)
+        cur = _ng[cells[:, 0], cells[:, 1]]
+        _ng[cells[:, 0], cells[:, 1]] = np.where(np.isnan(cur), v, np.where(np.isnan(v), cur, (cur + v) / 2))
+    _ok = ~np.isnan(_ng)
+    if _ok.any():
+        _fill = np.where(_ok, _ng, dem)
+        _ng = ndimage.gaussian_filter(_fill, 0.7)  # 삼각망 각진 면을 살짝 고름
+        _w = np.clip(ndimage.distance_transform_edt(_ok) / 5.0, 0, 1)  # 경계에서 5칸(100m) 안쪽으로 섞기
+        _diff = (_ng - dem)[_ok]
+        dem = (_w * _ng + (1 - _w) * dem).astype(np.float32)
+        log('ngii dem cells', int(_ok.sum()), 'mean diff', round(float(_diff.mean()), 1), 'abs', round(float(np.abs(_diff).mean()), 1))
+    del _d, _px, _py, _pz, _ng, _ok
 log('dem range', dem.min(), dem.max(), 'natural share', natural.mean())
 
 def H(x, y):

@@ -52,6 +52,9 @@
   원본 건물은 build.py `LM_SKIP`(무게중심 좌표 12m 안, 2000㎡ 이상)으로 빼고, 위치·방향은 원본 발자국에서 잰 값.
 - 단지 녹지(면 kind 21)·주차장(22): build.py 가 아파트 단지 경계(`apt_polys`)에서 동 둘레 5m·단지 안 도로(폭/2+보도)·주차장(Overture infrastructure parking 면)을 뺀 나머지를 잔디로.
   index.html 은 바닥 마스크 B 채널(비트 8)로 단지 녹지를 알아 `buildTrees()` 에서 조경수를 촘촘히(타일당 최대 2800그루) 심는다.
+- 지형 보강(국토지리정보원 1:5,000 수치지형도 Ver2.0 SHP): 국토정보플랫폼 '수치지도'에서 도엽별 zip 을 `raw/dem5/` 에 두고 `tools/build_ngii_dem.py` →
+  `raw/ngii_pts.npz`(등고선 N3L_F0010000 필드[1]·표고점 N3P_F0020000 필드[0], EPSG:5186, 5m 간격 점 + 도엽 볼록 껍질). build.py 가 도엽마다 삼각망(LinearND)으로
+  20m 격자를 다시 만들어 기존 지형에 100m 걸쳐 섞는다(시가지 깎기로 뭉개진 동네 언덕·제방 복원). '공개DEM'(90m)은 기존보다 거칠어 안 씀.
 - 지형: `H(x,y)` 는 지형 메시와 같은 삼각형 보간. 원 DEM(SRTM 계열)에 건물 옥상 높이가 섞여 있어 build.py 에서 시가지만 grey opening 으로 깎음.
 - 먼 경관은 overview.jpg 를 입힌 저해상도 전체 지형 메시, 로드된 타일 영역은 마스크 텍스처로 discard.
 - 화면 톤: 밝은 지도 앱 스타일(흰 카드 + 옅은 그림자, 강조색 따릉이 초록). 글꼴은 Pretendard(OFL, jsDelivr 가변 woff2 2MB) 하나.
