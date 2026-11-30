@@ -508,8 +508,11 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         elif lab:
             tiles[tk].pts.append((11, lab, c.x, c.y, min(65535, int(h * 10))))
 # GIS 에만 있는 건물(Overture 에 빠진 빌라·상가): 층수가 있고 30㎡ 넘고 Overture 건물과 겹치지 않는 것만 더한다
-ngis_add = 0
+ngis_add = ngis_road = 0
 if GIS_PATH.exists():
+    # 모든 차도·골목(cls≤10, 지면)과 3m 넘게 겹치는 건물은 넣지 않는다(단지 진입로·골목 위에 얹히던 문제)
+    _arl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 10 and not (fl & 3) and len(pts) >= 2]
+    _art = STRtree(_arl)
     _cand = np.where(~gis_touched & (gis_fl > 0) & (shapely.area(gis_g) >= 30))[0]
     _gs = shapely.simplify(gis_g[_cand], 0.4, preserve_topology=True)
     _ct = shapely.centroid(_gs)
@@ -518,8 +521,8 @@ if GIS_PATH.exists():
     _ap = apt_tree.query(_ct, predicate='within'); _apt = np.full(len(_cand), -1); _apt[_ap[0]] = _ap[1]
     for k, (j, p) in enumerate(zip(_cand, _gs)):
         if _skip[k] or p is None or p.geom_type != 'Polygon': continue
-        ri = big_road_tree.query(p, predicate='intersects')
-        if len(ri) and sum(_brl[q].intersection(p).length for q in ri) > 8: continue
+        ri = _art.query(p, predicate='intersects')
+        if len(ri) and sum(_arl[q].intersection(p).length for q in ri) > 3: ngis_road += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
         if len(ext) < 3 or len(ext) > 2000: continue
         fl = int(gis_fl[j]); kind = gis_kind(gis_use[j], fl) or (2 if fl <= 5 else 3); h = gis_height(gis_use[j], fl, gis_h[j])
@@ -527,8 +530,8 @@ if GIS_PATH.exists():
         c = p.centroid
         tiles[tkey(c.x, c.y)].blds.append((h, kind, '', ext)); ngis_add += 1; nb += 1
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
-    del _cand, _gs, _ct
-log('gis floors used', gis_n, 'gis-only added', ngis_add)
+    del _cand, _gs, _ct, _arl, _art
+log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road)
 log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip)
 del geoms, rows, cent
 
