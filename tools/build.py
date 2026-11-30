@@ -615,7 +615,33 @@ for t in tiles.values():
     for cls, fl, nm, pts, z in t.roads:
         if cls in RWB and len(pts) >= 2: rl.append(shapely.LineString(pts)); rw.append(RWB[cls] / 2 + (2.5 if cls <= 10 else 0.8))  # 차로 옆 보도·연석
 rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
-ngreen, agreen = 0, 0.0
+# K-apt 지상·지하 주차대수(raw/kapt ← tools/fetch_kapt.py)로 단지마다 지상주차 비율. 단지 지번 → GIS 필지 건물 무게중심 → 그 점을 품은 단지 경계
+APT_GROUND = {}  # 단지 경계 번호 → (지상 비율, 지상 주차대수)
+_kd = ROOT / 'raw' / 'kapt'
+if (_kd / 'list.json').exists() and GIS_PATH.exists():
+    _P = pq.read_table(GIS_PATH, columns=['pnu', 'ldong'])
+    _cc = shapely.get_coordinates(shapely.centroid(gis_g))
+    jbxy = {}
+    for (pnu, ld), (x, y) in zip(zip(_P['pnu'].to_pylist(), _P['ldong'].to_pylist()), _cc):
+        if pnu and len(pnu) == 19 and pnu[10] == '1':
+            bon, bu = int(pnu[11:15]), int(pnu[15:19]); jbxy.setdefault((pnu[:5], ld, f'{bon}' if bu == 0 else f'{bon}-{bu}'), (x, y))
+    del _P, _cc
+    for sgg, items in json.loads((_kd / 'list.json').read_text(encoding='utf-8')).items():
+        for it in items:
+            fn = _kd / f"{it['kaptCode']}.json"
+            if not fn.exists(): continue
+            d = json.loads(fn.read_text(encoding='utf-8')); B_, D_ = d.get('bass') or {}, d.get('dtl') or {}
+            pg, pu = int(float(D_.get('kaptdPcnt') or 0)), int(float(D_.get('kaptdPcntu') or 0))
+            if pg + pu <= 0: continue
+            umd = (it.get('as3') or '').strip()
+            m = re.search(re.escape(umd) + r'\s+(\d+(?:-\d+)?)', B_.get('kaptAddr') or '') if umd else None
+            xy = jbxy.get(((B_.get('bjdCode') or sgg)[:5], umd, m.group(1))) if m else None
+            if not xy: continue
+            hit = apt_tree.query(shapely.Point(xy), predicate='within')
+            for ai in hit: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
+    del jbxy
+    log('kapt parking linked to complexes', len(APT_GROUND), 'mostly ground', sum(1 for v in APT_GROUND.values() if v[0] >= 0.5))
+ngreen, agreen, nlot = 0, 0.0, 0
 for ai, cpoly in enumerate(apt_polys):
     inner = cpoly.buffer(-2.5)
     if inner.is_empty: continue
@@ -628,8 +654,18 @@ for ai, cpoly in enumerate(apt_polys):
     gr = inner.difference(shapely.union_all(cut)) if cut else inner
     gr = gr.buffer(-0.6).buffer(0.6)  # 실오라기 같은 틈 정리
     if gr.is_empty: continue
+    gnd = APT_GROUND.get(ai)
+    if gnd and gnd[0] >= 0.3 and len(ri):
+        # 지상주차가 많은 단지(2000년대 초반까지 흔함): 단지 안 길 양옆을 지상주차 칸(폭 5.5m)으로. 칸 면적은 대당 12.5㎡ 로 지상 대수만큼까지
+        lots = shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5, cap_style='flat')).intersection(gr)
+        need = gnd[1] * 12.5
+        if not lots.is_empty and lots.area > need * 1.3:  # 필요한 것보다 훨씬 넓으면 비율만큼 줄인다(길에서 가까운 쪽 우선)
+            lots = shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5 * min(1, need / lots.area * 1.3), cap_style='flat')).intersection(gr)
+        if not lots.is_empty and lots.area > 30:
+            add_area(lots, 22); gr = gr.difference(lots).buffer(-0.6).buffer(0.6); nlot += 1
+            if gr.is_empty: continue
     add_area(gr, 21); ngreen += 1; agreen += gr.area
-log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots))
+log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot)
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}

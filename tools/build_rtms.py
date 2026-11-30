@@ -288,6 +288,43 @@ for c in cx.values():
 n_t = lambda f: sum(len(c['t']) for c in cx.values() if f(c))
 print('match', dict(stat), f"trade coverage {n_t(lambda c: 'pos' in c) / max(1, n_t(lambda c: True)):.0%}")
 
+# ---------------------------------------------------------------- 3b. 공동주택관리정보(K-apt, raw/kapt ← tools/fetch_kapt.py)
+# 단지 기본·상세 정보를 지번(시군구·법정동·지번) → 같은 동 안 이름 비슷한 단지 순으로 실거래가 아파트 단지에 붙인다.
+# 출력 rtms.bin 'k': {단지 id: [세대수, 동수, 최고층, 지상주차, 지하주차, 사용승인 YYYYMM, 난방, 시공사, 전기차충전기, 지하철역, 역 도보시간]}
+KAPT = {}
+_kd = ROOT / 'raw' / 'kapt'
+if (_kd / 'list.json').exists():
+    _lst = json.loads((_kd / 'list.json').read_text(encoding='utf-8'))
+    _by_jb, _by_umd = {}, collections.defaultdict(list)
+    for c in cx.values():
+        if c['typ'] == 0:
+            _by_jb.setdefault((c['lawd'], c['umd'], c['jibun']), c); _by_umd[(c['lawd'], c['umd'])].append(c)
+    ik = lambda v: int(float(v)) if v not in (None, '') else 0
+    stat_k = collections.Counter()
+    for sgg, items in _lst.items():
+        for it in items:
+            fn = _kd / f"{it['kaptCode']}.json"
+            if not fn.exists(): continue
+            d = json.loads(fn.read_text(encoding='utf-8')); B, Dt = d.get('bass') or {}, d.get('dtl') or {}
+            umd = (it.get('as4') or it.get('as3') or '').strip() if not (it.get('as3') or '').endswith(('동', '가')) else it['as3'].strip()
+            lawd = (B.get('bjdCode') or it.get('bjdCode') or sgg)[:5]
+            m = re.search(re.escape(umd) + r'\s+(산\s*)?(\d+(?:-\d+)?)', B.get('kaptAddr') or '') if umd else None
+            c = _by_jb.get((lawd, umd, m.group(2))) if m and not m.group(1) else None
+            how = 'jb'
+            if c is None:  # 같은 동, 이름이 가장 비슷한 단지
+                kn = norm(B.get('kaptName') or it.get('kaptName')); best, bs = None, 0.0
+                for q in _by_umd.get((lawd, umd), ()):
+                    sc = dice(kn, norm(q['nm'])) if kn and norm(q['nm']) else 0
+                    if sc > bs: best, bs = q, sc
+                c = best if bs >= 0.55 else None; how = 'nm'
+            if c is None: stat_k['none'] += 1; continue
+            stat_k[how] += 1
+            ud = str(B.get('kaptUsedate') or '')
+            KAPT[id(c)] = [ik(B.get('kaptdaCnt') or B.get('hoCnt')), ik(B.get('kaptDongCnt')), ik(B.get('kaptTopFloor')), ik(Dt.get('kaptdPcnt')), ik(Dt.get('kaptdPcntu')),
+                           int(ud[:6]) if ud[:6].isdigit() else 0, (B.get('codeHeatNm') or '').strip(), (B.get('kaptBcompany') or '').strip(),
+                           ik(Dt.get('groundElChargerCnt')) + ik(Dt.get('undergroundElChargerCnt')), (Dt.get('subwayStation') or '').strip(), (Dt.get('kaptdWtimesub') or '').strip()]
+    print('kapt matched', dict(stat_k), 'with parking', sum(1 for v in KAPT.values() if v[3] or v[4]))
+
 # ---------------------------------------------------------------- 4. summaries + output
 last = max((t[0] for c in cx.values() for t in c['t'] + c['r']), default=0)
 
@@ -307,7 +344,7 @@ def summary(c):
 
 OUT.joinpath('rtms').mkdir(exist_ok=True)
 items = sorted(cx.values(), key=lambda c: (c['lawd'], c['umd'], c['nm']))
-index, polys, detail = [], {}, collections.defaultdict(dict)
+index, polys, detail, kapt_out = [], {}, collections.defaultdict(dict), {}
 for i, c in enumerate(items):
     cid = i + 1
     rep, rp, py, js, n12, rym = summary(c)
@@ -315,10 +352,11 @@ for i, c in enumerate(items):
     index.append([cid, c['nm'], round(p['x']) if p else None, round(p['y']) if p else None, c['lawd'], c['umd'], c['by'], c['typ'],
                   rep, rp, py, js, n12, c.get('how', ''), rym])
     if p and p.get('poly'): polys[cid] = p['poly']
+    if id(c) in KAPT: kapt_out[cid] = KAPT[id(c)]
     detail[c['lawd']][cid] = {'t': sorted(c['t']), 'r': sorted(c['r'])}
 upd = f'{2000 + last // 12}{last % 12 + 1:02d}'
 with gzip.open(OUT / 'rtms.bin', 'wb', 9) as f:
-    f.write(json.dumps({'upd': upd, 'c': index, 'poly': polys}, ensure_ascii=False, separators=(',', ':')).encode())
+    f.write(json.dumps({'upd': upd, 'c': index, 'poly': polys, 'k': kapt_out}, ensure_ascii=False, separators=(',', ':')).encode())
 for lawd, d in detail.items():
     with gzip.open(OUT / 'rtms' / f'{lawd}.bin', 'wb', 9) as f:
         f.write(json.dumps(d, separators=(',', ':')).encode())

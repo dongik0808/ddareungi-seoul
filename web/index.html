@@ -2702,6 +2702,8 @@ function indexRT(d) {
   const upd = +d.upd; RT = { upd: d.upd, last: (Math.floor(upd / 100) - 2000) * 12 + upd % 100 - 1, list: [], byId: new Map() };
   for (const a of d.c) {
     const c = { id: a[0], n: a[1], x: a[2], y: a[3], gu: a[4], umd: a[5], by: a[6], typ: a[7], rep: a[8], rp: a[9], py: a[10], js: a[11], n12: a[12], how: a[13], rym: a[14] };
+    const ka = d.k && d.k[c.id]; // K-apt: [세대, 동수, 최고층, 지상주차, 지하주차, 사용승인 YYYYMM, 난방, 시공사, 전기차충전기, 지하철역, 역 도보]
+    if (ka) c.k = { hh: ka[0], dong: ka[1], top: ka[2], pg: ka[3], pu: ka[4], use: ka[5], heat: ka[6], bld: ka[7], ev: ka[8], sub: ka[9], wsub: ka[10] };
     const pr = d.poly && d.poly[c.id];
     if (pr) {
       c.poly = Float32Array.from(pr); c.bb = [Infinity, Infinity, -Infinity, -Infinity];
@@ -2881,6 +2883,8 @@ function favRT(f) {
   if (bs < 35) best = rtAt(f.x, f.y);
   return (f._rt = best || null);
 }
+// 주차: 세대당 대수와 지하 비율. 지상·지하 합이 0 이면 정보 없음
+const kPark = (c) => { const k = c && c.k; if (!k || !(k.pg + k.pu) || !k.hh) return null; return { per: (k.pg + k.pu) / k.hh, under: Math.round(k.pu / (k.pg + k.pu) * 100), all: k.pg + k.pu }; };
 const favAge = (c) => c && c.by ? new Date().getFullYear() - c.by + 1 : 0;
 const favJr = (c) => c && c.rp && c.js ? Math.round(c.js / c.rp * 100) : 0;
 function nearestApt(x, y, r = 350) { let best = null, bd = r; for (const e of SEARCH) if (e[1] === 'apt') { const d = Math.hypot(e[2] - x, e[3] - y); if (d < bd) { bd = d; best = e; } } return best; }
@@ -2932,16 +2936,16 @@ function renderFavs() {
   const arr = [...FAVS].sort((a, b) => favSort === 'star' ? b.star - a.star || b.t - a.t : favSort === 'sub' ? ((a.walk && a.walk.sub ? a.walk.sub[1] : 99) - (b.walk && b.walk.sub ? b.walk.sub[1] : 99))
     : favSort === 'price' ? rv(a, 'rp') - rv(b, 'rp') : favSort === 'py' ? rv(a, 'py') - rv(b, 'py') : b.t - a.t);
   if (arr.length >= 2 && RT) { // 한눈에 비교: 단지 | 평형 | 매매 | 3.3㎡당 | 전세가율 | 연차 | 역 도보. 가장 좋은 값(싼 값·높은 전세가율·짧은 도보·새 아파트)을 초록으로
-    const rows = arr.map((f) => { const c = favRT(f); return { f, c, rp: c && c.rp, py: c && c.py, jr: favJr(c), age: favAge(c), wk: f.walk && f.walk.sub ? f.walk.sub[1] : 0 }; });
+    const rows = arr.map((f) => { const c = favRT(f), pk = kPark(c); return { f, c, rp: c && c.rp, py: c && c.py, jr: favJr(c), age: favAge(c), wk: f.walk && f.walk.sub ? f.walk.sub[1] : 0, hh: c && c.k ? c.k.hh : 0, pk: pk ? Math.round(pk.per * 100) / 100 : 0 }; });
     const pick = (k, lo) => { const v = rows.map((q) => q[k]).filter((x) => x > 0); return v.length > 1 ? (lo ? Math.min(...v) : Math.max(...v)) : null; };
-    const B = { rp: pick('rp', true), py: pick('py', true), age: pick('age', true), wk: pick('wk', true) }; // 전세가율은 높을수록 위험(깡통전세)이라 '좋은 값'으로 안 칠하고 80% 넘으면 주의색
+    const B = { rp: pick('rp', true), py: pick('py', true), age: pick('age', true), wk: pick('wk', true), hh: pick('hh', false), pk: pick('pk', false) }; // 전세가율은 높을수록 위험(깡통전세)이라 '좋은 값'으로 안 칠하고 80% 넘으면 주의색
     const box = document.createElement('div'); box.id = 'favCmp';
     const tb = document.createElement('table'), hd = tb.insertRow();
-    for (const t of ['단지', '평형', '최근 매매', '3.3㎡당', '전세가율', '연차', '역 도보']) { const th = document.createElement('th'); th.textContent = t; hd.append(th); }
+    for (const t of ['단지', '평형', '최근 매매', '3.3㎡당', '전세가율', '연차', '세대', '주차/세대', '역 도보']) { const th = document.createElement('th'); th.textContent = t; hd.append(th); }
     for (const q of rows) {
       const tr = tb.insertRow(), cell = (txt, k) => { const td = tr.insertCell(); td.textContent = txt; if (k && B[k] != null && q[k] === B[k]) td.className = 'best'; };
       cell(q.f.name); cell(q.c ? `${q.c.rep}㎡` : '-');
-      cell(q.rp ? fmtWon(q.rp) : '-', 'rp'); cell(q.py ? fmtWon(q.py) : '-', 'py'); cell(q.jr ? q.jr + '%' : '-'); if (q.jr >= 80) tr.cells[tr.cells.length - 1].className = 'warn'; cell(q.age ? q.age + '년' : '-', 'age'); cell(q.wk ? q.wk + '분' : '-', 'wk');
+      cell(q.rp ? fmtWon(q.rp) : '-', 'rp'); cell(q.py ? fmtWon(q.py) : '-', 'py'); cell(q.jr ? q.jr + '%' : '-'); if (q.jr >= 80) tr.cells[tr.cells.length - 1].className = 'warn'; cell(q.age ? q.age + '년' : '-', 'age'); cell(q.hh ? q.hh.toLocaleString() : '-', 'hh'); cell(q.pk ? q.pk.toFixed(2) + '대' : '-', 'pk'); cell(q.wk ? q.wk + '분' : '-', 'wk');
     }
     box.append(tb); top.append(box);
   }
@@ -2959,7 +2963,8 @@ function renderFavs() {
       box(`최근 매매 · ${c.rep}㎡`, c.rp ? fmtWon(c.rp) : '-', c.rym ? ymStr(c.rym) : '거래 없음');
       box('3.3㎡당', c.py ? fmtWon(c.py) : '-', `최근 1년 ${c.n12}건`);
       box('전세 중위', c.js ? fmtWon(c.js) : '-', favJr(c) ? `전세가율 ${favJr(c)}%${favJr(c) >= 80 ? ' · 높음' : ''}` : ''); if (favJr(c) >= 80) fp.lastChild.lastChild.className = 'warn';
-      box('준공', c.by ? `${c.by}년` : '-', c.by ? `${favAge(c)}년차` : '');
+      const pk = kPark(c);
+      box('준공', c.by ? `${c.by}년` : '-', [c.by ? `${favAge(c)}년차` : '', c.k && c.k.hh ? `${c.k.hh.toLocaleString()}세대` : '', pk ? `주차 ${pk.per.toFixed(1)}대` : ''].filter(Boolean).join(' · '));
     } else { fp.className = 'fp none'; fp.textContent = RT ? '이 단지의 실거래가를 찾지 못했어요' : '실거래가 데이터를 불러오는 중…'; }
     const fw = document.createElement('div'); fw.className = 'fw';
     if (!f.walk) { fw.textContent = '역·학교까지 걷는 시간 계산 중…'; }
@@ -3044,6 +3049,12 @@ function renderImj() {
   const el = $('imj'), det = (rtDet.get(c.gu) || {})[c.id];
   const age = c.by ? `${c.by}년 준공 · ${new Date().getFullYear() - c.by + 1}년차` : '';
   let h = `<div class="ih"><div><div class="in">${esc(c.n)}</div><div class="is">${c.typ ? '오피스텔' : '아파트'}${age ? ' · ' + age : ''} · ${esc(GU_NAME[c.gu] || '')} ${esc(c.umd)}</div></div><button class="x" id="imjX" aria-label="임장 카드 닫기">✕</button></div>`;
+  if (c.k) { // 단지 개요(K-apt 공동주택관리정보)
+    const k = c.k, pk = kPark(c), bits = [];
+    if (k.hh) bits.push(`${k.hh.toLocaleString()}세대`); if (k.dong) bits.push(`${k.dong}개동`); if (k.top) bits.push(`최고 ${k.top}층`);
+    if (pk) bits.push(`주차 세대당 ${pk.per.toFixed(2)}대 (지하 ${pk.under}%)`); if (k.heat) bits.push(k.heat); if (k.bld) bits.push(`시공 ${k.bld}`); if (k.ev) bits.push(`전기차 충전 ${k.ev}기`);
+    if (bits.length) h += `<div class="is">${bits.map(esc).join(' · ')}</div>`;
+  }
   const sib = rtSiblings(c).filter((o) => o.rp || o.js);
   if (sib.length) h += `<div class="areas sib">${[c, ...sib].slice(0, 6).map((o) => `<button data-sib="${o.id}" class="${o === c ? 'on' : ''}">${esc(o.n)}</button>`).join('')}</div>`;
   imj.chart = null;
