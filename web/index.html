@@ -89,6 +89,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .fav { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
 .fav .fh { display: flex; justify-content: space-between; gap: 8px; align-items: start; } .fav .fn { font-weight: 800; font-size: 16px; letter-spacing: -.02em; } .fav .fd { font-size: 11.5px; color: var(--muted); }
 .fav .st { display: flex; gap: 1px; } .fav .st button { border: 0; background: none; font-size: 18px; line-height: 1; padding: 0 1px; color: #d5d9de; } .fav .st button.on { color: #f5b400; }
+.fav .fp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .fav .fp div { background: var(--soft); border-radius: 8px; padding: 5px 7px; min-width: 0; }
+.fav .fp small { display: block; font-size: 10.5px; color: var(--muted); } .fav .fp b { font-size: 14px; font-weight: 700; white-space: nowrap; } .fav .fp i { display: block; font-style: normal; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav .fp.none { display: block; font-size: 12px; color: var(--muted); }
+#favCmp { overflow-x: auto; } #favCmp table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+#favCmp th { font-size: 11px; font-weight: 600; color: var(--muted); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); } #favCmp th:first-child, #favCmp td:first-child { text-align: left; }
+#favCmp td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; } #favCmp td:first-child { font-weight: 700; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+#favCmp td.best { color: var(--ddr); font-weight: 800; } #favCmp td.warn, .fav .fp i.warn { color: var(--amber); font-weight: 700; }
 .fav .fw { font-size: 12px; color: var(--paper-2); display: flex; flex-wrap: wrap; gap: 4px 12px; } .fav .fw span { white-space: nowrap; } .fav .fw i { font-style: normal; color: var(--muted); }
 .fav textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: var(--soft); color: var(--paper); user-select: text; -webkit-user-select: text; }
 .fav .row .btn { padding: 5px 10px; font-size: 12px; } .fav .row .del { margin-left: auto; color: var(--red); }
@@ -2857,7 +2864,25 @@ function clearIso() { ISO.on = false; ISO.cv = null; ISO.sum = null; renderIso()
 // ------------------------------------------------------------------ 관심 단지: 단지에 별표·별점·메모. 이 브라우저(localStorage 'favs')에만 저장된다
 // 단지 = search.bin 의 'apt' 항목(이름·대표점). 저장할 때 도보 생활권 계산으로 역·초등학교·마트·공원까지 걷는 시간을 재 둔다(f.walk, 비교용)
 let FAVS = store.get('favs', []);
-const saveFavs = () => store.set('favs', FAVS.map(({ lb, ...f }) => f));
+const saveFavs = () => store.set('favs', FAVS.map(({ lb, _rt, ...f }) => f));
+// 관심 단지 → 실거래가 단지(RT): 350m 안에서 이름이 가장 비슷한 아파트(이름 같으면 거리 무시하고 그 단지), 없으면 그 자리 단지 경계
+const nrm = (t) => (t || '').replace(/아파트|\s|[()·.,-]/g, '').toLowerCase();
+const bigr = (t) => { const o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o.size ? o : new Set([t]); };
+const dice2 = (a, b) => { const A = bigr(a), B = bigr(b); let k = 0; for (const x of A) if (B.has(x)) k++; return 2 * k / (A.size + B.size); };
+function favRT(f) {
+  if (!RT) return null;
+  if (f._rt !== undefined) return f._rt;
+  const n = nrm(f.name); let best = null, bs = 0;
+  for (const [d, c] of rtNear(f.x, f.y, 350)) {
+    if (!(c.rp || c.js)) continue;
+    const sc = dice2(n, nrm(c.n)) * 100 - d / 25 + (c.typ ? -15 : 0) + Math.min(5, c.n12 / 10);
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  if (bs < 35) best = rtAt(f.x, f.y);
+  return (f._rt = best || null);
+}
+const favAge = (c) => c && c.by ? new Date().getFullYear() - c.by + 1 : 0;
+const favJr = (c) => c && c.rp && c.js ? Math.round(c.js / c.rp * 100) : 0;
 function nearestApt(x, y, r = 350) { let best = null, bd = r; for (const e of SEARCH) if (e[1] === 'apt') { const d = Math.hypot(e[2] - x, e[3] - y); if (d < bd) { bd = d; best = e; } } return best; }
 const favKey = (e) => e[0] + '@' + Math.round(e[2] / 20) + ',' + Math.round(e[3] / 20);
 const favOf = (e) => FAVS.find((f) => f.k === favKey(e));
@@ -2897,13 +2922,29 @@ function renderFavs() {
   if (FAVS.length) {
     const tools = document.createElement('div'); tools.className = 'tools'; tools.append(`${FAVS.length}곳 · 정렬`);
     const seg = document.createElement('div'); seg.className = 'seg';
-    for (const [v, lb] of [['t', '저장순'], ['star', '별점순'], ['sub', '역 가까운 순']]) { const b = document.createElement('button'); b.textContent = lb; if (favSort === v) b.className = 'on'; b.onclick = () => { favSort = v; renderFavs(); }; seg.append(b); }
+    for (const [v, lb] of [['t', '저장순'], ['star', '별점순'], ['price', '매매가순'], ['py', '평당가순'], ['sub', '역 가까운 순']]) { const b = document.createElement('button'); b.textContent = lb; if (favSort === v) b.className = 'on'; b.onclick = () => { favSort = v; renderFavs(); }; seg.append(b); }
     const cp = document.createElement('button'); cp.className = 'btn'; cp.textContent = '메모 전체 복사';
-    cp.onclick = () => { const txt = FAVS.map((f) => `★${'★'.repeat(Math.max(0, f.star - 1))} ${f.name} (${f.dong})\n${WALK_KEYS.map(([ic, , key]) => f.walk && f.walk[key] ? `${ic} ${f.walk[key][0]} ${f.walk[key][1]}분` : '').filter(Boolean).join(' · ')}\n${f.memo || ''}`.trim()).join('\n\n');
+    cp.onclick = () => { const txt = FAVS.map((f) => { const c = favRT(f); return `${f.star ? '★'.repeat(f.star) + ' ' : ''}${f.name} (${f.dong})\n${c && c.rp ? `매매 ${fmtWon(c.rp)}(${c.rep}㎡) · 3.3㎡당 ${c.py ? fmtWon(c.py) : '-'} · 전세가율 ${favJr(c) || '-'}% · ${c.by || '-'}년 준공\n` : ''}${WALK_KEYS.map(([ic, , key]) => f.walk && f.walk[key] ? `${ic} ${f.walk[key][0]} ${f.walk[key][1]}분` : '').filter(Boolean).join(' · ')}\n${f.memo || ''}`.trim(); }).join('\n\n');
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('관심 단지 메모를 복사했어요', '메신저·메모장에 붙여 넣으세요'), () => toast('복사하지 못했어요')); };
     tools.append(seg, cp); top.append(tools);
   }
-  const arr = [...FAVS].sort((a, b) => favSort === 'star' ? b.star - a.star || b.t - a.t : favSort === 'sub' ? ((a.walk && a.walk.sub ? a.walk.sub[1] : 99) - (b.walk && b.walk.sub ? b.walk.sub[1] : 99)) : b.t - a.t);
+  const rv = (f, k) => { const c = favRT(f); return c && c[k] ? c[k] : 1e12; };
+  const arr = [...FAVS].sort((a, b) => favSort === 'star' ? b.star - a.star || b.t - a.t : favSort === 'sub' ? ((a.walk && a.walk.sub ? a.walk.sub[1] : 99) - (b.walk && b.walk.sub ? b.walk.sub[1] : 99))
+    : favSort === 'price' ? rv(a, 'rp') - rv(b, 'rp') : favSort === 'py' ? rv(a, 'py') - rv(b, 'py') : b.t - a.t);
+  if (arr.length >= 2 && RT) { // 한눈에 비교: 단지 | 평형 | 매매 | 3.3㎡당 | 전세가율 | 연차 | 역 도보. 가장 좋은 값(싼 값·높은 전세가율·짧은 도보·새 아파트)을 초록으로
+    const rows = arr.map((f) => { const c = favRT(f); return { f, c, rp: c && c.rp, py: c && c.py, jr: favJr(c), age: favAge(c), wk: f.walk && f.walk.sub ? f.walk.sub[1] : 0 }; });
+    const pick = (k, lo) => { const v = rows.map((q) => q[k]).filter((x) => x > 0); return v.length > 1 ? (lo ? Math.min(...v) : Math.max(...v)) : null; };
+    const B = { rp: pick('rp', true), py: pick('py', true), age: pick('age', true), wk: pick('wk', true) }; // 전세가율은 높을수록 위험(깡통전세)이라 '좋은 값'으로 안 칠하고 80% 넘으면 주의색
+    const box = document.createElement('div'); box.id = 'favCmp';
+    const tb = document.createElement('table'), hd = tb.insertRow();
+    for (const t of ['단지', '평형', '최근 매매', '3.3㎡당', '전세가율', '연차', '역 도보']) { const th = document.createElement('th'); th.textContent = t; hd.append(th); }
+    for (const q of rows) {
+      const tr = tb.insertRow(), cell = (txt, k) => { const td = tr.insertCell(); td.textContent = txt; if (k && B[k] != null && q[k] === B[k]) td.className = 'best'; };
+      cell(q.f.name); cell(q.c ? `${q.c.rep}㎡` : '-');
+      cell(q.rp ? fmtWon(q.rp) : '-', 'rp'); cell(q.py ? fmtWon(q.py) : '-', 'py'); cell(q.jr ? q.jr + '%' : '-'); if (q.jr >= 80) tr.cells[tr.cells.length - 1].className = 'warn'; cell(q.age ? q.age + '년' : '-', 'age'); cell(q.wk ? q.wk + '분' : '-', 'wk');
+    }
+    box.append(tb); top.append(box);
+  }
   if (!arr.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '아직 저장한 단지가 없어요. 단지 근처에서 저장하면 역·학교까지 걷는 시간과 메모를 모아 볼 수 있어요.'; list.append(e); }
   for (const f of arr) {
     const card = document.createElement('div'); card.className = 'fav';
@@ -2912,6 +2953,14 @@ function renderFavs() {
     const st = document.createElement('div'); st.className = 'st'; st.setAttribute('aria-label', '별점');
     for (let i = 1; i <= 5; i++) { const b = document.createElement('button'); b.textContent = '★'; b.setAttribute('aria-label', `별 ${i}개`); if (i <= f.star) b.className = 'on'; b.onclick = () => { f.star = f.star === i ? 0 : i; saveFavs(); renderFavs(); }; st.append(b); }
     fh.append(t, st);
+    const c = favRT(f), fp = document.createElement('div'); fp.className = 'fp';
+    if (c && (c.rp || c.js)) {
+      const box = (k, v, sub) => { const d = document.createElement('div'), s1 = document.createElement('small'), b1 = document.createElement('b'), i1 = document.createElement('i'); s1.textContent = k; b1.textContent = v; i1.textContent = sub; d.append(s1, b1, i1); fp.append(d); };
+      box(`최근 매매 · ${c.rep}㎡`, c.rp ? fmtWon(c.rp) : '-', c.rym ? ymStr(c.rym) : '거래 없음');
+      box('3.3㎡당', c.py ? fmtWon(c.py) : '-', `최근 1년 ${c.n12}건`);
+      box('전세 중위', c.js ? fmtWon(c.js) : '-', favJr(c) ? `전세가율 ${favJr(c)}%${favJr(c) >= 80 ? ' · 높음' : ''}` : ''); if (favJr(c) >= 80) fp.lastChild.lastChild.className = 'warn';
+      box('준공', c.by ? `${c.by}년` : '-', c.by ? `${favAge(c)}년차` : '');
+    } else { fp.className = 'fp none'; fp.textContent = RT ? '이 단지의 실거래가를 찾지 못했어요' : '실거래가 데이터를 불러오는 중…'; }
     const fw = document.createElement('div'); fw.className = 'fw';
     if (!f.walk) { fw.textContent = '역·학교까지 걷는 시간 계산 중…'; }
     else for (const [ic, lb, key] of WALK_KEYS) { const sp = document.createElement('span'); const v = f.walk[key]; sp.append(`${ic} `); if (v) { sp.append(v[0] + ' '); const i = document.createElement('i'); i.textContent = `도보 ${v[1]}분`; sp.append(i); } else { const i = document.createElement('i'); i.textContent = `${lb} 15분 밖`; sp.append(i); } fw.append(sp); }
@@ -2922,9 +2971,10 @@ function renderFavs() {
     mk('여기로 이동', 'pri', () => { closeOv(); teleport(f.x, f.y); toast(f.name); });
     mk('도보 생활권', '', () => { closeOv(); showIso(f.x, f.y, f.name); });
     mk('길찾기', '', () => { closeOv(); setRouteDest(f.x, f.y, f.name); });
+    if (c) mk('시세 카드', '', () => { closeOv(); openImj(c, true); });
     const [lat, lon] = toLatLon(f.x, f.y); const rv = document.createElement('a'); rv.className = 'btn'; rv.target = '_blank'; rv.rel = 'noopener'; rv.textContent = '로드뷰'; rv.href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`; row.append(rv);
     mk('삭제', 'del', () => { if (f.memo && !confirm(`${f.name} 메모도 함께 지워져요. 삭제할까요?`)) return; FAVS = FAVS.filter((g) => g !== f); saveFavs(); renderFavs(); });
-    card.append(fh, fw, ta, row); list.append(card);
+    card.append(fh, fp, fw, ta, row); list.append(card);
   }
   if (FAVS.some((f) => !f.walk)) favWalkFill();
 }
@@ -3023,11 +3073,13 @@ function renderImj() {
   h += `<div class="sec">${(locInfo(c), c.locWalk) ? '입지 · 역·초등학교는 실제 걷는 길, 나머지는 직선거리' : '입지 · 직선거리 (걷는 길 계산 중…)'}</div><div class="loc">${locInfo(c).map(([ic, a, b]) => `<div><span>${ic} ${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
   if (c.py) h += `<div class="is">3.3㎡당 ${fmtWonL(c.py)} · 최근 1년 전체 평형 중위</div>`;
   const q = encodeURIComponent(`${GU_NAME[c.gu] || ''} ${c.umd} ${c.n}`);
-  h += `<div class="row"><a class="btn" href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵에서 보기</a><button class="btn" id="imjPin">${imj.pin ? '고정 풀기' : '카드 고정'}</button></div>`;
+  const fe = [c.n, 'apt', c.x, c.y], fv = c.x != null && favOf(fe);
+  h += `<div class="row">${c.x != null ? `<button class="btn${fv ? '' : ' pri'}" id="imjFav">${fv ? '★ 관심 단지' : '☆ 관심 단지에 저장'}</button>` : ''}<a class="btn" href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵에서 보기</a><button class="btn" id="imjPin">${imj.pin ? '고정 풀기' : '카드 고정'}</button></div>`;
   h += `<div class="src">국토교통부 실거래가 · ${RT.upd.slice(0, 4)}년 ${+RT.upd.slice(4)}월 신고분까지 · 해제 거래는 가격에서 뺐어요${c.how && c.how !== 'jibun' ? ' · 위치는 단지명으로 맞춘 추정이에요' : ''}</div>`;
   el.innerHTML = h;
   $('imjX').onclick = () => closeImj(true);
   $('imjPin').onclick = () => { imj.pin = !imj.pin; renderImj(); };
+  if ($('imjFav')) $('imjFav').onclick = () => { toggleFav([c.n, 'apt', c.x, c.y]); const f = favOf([c.n, 'apt', c.x, c.y]); if (f) f._rt = c; renderImj(); };
   el.querySelectorAll('[data-area]').forEach((b) => (b.onclick = () => { imj.area = +b.dataset.area; renderImj(); }));
   el.querySelectorAll('[data-sib]').forEach((b) => (b.onclick = () => { const o = RT.byId.get(+b.dataset.sib); if (o && o !== c) openImj(o, true); }));
   if (imj.chart) drawImjChart($('imjChart'), imj.chart);
