@@ -138,10 +138,15 @@ dem = np.minimum(dem, wb * o21 + (1 - wb) * dem).astype(np.float32)
 NGII = ROOT / 'raw' / 'ngii_pts.npz'
 if NGII.exists():
     from scipy.interpolate import LinearNDInterpolator
-    _d = np.load(NGII, allow_pickle=True)
-    _px, _py, _pz = (_d['lon'] - LON0) * KX, (_d['lat'] - LAT0) * KY, _d['z'].astype(np.float64)
-    _ng = np.full(dem.shape, np.nan)
-    for _h in _d['hulls']:
+    # 도엽마다 삼각망을 짜는 데 10분쯤 걸려서, 점 파일이 그대로면 만든 격자를 다시 쓴다
+    _cache = ROOT / 'raw' / 'ngii_grid.npz'; _key = f'{NGII.stat().st_mtime_ns} {NX} {NY} {XMIN} {YMIN} {STEP}'
+    if _cache.exists() and str(np.load(_cache)['key']) == _key:
+        _ng = np.load(_cache)['g']; _d = _px = _py = _pz = None; log('ngii grid cached')
+    else:
+        _d = np.load(NGII, allow_pickle=True)
+        _px, _py, _pz = (_d['lon'] - LON0) * KX, (_d['lat'] - LAT0) * KY, _d['z'].astype(np.float64)
+        _ng = np.full(dem.shape, np.nan)
+    for _h in ([] if _d is None else _d['hulls']):
         hp = shapely.Polygon(np.column_stack([(_h[:, 0] - LON0) * KX, (_h[:, 1] - LAT0) * KY]))
         cells = np.argwhere(raster_mask([hp]))
         if not len(cells): continue
@@ -151,6 +156,11 @@ if NGII.exists():
         v = f(XMIN + cells[:, 1] * STEP, YMIN + cells[:, 0] * STEP)
         cur = _ng[cells[:, 0], cells[:, 1]]
         _ng[cells[:, 0], cells[:, 1]] = np.where(np.isnan(cur), v, np.where(np.isnan(v), cur, (cur + v) / 2))
+    if _d is not None: np.savez_compressed(_cache, g=_ng, key=_key)
+    # 수치지형도엔 물 밑 높이가 없어 강·호수가 양쪽 둑 높이로 메워진다(한강 한가운데가 15m). 물 위 칸은 원래 지형(수면)을 쓴다
+    _gw, _rw = load('water', ['geometry', 'class'])
+    _wm = raster_mask([g for g, r in zip(_gw, _rw) if r['class'] != 'swimming_pool']); del _gw, _rw
+    _ng = np.where(_wm & ~np.isnan(_ng), np.minimum(_ng, dem), _ng)
     _ok = ~np.isnan(_ng)
     if _ok.any():
         _fill = np.where(_ok, _ng, dem)
@@ -430,6 +440,18 @@ nb = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
 _brl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 4 and not (fl & 3) and len(pts) >= 2]
+# 다리·고가 표시가 있어도 땅 높이(3m 안)로 달리는 구간은 같이 본다(군포 산본IC 연결로가 톨게이트 건물을 뚫고 지나가던 문제)
+for t in tiles.values():
+    for cls, fl, nm, pts, z in t.roads:
+        if cls > 4 or not (fl & 1) or (fl & 2) or z is None or len(pts) < 2: continue
+        P = np.asarray(pts, float); low = (np.asarray(z, float) - H(P[:, 0], P[:, 1])) < 3.0
+        i = 0
+        while i < len(P):
+            if not low[i]: i += 1; continue
+            j = i
+            while j + 1 < len(P) and low[j + 1]: j += 1
+            if j > i: _brl.append(shapely.LineString(P[i:j + 1]))
+            i = j + 1
 big_road_tree = STRtree(_brl); nroof = ncover = 0
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
 # 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외

@@ -22,7 +22,8 @@ K = 0.06          # 고가 램프 경사
 LV = 6.5          # 층 높이(m)
 TUN_CLEAR = 7.5   # 터널 지붕 위 흙 두께 포함 깊이(m)
 TUN_K = 0.07      # 터널 입구 경사
-G_HW, G_RD = 0.05, 0.08  # 터널 진입로 최대 경사(고속·간선 / 그 밖)
+TUN_G = 0.08      # 터널 안 최대 경사
+G_HW, G_RD, G_MINOR = 0.05, 0.08, 0.14  # 터널 진입로 최대 경사(고속·간선 / 주·보조간선 / 그 밖 골목·산길 — 실제로 가팔라서 8% 로 깎으면 산길이 30m 넘게 파였다)
 APR_MAX = 700.0   # 진입로를 따라 살펴보는 거리(m)
 STEP = 5.0        # 프로필 표본 간격(m)
 GROUND_NODES = set()
@@ -60,6 +61,7 @@ def _at(base_b, base_t, base_l, rng, m):
 def compute(load, H, log):
     geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'rail_flags', 'level_rules'])
     HW = np.array([(r['class'] in ('motorway', 'trunk')) for r in rows])
+    GR = np.where(HW, G_HW, np.array([G_RD if r['class'] in ('primary', 'secondary') else G_MINOR for r in rows]))
     # ---- 조각 만들기
     P_seg, P_a, P_b, P_L, P_lev, P_br, P_tun, P_na, P_nb = [], [], [], [], [], [], [], [], []
     seg_len = {}
@@ -167,6 +169,16 @@ def compute(load, H, log):
                 if len(nx) != 1 or T[nx[0]] > 0 or P_tun[nx[0]]: break
                 i = nx[0]
             O[v] = min(pos[0], K * Lav)
+    # 고가 조각 양 끝 높이 차이는 램프 경사(K)로 오를 수 있는 만큼만. 낮은 끝에서부터 퍼뜨려 높은 쪽을 깎는다
+    # (땅 교차로에서 시작하는 43m 고가 조각 반대쪽이 15m 로 잡혀 13m 절벽이 났다 — 반포대로, 제2경인 끝 10m 단차)
+    hq = [(O[v], v) for v in range(NN) if any(T[i] > 0 for i in inc[v])]; heapq.heapify(hq)
+    while hq:
+        o, v = heapq.heappop(hq)
+        if o > O[v] + 1e-9: continue
+        for i in inc[v]:
+            if T[i] <= 0: continue
+            w = P_nb[i] if P_na[i] == v else P_na[i]; lim = O[v] + K * P_L[i]
+            if lim < O[w] - 1e-6: O[w] = lim; heapq.heappush(hq, (lim, w))
     q = collections.deque(v for v in range(NN) if O[v] > 0)
     while q:
         v = q.popleft()
@@ -201,7 +213,8 @@ def compute(load, H, log):
                 done.add(i); fwd = P_na[i] == v; chain.append((i, fwd))
                 v = P_nb[i] if fwd else P_na[i]
                 if not is_internal(v): break
-                nxt = [j for j in inc[v] if j != i]
+                # 다음 조각은 터널 조각만(터널 위 산길이 중간 점에 붙어 있으면 예전엔 그 산길로 빠져 사슬이 끊기고 터널 바닥이 땅까지 45m 튀었다)
+                nxt = [j for j in inc[v] if j != i and j in tset]
                 if not nxt or nxt[0] in done: break
                 i = nxt[0]
             Lc = sum(P_L[i] for i, _ in chain)
@@ -215,7 +228,7 @@ def compute(load, H, log):
         if i not in TZ: TZ[i] = (0.0, P_L[i], None, None, True, True, True, -1, -1)
 
     # ---- 터널 입구 높이 낮추기 + 진입로 깎기
-    ZP, APR = {}, collections.defaultdict(list)  # 입구 노드 → 높이, 진입로 조각 → [(입구, 시작 거리, 정방향, 경사)]
+    ZP, APR = {}, collections.defaultdict(list)  # 입구 노드 → 높이, 진입로 조각 → [(조각 시작 끝의 높이 상한, 정방향, 경사)]
     portals = set()
     for i, (d0, Lc, z0, z1, fwd, p0, p1, na_, nb_) in TZ.items():
         if z0 is None: continue
@@ -231,17 +244,17 @@ def compute(load, H, log):
         zp = float(H(*nxy(v)))
         paths = []
         for i0 in inc[v]:
-            if i0 in tset: continue
+            if i0 in tset or T[i0] > 0: continue  # 고가로 이어지는 입구는 고가가 알아서 내려온다(깎지 않음)
             # 진입로 따라가기: 갈림길에서도 같은 등급(고속·간선 여부)이고 50° 안으로 이어지는 길은 계속 따라간다
             path, seen, stack = [], set(), [(v, i0, 0.0)]
             while stack:
                 w, i, d = stack.pop()
                 if i in seen or d >= APR_MAX: continue
-                seen.add(i); fwd = P_na[i] == w; g = G_HW if HW[P_seg[i]] else G_RD
+                seen.add(i); fwd = P_na[i] == w; g = GR[P_seg[i]]
                 path.append((i, d, fwd, g))
                 w2 = P_nb[i] if fwd else P_na[i]; din = -dir_at(i, w2)
                 for j in inc[w2]:
-                    if j == i or j in tset or j in seen or HW[P_seg[j]] != HW[P_seg[i0]]: continue
+                    if j == i or j in tset or j in seen or T[j] > 0 or HW[P_seg[j]] != HW[P_seg[i0]]: continue
                     if float(np.dot(dir_at(j, w2), din)) < 0.64: continue
                     stack.append((w2, j, d + P_L[i]))
             for i, d0, fwd, g in path:
@@ -252,25 +265,43 @@ def compute(load, H, log):
                 zp = min(zp, float(np.min(H(pp[:, 0], pp[:, 1]) + g * dist)))
             paths.append(path)
         hv = float(H(*nxy(v)))
-        if zp < hv - 1.0:
-            ZP[v] = zp
-            # 입구에서 이어진 땅 위 길 전부(갈림길 포함)를 거리순으로 퍼져 나가며 '입구 높이 + 경사×거리' 위로 못 올라가게 한다.
-            # 그 선이 땅보다 높아지는 곳(더 깎을 필요 없는 곳)에서 멈춘다 → 교차로마다 높이가 이어진다
-            best = {v: 0.0}; hq = [(0.0, v)]
-            while hq:
-                d, w = heapq.heappop(hq)
-                if d > best.get(w, 1e18) or d > APR_MAX * 1.5: continue
-                for i in inc[w]:
-                    if i in tset: continue
-                    fwd = P_na[i] == w; g = G_HW if HW[P_seg[i]] else G_RD
-                    APR[i].append((v, d, fwd, g))
-                    w2 = P_nb[i] if fwd else P_na[i]; d2 = d + P_L[i]
-                    if zp + g * d2 < float(H(*nxy(w2))) + 0.5 and d2 < best.get(w2, 1e18):
-                        best[w2] = d2; heapq.heappush(hq, (d2, w2))
+        if zp < hv - 1.0: ZP[v] = zp
+    # 입구 높이 상한(cap)을 한꺼번에 퍼뜨린다. 땅 위 길로는 '상한 + 경사×거리'(그 선이 땅보다 높아지면 멈춤, 입구에서 APR_MAX×1.5 까지),
+    # 터널 사슬로는 '반대쪽 끝 + 경사×사슬 길이'. 예전엔 입구마다 따로 정해서
+    #  ① 28m 짜리 짧은 터널 양 끝이 50m·79m 로 달라 안이 105% 경사가 됐고(제3경인 고가)
+    #  ② 한 터널의 진입로 깎기가 옆길을 타고 다른 터널 입구까지 번져 그 입구와 27m 어긋났다(북악로)
+    ends = collections.defaultdict(list)  # 사슬 끝 노드 → [(반대쪽 끝, 사슬 길이, 경사)]
+    seen_ch = set()
+    for i, (d0, Lc, z0, z1, fwd, p0, p1, sa, sb) in TZ.items():
+        if z0 is None or sa < 0 or (sa, sb, Lc) in seen_ch: continue
+        seen_ch.add((sa, sb, Lc)); g = G_HW if HW[P_seg[i]] else G_RD
+        ends[sa].append((sb, Lc, g)); ends[sb].append((sa, Lc, g))
+    cap = dict(ZP); hq = [(z, v, 0.0) for v, z in cap.items()]; heapq.heapify(hq)
+    while hq:
+        c, w, dw = heapq.heappop(hq)
+        if c > cap.get(w, 1e18) + 1e-9: continue
+        if w in portals or not is_internal(w):  # 터널 속 점(산길이 잘못 붙은 곳)에서는 땅 위로 번지지 않는다
+            for i in inc[w]:
+                if i in tset or T[i] > 0: continue
+                fwd = P_na[i] == w; g = GR[P_seg[i]]
+                APR[i].append((c, fwd, g))
+                w2 = P_nb[i] if fwd else P_na[i]; c2 = c + g * P_L[i]; d2 = dw + P_L[i]
+                if d2 <= 3000 and c2 < float(H(*nxy(w2))) + 0.5 and c2 < cap.get(w2, 1e18):  # 땅과 만날 때까지(끝에서 절벽이 생기지 않게)
+                    cap[w2] = c2; heapq.heappush(hq, (c2, w2, d2))
+        for w2, Lc, g in ends.get(w, ()):  # 터널 사슬 건너편 끝
+            if w2 not in portals: continue
+            c2 = c + g * Lc
+            if c2 < float(H(*nxy(w2))) - 1.0 and c2 < cap.get(w2, 1e18):
+                cap[w2] = c2; heapq.heappush(hq, (c2, w2, 0.0))
+    for v in portals:
+        if v in cap: ZP[v] = cap[v]
     for i, (d0, Lc, z0, z1, fwd, p0, p1, sa, sb) in list(TZ.items()):  # 낮아진 입구를 사슬 양 끝에 반영
         if z0 is None: continue
         if p0 and sa in ZP: z0 = ZP[sa]
         if p1 and sb in ZP: z1 = ZP[sb]
+        # 막다른 끝(지하주차장 진입로 등)은 '땅 - 7.5m' 로 억지로 내리지 않고 입구에서 7% 로만 내려간다(22m 진입로가 36% 로 꺾이던 것)
+        if not p1 and len(inc[sb]) == 1 and p0: z1 = max(z1, z0 - TUN_K * Lc)
+        if not p0 and len(inc[sa]) == 1 and p1: z0 = max(z0, z1 - TUN_K * Lc)
         TZ[i] = (d0, Lc, z0, z1, fwd, p0, p1, sa, sb)
     log('road_z tunnel portals', len(portals), 'lowered', len(ZP), 'approach pieces', len(APR))
 
@@ -282,7 +313,7 @@ def compute(load, H, log):
         ds = np.unique(np.concatenate([np.arange(0, L, STEP), [L], [P_a[i] * L for i in pieces_of[s]]]))
         pts = np.array([[p.x, p.y] for p in (g.interpolate(d) for d in ds)])
         hg = H(pts[:, 0], pts[:, 1]).astype(float)
-        z = hg.copy(); off = np.zeros(len(ds)); tflag = np.zeros(len(ds), bool)
+        z = hg.copy(); off = np.zeros(len(ds)); tflag = np.zeros(len(ds), bool); treal = np.zeros(len(ds), bool)
         for i in pieces_of[s]:
             a, b = P_a[i] * L, P_b[i] * L
             m = (ds >= a - 1e-6) & (ds <= b + 1e-6)
@@ -292,13 +323,15 @@ def compute(load, H, log):
                 sc = d0 + (sl if fwd else (Li - sl))
                 if z0 is None: z0 = hg[m][0]; z1 = hg[m][-1]
                 zl = z0 + (z1 - z0) * np.clip(sc / max(Lc, 1e-6), 0, 1)
-                c0 = TUN_K * sc if p0 else TUN_CLEAR; c1 = TUN_K * (Lc - sc) if p1 else TUN_CLEAR
+                dead1 = not p1 and len(inc[TZ[i][8]]) == 1; dead0 = not p0 and len(inc[TZ[i][7]]) == 1
+                c0 = TUN_K * sc if (p0 or dead0) else TUN_CLEAR; c1 = TUN_K * (Lc - sc) if (p1 or dead1) else TUN_CLEAR
                 clear = np.minimum(TUN_CLEAR, np.minimum(c0, c1))
-                z[m] = np.minimum(zl, hg[m] - clear); off[m] = z[m] - hg[m]; tflag[m] = True
+                z[m] = np.minimum(zl, hg[m] - clear); off[m] = z[m] - hg[m]; tflag[m] = True; treal[m] = True
                 continue
             oa, ob = O[P_na[i]], O[P_nb[i]]
             if T[i] > 0:
-                o = np.minimum(T[i], np.minimum(oa + K * sl, ob + K * (Li - sl)))
+                # 끝의 높이(oa·ob)에서 자기 층 높이(T)까지 경사 K 로 오르내린다(끝이 T 보다 높아도 이어지게)
+                o = np.minimum(np.maximum(T[i], np.maximum(oa - K * sl, ob - K * (Li - sl))), np.minimum(oa + K * sl, ob + K * (Li - sl)))
                 ha, hb = hg[m][0], hg[m][-1]
                 z[m] = np.maximum(ha + (hb - ha) * sl / Li + o, hg[m] + np.minimum(o, 4.5))
             elif oa > 0 or ob > 0:
@@ -307,10 +340,27 @@ def compute(load, H, log):
             elif i not in APR:
                 continue
             if i in APR:  # 터널 진입로: 입구에서 최대 경사선 위로는 못 올라간다. 땅보다 낮으면 깎은 길(터널 표시)
-                for v, d0, fwd, g in APR[i]:
-                    z[m] = np.minimum(z[m], ZP[v] + g * (d0 + (sl if fwd else Li - sl)))
+                for c0_, fwd, g in APR[i]:
+                    z[m] = np.minimum(z[m], c0_ + g * (sl if fwd else Li - sl))
                 tflag[m] |= z[m] < hg[m] - 0.5
             off[m] = z[m] - hg[m]
+        if treal.any():
+            bnd = np.isin(np.round(ds, 3), np.round([P_a[i] * L for i in pieces_of[s]] + [P_b[i] * L for i in pieces_of[s]], 3))
+        if treal.any():  # 터널 안 경사는 8% 까지: '땅 - 7.5m' 를 따라가다 가파른 산비탈에서 50~80% 로 꺾이던 것(정밀 지형에서 두드러짐)
+            k = 0
+            while k < len(ds):
+                if not treal[k]: k += 1; continue
+                e = k
+                while e + 1 < len(ds) and treal[e + 1]: e += 1
+                # 땅 높이에 닿은 점(입구)과 조각 경계(다른 segment 와 만나는 터널 교차점)는 묶는다 → 교차점 높이가 segment 마다 달라지지 않게
+                z0r = z[k:e + 1].copy(); A = np.where((z0r >= hg[k:e + 1] - 0.3) | bnd[k:e + 1], z0r, -1e9)
+                for j in range(k + 1, e + 1):
+                    z[j] = min(z[j], z[j - 1] + TUN_G * (ds[j] - ds[j - 1])); A[j - k] = max(A[j - k], A[j - k - 1] - TUN_G * (ds[j] - ds[j - 1]))
+                for j in range(e - 1, k - 1, -1):
+                    z[j] = min(z[j], z[j + 1] + TUN_G * (ds[j + 1] - ds[j])); A[j - k] = max(A[j - k], A[j - k + 1] - TUN_G * (ds[j + 1] - ds[j]))
+                z[k:e + 1] = np.minimum(np.maximum(z[k:e + 1], A), np.maximum(hg[k:e + 1], z0r))  # 입구에서 경사 8% 로 내려가는 선 아래로는 안 깎는다
+                k = e + 1
+            off = z - hg
         out[s] = (ds, z, off, tflag)
     log('road_z profiles', len(out), 'tunnel pieces', len(tun))
     # 땅 위(다리·고가·터널 아닌) 길이 붙는 연결점 좌표(0.5m 격자). build.py deck_profile 이 이 점에서 상판을 길 높이에 묶는다
@@ -320,7 +370,7 @@ def compute(load, H, log):
         if any(not P_br[i] and not P_tun[i] and T[i] == 0 and P_lev[i] == 0 for i in inc[v]):
             x, y = nxy(v); GROUND_NODES.add((round(x * 2), round(y * 2)))
     log('road_z ground junctions', len(GROUND_NODES))
-    compute.debug = dict(ZP=ZP, APR=APR, portals=portals, nxy=nxy, inc=inc, tset=tset, TZ=TZ, P_L=P_L, P_seg=P_seg, P_na=P_na, P_nb=P_nb, HW=HW, T=T)
+    compute.debug = dict(ZP=ZP, APR=APR, portals=portals, nxy=nxy, inc=inc, tset=tset, TZ=TZ, P_L=P_L, P_seg=P_seg, P_na=P_na, P_nb=P_nb, HW=HW, T=T, O=O, P_a=P_a, P_b=P_b, P_br=P_br, P_lev=P_lev)
     return out
 
 

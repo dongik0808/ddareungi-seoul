@@ -60,7 +60,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .minibar { display: flex; gap: 6px; }
 .ib { width: 34px; height: 34px; border-radius: 10px; border: 0; box-shadow: var(--shadow); background: var(--ink-2); color: var(--paper-2); display: grid; place-items: center; font-size: 16px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .ib:hover { background: #e7f6ee; }
-#mission { width: 196px; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 12px; padding: 9px 11px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
 #route { width: 268px; box-sizing: border-box; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 14px; padding: 9px 11px 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 6px; font-size: 12.5px; }
 #route:not([hidden]) ~ #imj { max-height: max(200px, calc(100vh - 690px - var(--safe-t) - var(--safe-b))); }
 #route .rh { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: var(--ddr); }
@@ -99,11 +98,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .fav .fw { font-size: 12px; color: var(--paper-2); display: flex; flex-wrap: wrap; gap: 4px 12px; } .fav .fw span { white-space: nowrap; } .fav .fw i { font-style: normal; color: var(--muted); }
 .fav textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: var(--soft); color: var(--paper); user-select: text; -webkit-user-select: text; }
 .fav .row .btn { padding: 5px 10px; font-size: 12px; } .fav .row .del { margin-left: auto; color: var(--red); }
-#mapbar .fb { pointer-events: auto; margin-left: auto; margin-right: 8px; box-shadow: var(--shadow); background: var(--ink-2); }
-#mission .mt { font-size: 11px; font-weight: 700; color: var(--ddr); grid-column: 1 / -1; }
-#mission .mn { font-weight: 700; font-size: 14px; line-height: 1.3; min-width: 0; }
-#mission .md { font-family: var(--f-num); font-size: 13px; color: var(--muted); grid-column: 1; }
-#marrow { grid-row: 2 / span 2; grid-column: 2; width: 38px; height: 38px; border-radius: 50%; background: var(--ddr); display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; transition: transform .1s linear; }
+body.compact #mapbar .t2 { display: none; }
+#mapbar .fb { white-space: nowrap; pointer-events: auto; margin-left: auto; margin-right: 8px; box-shadow: var(--shadow); background: var(--ink-2); }
 #imj { width: 316px; box-sizing: border-box; max-height: max(240px, calc(100vh - 425px - var(--safe-t) - var(--safe-b))); overflow: auto; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 14px; padding: 11px 12px 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 8px; font-size: 12.5px; overscroll-behavior: contain; }
 #imj .ih { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
 #imj .in { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 20px; line-height: 1.2; }
@@ -133,7 +129,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 #imj .loc span:last-child { color: var(--muted); white-space: nowrap; font-size: 11.5px; }
 #imj .row .btn { padding: 5px 10px; font-size: 12px; }
 #imj .src { font-size: 10px; color: var(--muted); line-height: 1.4; }
-#mission .mx { grid-column: 1 / -1; justify-self: start; margin-top: 4px; font-size: 11px; background: none; border: 0; color: var(--muted); padding: 0; text-decoration: underline; }
 
 /* bottom-left: gauges */
 #bl { left: calc(12px + var(--safe-l)); bottom: calc(12px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -153,16 +148,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 #mult { font-family: var(--f-num); font-size: 12px; color: var(--amber); }
 
 /* bottom-right: actions */
-#br { right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
+#br { right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); display: grid; grid-template-columns: repeat(4, auto); gap: 6px; transition: opacity .35s; }
+#br:hover { opacity: 1 !important; }
 .act { display: grid; justify-items: center; gap: 1px; min-width: 62px; padding: 7px 8px 6px; border-radius: 12px; border: 1px solid transparent; box-shadow: var(--shadow); background: var(--ink-2); font-weight: 600; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 12px; }
 .act:hover { background: #e7f6ee; }
 .act i { font-style: normal; font-size: 17px; line-height: 1.1; }
 .act kbd { font-family: var(--f-num); font-size: 10px; color: var(--muted); }
 .act.on { background: #ddf3e6; border-color: var(--ddr); }
+.act.warn { background: #fff1e0; border-color: var(--amber); color: #a35f00; }
 
 #hint { left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--safe-b)); font-size: 12px; color: var(--muted); background: var(--ink-2); box-shadow: var(--shadow); padding: 6px 12px; border-radius: 999px; white-space: nowrap; transition: opacity .6s; }
 #hint kbd { font-family: var(--f-num); font-weight: 700; color: var(--paper); background: var(--soft); border-radius: 4px; padding: 0 4px; }
-#toast { left: 50%; top: calc(18% + var(--safe-t)); transform: translateX(-50%); font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 23px; padding: 11px 20px; border-radius: 14px; background: rgba(255,255,255,.97); box-shadow: 0 8px 30px rgba(16,24,32,.18); opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 32px); }
+#toast { left: 50%; top: calc(18% + var(--safe-t)); transform: translateX(-50%); font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 23px; padding: 11px 20px; border-radius: 14px; background: rgba(255,255,255,.97); box-shadow: 0 8px 30px rgba(16,24,32,.18); opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 32px); word-break: keep-all; }
 #toast.show { opacity: 1; }
 #toast small { display: block; font-family: var(--f-body); font-weight: 500; letter-spacing: -.01em; font-size: 13px; color: var(--muted); margin-top: 2px; }
 #loadpill { left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--ink-2); padding: 4px 11px; border-radius: 999px; box-shadow: var(--shadow); }
@@ -188,6 +185,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .spot[disabled] { opacity: .4; cursor: default; }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .keys kbd { font-family: var(--f-num); font-size: 12px; font-weight: 700; color: var(--paper); background: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; margin-right: 6px; }
+.gorow { position: sticky; bottom: -22px; margin: -4px -4px -8px; padding: 8px 4px 10px; background: linear-gradient(rgba(255,255,255,0), #fff 28%); align-items: center; gap: 14px; }
+.keys-d summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--paper-2); margin-bottom: 8px; }
 .go { justify-self: start; font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em; font-size: 20px; padding: 12px 28px; border-radius: 14px; border: 0; background: var(--ddr); color: #fff; box-shadow: 0 4px 0 var(--ddr-deep); }
 .go:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ddr-deep); }
 .go[disabled] { background: #d5d9de; box-shadow: 0 4px 0 #bcc2c9; color: #fff; cursor: progress; }
@@ -219,44 +218,85 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .btn.pri { background: var(--ddr); border-color: var(--ddr); color: #fff; }
 .btn:hover { filter: brightness(.96); }
 
-#quizOv .card, #setOv .card { padding-bottom: 16px; }
-.qbody { padding: 4px 18px 6px; display: grid; gap: 10px; }
-.qplate { justify-self: start; }
-.qopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.qopt { padding: 12px 10px; border-radius: 12px; border: 1px solid transparent; background: var(--soft); font-size: 16px; font-weight: 600; }
-.qopt.ok { background: var(--ddr); border-color: var(--ddr); color: #fff; }
-.qopt.ng { background: var(--red); border-color: var(--red); color: #fff; }
-.score { font-family: var(--f-num); font-size: 12px; color: var(--muted); }
+#setOv .card { padding-bottom: 16px; }
+/* 임장 업적 */
+#achOv .card { align-self: start; margin-top: 4vh; width: min(620px, 100%); max-height: 92vh; display: flex; flex-direction: column; }
+#achBody { overflow: auto; padding: 0 16px 16px; display: grid; gap: 14px; overscroll-behavior: contain; }
+.ach-hero { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; background: var(--soft); border-radius: 14px; padding: 12px 14px; }
+.ah-t { font-weight: 800; font-size: 18px; letter-spacing: -.02em; } .ah-s { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.tier { --s: 30px; width: var(--s); height: var(--s); border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: calc(var(--s) * .42); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18), 0 0 0 2px #fff, 0 0 0 3px var(--c); flex: none; }
+.tier.none { --c: #d5d9de; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); }
+.abar { height: 6px; border-radius: 3px; background: #e6e9ec; overflow: hidden; margin-top: 6px; } .abar i { display: block; height: 100%; background: var(--c, var(--ddr)); border-radius: 3px; }
+.ach-sec { font-size: 12px; font-weight: 700; color: var(--ddr); margin-bottom: -6px; display: flex; justify-content: space-between; align-items: baseline; } .ach-sec small { color: var(--muted); font-weight: 500; }
+.ach-here { display: grid; gap: 9px; }
+.ach-here .hr { display: grid; grid-template-columns: 50px 1fr auto; gap: 0 10px; align-items: center; font-size: 13.5px; }
+.ach-here .hr small { color: var(--muted); font-size: 11px; } .ach-here .hr b { font-variant-numeric: tabular-nums; font-size: 13px; } .ach-here .abar { grid-column: 2 / -1; margin-top: 3px; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px; }
+body.compact .ach-card .av + .abar + .av { display: none; }
+.ach-card { border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; display: grid; grid-template-columns: auto 1fr; gap: 1px 9px; align-items: center; }
+.ach-card .an { font-weight: 700; font-size: 13px; } .ach-card .av { font-size: 11.5px; color: var(--muted); } .ach-card .abar { grid-column: 1 / -1; }
+.medals { display: flex; flex-wrap: wrap; gap: 5px; } .medal { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #fff6df; color: #7a5600; border: 1px solid #f0d58a; }
+.journal { display: grid; gap: 1px; } .journal button { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; align-items: baseline; text-align: left; border: 0; background: none; padding: 6px 4px; border-radius: 8px; font-size: 13.5px; color: var(--paper); }
+.journal button:hover { background: var(--soft); } .journal small { color: var(--muted); font-size: 11px; } .journal em { font-style: normal; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.ach-empty { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .setrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 9px 18px; border-top: 1px solid var(--line); font-size: 14px; }
 .setrow small { display: block; color: var(--muted); font-size: 12px; }
 .seg { display: inline-flex; background: var(--soft); border-radius: 10px; overflow: hidden; padding: 2px; }
 .seg button { border: 0; background: none; padding: 5px 10px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 8px; }
 .seg button.on { background: #fff; color: var(--ddr); box-shadow: 0 1px 3px rgba(16,24,32,.15); }
 
-/* touch */
-#touch { position: fixed; inset: auto 0 0 0; z-index: 6; pointer-events: none; display: none; justify-content: space-between; padding: 0 max(14px, var(--safe-r)) calc(118px + var(--safe-b)) max(14px, var(--safe-l)); }
+/* touch: 좌우(조향) · 브레이크 · 페달 네 개를 같은 크기로, 비행 상승·하강은 그 옆에 작게 세로로 */
+#touch { position: fixed; inset: auto 0 0 0; z-index: 6; pointer-events: none; display: none; justify-content: space-between; align-items: flex-end; padding: 0 max(12px, var(--safe-r)) calc(14px + var(--safe-b)) max(12px, var(--safe-l)); }
 #touch.on { display: flex; }
-#touch .grp { display: flex; gap: 10px; pointer-events: auto; }
-.tb { width: 66px; height: 66px; border-radius: 50%; border: 0; box-shadow: var(--shadow); color: var(--paper-2); background: rgba(255,255,255,.82); font-size: 24px; display: grid; place-items: center; touch-action: none; }
-.tb.on { background: rgba(26,163,90,.85); color: #fff; }
-.tb.ped { width: 82px; height: 82px; background: rgba(26,163,90,.82); color: #fff; }
-.tb.fly { display: none; } body.v-plane .tb.fly { display: grid; }
+#touch .grp { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
+.tb { width: 62px; height: 62px; padding: 0; border-radius: 50%; border: 0; box-shadow: 0 2px 8px rgba(16,24,32,.16); color: var(--paper-2); background: rgba(255,255,255,.78); display: grid; place-items: center; touch-action: none; transition: background-color .35s, opacity .35s; }
+.tb svg { width: 26px; height: 26px; display: block; }
+.tb.on { background: rgba(26,163,90,.9) !important; color: #fff; }
+.tb.ped { background: rgba(26,163,90,.82); color: #fff; }
+.flyc { display: none; flex-direction: column; gap: 8px; } body.v-plane .flyc { display: flex; }
+.flyc .tb { width: 46px; height: 46px; } .flyc .tb svg { width: 20px; height: 20px; }
+/* 달리는 동안엔 버튼을 흐리게(화면을 덜 가리게). 멈추면 다시 또렷하게 */
+#tl, #bl, #mini, .minibar { transition: opacity .35s; }
+body.moving #br, body.moving .minibar { opacity: .4; }
+body.moving #mini { opacity: .85; }
+body.moving .tb { background: rgba(255,255,255,.34); box-shadow: none; }
+body.moving .tb.ped { background: rgba(26,163,90,.5); }
 
-@media (max-width: 720px) {
-  #tl { max-width: calc(100vw - 160px); }
-  .guide .dong { font-size: 20px; } .plate .pname { font-size: 17px; }
-  #mini { width: 128px; height: 128px; } #mission { width: 150px; }
-  #imj { width: min(280px, calc(100vw - 24px)); max-height: 46vh; }
-  #iso { width: min(260px, calc(100vw - 24px)); max-height: 42vh; overflow: auto; } #miIso { max-height: 22vh; }
-  .spd b { font-size: 34px; }
-  .gauge { padding: 8px 10px; gap: 2px 10px; }
-  #br { grid-template-columns: repeat(3, auto); } .act { min-width: 50px; padding: 5px 6px; } .act kbd { display: none; }
-  #hint { display: none; }
-  #bl { bottom: calc(12px + var(--safe-b)); }
-  #veh button span { display: none; } #veh button { padding: 6px 9px; } #veh kbd { display: none; }
-}
-@media (max-width: 520px) { .gauge .kv:nth-of-type(n+4) { display: none; } }
-@media (prefers-reduced-motion: reduce) { #toast, #hint, #marrow { transition: none; } }
+/* 작은 화면·터치(body.compact): 위 왼쪽 위치 카드는 작게, 미니맵 100px, 기능 버튼은 미니맵 아래 오른쪽 세로 줄(아이콘만),
+   속도는 왼쪽 아래 한 줄 알약. 탈것은 세로 줄 맨 위 버튼을 누르면 펼쳐진다 */
+body.compact #tl { top: calc(8px + var(--safe-t)); left: calc(8px + var(--safe-l)); gap: 5px; max-width: calc(100vw - 136px); }
+body.compact .guide { padding: 5px 10px 6px; border-radius: 10px; } body.compact .guide .gu { font-size: 10.5px; } body.compact .guide .dong { font-size: 17px; }
+body.compact .plate { border-radius: 8px; } body.compact .plate .pname { font-size: 14px; padding: 4px 9px; } body.compact .plate .ptag { font-size: 10px; padding: 3px 7px; }
+body.compact .chip { font-size: 10px; padding: 1px 6px; }
+body.compact #tr { top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); gap: 6px; }
+body.compact #mini { width: 100px; height: 100px; border-width: 2px; }
+body.compact .minibar { display: none; }
+body.compact #route, body.compact #iso, body.compact #imj { margin-right: 50px; width: min(280px, calc(100vw - 74px)); }
+body.compact #imj { max-height: 44vh; } body.compact #iso { max-height: 40vh; overflow: auto; } body.compact #miIso { max-height: 22vh; }
+body.compact #br { top: calc(114px + var(--safe-t)); right: calc(8px + var(--safe-r)); bottom: auto; display: flex; flex-direction: column; flex-wrap: wrap-reverse; align-items: flex-start; align-content: flex-start; gap: 7px;
+  max-height: calc(100vh - 114px - 100px - var(--safe-t) - var(--safe-b)); }
+body.compact .act { width: 42px; height: 42px; min-width: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+body.compact .act span, body.compact .act kbd { display: none; } body.compact .act i { font-size: 17px; line-height: 1; }
+body.compact #bMult i { font-size: 13px; font-weight: 800; font-family: var(--f-num); }
+body.compact #br #veh { flex-direction: row-reverse; padding: 0; gap: 6px; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.compact #br #veh button { width: 42px; height: 42px; padding: 0; justify-content: center; background: var(--ink-2); box-shadow: var(--shadow); color: var(--paper-2); }
+body.compact #br #veh button.on { background: var(--ddr); color: #fff; }
+body.compact #br #veh:not(.open) button:not(.on) { display: none; }
+body.compact #br #veh.open { position: relative; z-index: 3; } /* 펼친 탈것은 왼쪽으로 늘어나며 다른 카드 위에 */
+body.compact #br { z-index: 6; }
+body.compact #veh button span, body.compact #veh kbd { display: none; } body.compact #veh button svg { width: 19px; height: 19px; }
+body.compact #bl { left: calc(10px + var(--safe-l)); bottom: calc(12px + var(--safe-b)); }
+body.compact.touch #bl { bottom: calc(88px + var(--safe-b)); }
+body.compact .gauge { padding: 4px 11px 5px; border-radius: 999px; display: flex; gap: 9px; align-items: baseline; }
+body.compact .spd { display: flex; gap: 3px; align-items: baseline; grid-row: auto; }
+body.compact .spd b { font-size: 21px; } body.compact .spd span { font-size: 10px; letter-spacing: 0; }
+body.compact .gauge .kv { display: none; } body.compact .gauge #kvGrade { display: flex; font-size: 11px; gap: 4px; } body.compact .kv b { font-size: 12.5px; }
+body.compact #hint, body.compact #credit { display: none; }
+body.compact #toast { font-size: 17px; padding: 9px 15px; top: calc(15% + var(--safe-t)); } body.compact #toast small { font-size: 12px; }
+body.compact #start .card { padding: 20px 18px 16px; gap: 14px; } body.compact .brand .logo { width: 46px; height: 46px; } body.compact .lead { font-size: 13.5px; }
+body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; font-size: 13.5px; }
+.touch-tip { display: none; font-size: 12.5px; color: var(--muted); margin: -4px 0 0; } body.compact.touch .touch-tip { display: block; }
+@media (prefers-reduced-motion: reduce) { #toast, #hint, #br, .tb { transition: none; } }
 </style>
 
 <canvas id="gl" tabindex="0" aria-label="서울 3D 주행 화면"></canvas>
@@ -276,13 +316,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <button class="ib" id="mpoi" aria-label="지도 표시 필터" title="지도 표시 필터 (P)">◉</button>
     <button class="ib" id="msnd" aria-label="소리 켜기·끄기">♪</button>
   </div>
-  <div id="mission" hidden>
-    <div class="mt" id="mt">미션 · 따릉이 반납</div>
-    <div class="mn" id="mname">-</div>
-    <div id="marrow">↑</div>
-    <div class="md" id="mdist">-</div>
-    <button class="mx" id="mcancel">미션 취소</button>
-  </div>
   <div id="route" hidden aria-live="polite"></div>
   <div id="iso" hidden aria-live="polite"></div>
   <div id="imj" hidden aria-live="polite"></div>
@@ -298,33 +331,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   </div>
   <div class="gauge">
     <div class="spd"><b id="spd">0</b><span>km/h <span id="mult"></span></span></div>
-    <div class="kv"><span id="gradeL">경사</span> <b id="grade">0.0%</b></div>
+    <div class="kv" id="kvGrade"><span id="gradeL">경사</span> <b id="grade">0.0%</b></div>
     <div class="kv">해발 <b id="alt">0 m</b></div>
     <div class="kv">주행 <b id="odo">0.00 km</b></div>
     <div class="kv">이용 <b id="ride">00:00</b></div>
-    <div class="kv">미션 <b id="mscore">0</b></div>
-    <div class="kv">퀴즈 <b id="qscore">0/0</b></div>
     <div class="kv">신호위반 <b id="viol">0</b></div>
   </div>
 </div>
 
 <div class="hud" id="br">
-  <button class="act" id="bSearch"><i>⌕</i>검색<kbd>F</kbd></button>
-  <button class="act" id="bMap"><i>◫</i>지도<kbd>M</kbd></button>
-  <button class="act" id="bMission"><i>◎</i>미션<kbd>N</kbd></button>
-  <button class="act" id="bQuiz"><i>?</i>도로퀴즈<kbd>Q</kbd></button>
-  <button class="act" id="bCam"><i>◉</i>시점<kbd>V</kbd></button>
-  <button class="act" id="bSet"><i>≡</i>설정<kbd>O</kbd></button>
+  <button class="act" id="bSearch" aria-label="검색"><i>⌕</i><span>검색</span><kbd>F</kbd></button>
+  <button class="act" id="bMap" aria-label="지도"><i>◫</i><span>지도</span><kbd>M</kbd></button>
+  <button class="act" id="bAch" aria-label="임장 업적"><i>✦</i><span>업적</span><kbd>N</kbd></button>
+  <button class="act" id="bMult" aria-label="이동 배속"><i id="multI">1×</i><span>배속</span><kbd>1·2·3</kbd></button>
+  <button class="act" id="bCol" aria-label="건물 충돌"><i>▦</i><span id="colL">건물 충돌</span><kbd>B</kbd></button>
+  <button class="act" id="bCam" aria-label="시점"><i>◉</i><span>시점</span><kbd>V</kbd></button>
+  <button class="act" id="bSet" aria-label="설정"><i>≡</i><span>설정</span><kbd>O</kbd></button>
 </div>
 
 <div class="hud" id="hint"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="loadpill" hidden>지도 불러오는 중…</div>
-<div class="hud" id="credit">지도 © OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 AWS Terrain Tiles</div>
+<div class="hud" id="credit">지도 © OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles</div>
 
 <div id="touch">
-  <div class="grp"><button class="tb" data-k="left" aria-label="왼쪽">◀</button><button class="tb" data-k="right" aria-label="오른쪽">▶</button></div>
-  <div class="grp"><button class="tb fly" data-k="down" aria-label="하강">⤓</button><button class="tb fly" data-k="up" aria-label="상승">⤒</button><button class="tb" data-k="back" aria-label="브레이크">■</button><button class="tb ped" data-k="fwd" aria-label="페달">▲</button></div>
+  <div class="grp"><button class="tb" data-k="left" aria-label="왼쪽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="tb" data-k="right" aria-label="오른쪽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <div class="grp"><div class="flyc"><button class="tb" data-k="up" aria-label="상승"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="tb" data-k="down" aria-label="하강"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13M6.5 12.5L12 18l5.5-5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><button class="tb" data-k="back" aria-label="브레이크"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></button><button class="tb ped" data-k="fwd" aria-label="페달(꾹 누르면 질주)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.8l7.6 12.7H4.4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button></div>
 </div>
 
 <div class="ov" id="start">
@@ -333,19 +365,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
       <div class="logo" aria-hidden="true">
         <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="25" r="6.5"/><circle cx="29" cy="25" r="6.5"/><path d="M9 25l7-11h9l4 11M16 14l4 11h-11M22 9h5M25 14l2-5"/></svg>
       </div>
-      <div><h1>따릉이 서울 임장</h1><p>실제 서울·1기 신도시 도로망 위를 따릉이로 달리며 동네를 익히는 3D 라이딩</p></div>
+      <div><h1>따릉이 서울 임장</h1><p>서울·1기 신도시의 실제 도로·단지·지형 위를 달리는 3D 임장</p></div>
     </div>
-    <p class="lead">오버추어·오픈스트리트맵의 실제 도로 27만여 조각, 건물 50만 동, 따릉이 대여소 2,877곳과 20m 격자 지형을 그대로 옮겼습니다. 언덕은 실제로 힘들고, 한강 다리는 실제로 높습니다. 따릉이가 답답하면 자동차·종이비행기·보트로 갈아탈 수 있어요. 출발할 동네를 고르세요.</p>
+    <p class="lead">따릉이·자동차로 동네를 달리며 단지마다 실거래가와 입지를 살펴보세요. 단지 안에 잠깐 머물면 임장 일지가 적히고, 동네·역세권 단지를 채워 갈수록 탐험가 훈장과 등급이 올라가요. 출발할 곳을 고르세요.</p>
     <div class="spots" id="spots"></div>
-    <div class="keys">
+    <div class="row gorow"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
+    <p class="touch-tip">아래 버튼으로 달리고(페달을 꾹 누르면 질주), 오른쪽 버튼으로 검색·지도·업적을 열어요. 화면을 끌면 둘러볼 수 있어요.</p>
+    <details class="keys-d"><summary>키보드 조작</summary><div class="keys">
       <div><kbd>W</kbd>/<kbd>↑</kbd> 페달</div><div><kbd>S</kbd>/<kbd>↓</kbd> 브레이크</div><div><kbd>A</kbd><kbd>D</kbd> 조향</div>
       <div><kbd>Shift</kbd> 질주</div><div><kbd>Space</kbd> 벨 울리기</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 이동 배속</div>
-      <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 대여소 반납 미션</div>
-      <div><kbd>Q</kbd> 도로명 퀴즈</div><div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
+      <div><kbd>F</kbd> 장소·도로 검색</div><div><kbd>M</kbd> 전체 지도·순간이동</div><div><kbd>N</kbd> 임장 업적·일지</div>
+      <div><kbd>T</kbd> 도로명 가리기</div><div><kbd>V</kbd> 시점 전환</div><div><kbd>U</kbd> 배경음악 켜기·끄기</div>
       <div><kbd>I</kbd> 임장 카드(시세·입지)</div><div><kbd>C</kbd> 탈것 바꾸기</div><div><kbd>Space</kbd>/<kbd>X</kbd> 비행 상승·하강</div><div><kbd>B</kbd> 건물 통과</div><div><kbd>L</kbd> 낮·노을·밤</div><div><kbd>J</kbd> 도보 생활권</div><div><kbd>K</kbd> 관심 단지</div><div><kbd>P</kbd> 지도 표시 필터</div>
-    </div>
-    <div class="row" style="align-items:center;gap:14px"><button class="go" id="go" disabled>불러오는 중</button><span id="progress">데이터 준비 중…</span></div>
-    <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: AWS Terrain Tiles. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
+    </div></details>
+    <p class="fine">지도 데이터 © OpenStreetMap contributors (ODbL), Overture Maps Foundation 2026-11-18 릴리스. 행정동 경계: 통계청 SGIS(공공누리 제1유형), github.com/vuski/admdongkor 가공본(CC BY 4.0). 지형: 국토지리정보원 수치지형도, AWS Terrain Tiles. 실거래가: 국토교통부. 건물 높이 정보가 없는 곳은 층수·용도·면적으로 추정했습니다. 실제 교통 법규와 다를 수 있습니다.</p>
   </div>
 </div>
 
@@ -374,19 +407,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 
 <div class="ov" id="mapOv" hidden>
   <canvas id="bigmap"></canvas>
-  <div id="mapbar"><div class="t">전체 지도 · 서울과 1기 신도시</div><button class="btn fb" id="mapFav">★ 관심 단지</button><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
+  <div id="mapbar"><div class="t">전체 지도<span class="t2"> · 서울과 1기 신도시</span></div><button class="btn fb" id="mapFav">★ 관심 단지</button><button class="x" data-close aria-label="지도 닫기" style="background:var(--ink-2)">✕</button></div>
   <div id="mapinfo"><div class="a" id="miA">지도를 눌러 위치를 고르세요</div><div class="b" id="miB">드래그로 이동, 휠·버튼으로 확대합니다. 고른 곳으로 순간이동할 수 있어요.</div><div class="row" id="miBtns"></div><div id="miIso"></div></div>
   <div id="mapzoom"><button class="ib" id="mapIn" aria-label="확대">+</button><button class="ib" id="mapOut" aria-label="축소">−</button><button class="ib" id="mapMe" aria-label="내 위치">◎</button></div>
 </div>
 
-<div class="ov" id="quizOv" hidden>
-  <div class="card" role="dialog" aria-label="도로명 퀴즈">
-    <div class="hd"><h2>지금 달리는 길은?</h2><button class="x" data-close aria-label="닫기">✕</button></div>
-    <div class="qbody">
-      <div class="plate qplate hidden-name"><div class="pname">? ? ?</div><div class="ptag"><span id="qcls">-</span></div></div>
-      <div class="qopts" id="qopts"></div>
-      <div class="score" id="qmsg"></div>
-    </div>
+<div class="ov" id="achOv" hidden>
+  <div class="card" role="dialog" aria-label="임장 업적">
+    <div class="hd"><h2>임장 업적</h2><button class="x" data-close aria-label="닫기">✕</button></div>
+    <div id="achBody"></div>
   </div>
 </div>
 
@@ -401,6 +430,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow"><div>배경음악<small>U 키로도 켜고 끌 수 있어요</small></div><div class="seg" data-set="music"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow" id="trkRow" hidden><div>지금 나오는 곡<small id="trk">-</small></div><button class="btn" id="trkNext">다음 곡</button></div>
     <div class="setrow"><div>자전거·거리 효과음<small>페달, 체인, 바람, 차 소리, 새소리</small></div><div class="seg" data-set="sfx"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
+    <div class="setrow"><div>모든 소리</div><div class="seg" data-set="mute"><button data-v="0">켜기</button><button data-v="1">끄기</button></div></div>
+    <div class="setrow"><div>미니맵 방향<small>미니맵을 누르면 전체 지도가 열려요</small></div><div class="seg" data-set="miniRot"><button data-v="1">진행 방향</button><button data-v="0">북쪽 위</button></div></div>
     <div class="setrow"><div>추정 높이 건물<small>높이 정보가 없어 층수를 추정한 건물을 흐리게 칠해요</small></div><div class="seg" data-set="estTint"><button data-v="0">구분 안 함</button><button data-v="1">흐리게</button></div></div>
     <div class="setrow"><div>아파트 시세<small>단지 위 실거래가 라벨과 임장 카드 (I 키)</small></div><div class="seg" data-set="price"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
     <div class="setrow"><div>지도 표시 필터<small>역·학교·병원·마트 등 종류별로 끔·가까이·멀리 (P 키)</small></div><button class="btn" id="setPoi">열기</button></div>
@@ -408,6 +439,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
+    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템</small></div></div>
   </div>
 </div>
 
@@ -1824,8 +1856,8 @@ const MODELS = { bike: M, car: makeCar(), plane: makePlane(), boat: makeBoat() }
 for (const k in MODELS) { scene.add(MODELS[k].root); MODELS[k].root.visible = k === 'bike'; }
 const inp = { fwd: 0, back: 0, left: 0, right: 0, sprint: 0, up: 0, down: 0 };
 let camMode = 0, camDist = 6.2, camYaw = 0, camPitch = 0.24, dragging = false, lastDrag = 0;
-let frame = 0, started = false, curRoad = null, curAdmin = null, mission = null;
-const stats = Object.assign({ missions: 0, qOk: 0, qAll: 0, viol: 0 }, store.get('stats', {}));
+let frame = 0, started = false, curRoad = null, curAdmin = null;
+const stats = Object.assign({ viol: 0 }, store.get('stats', {}));
 
 function teleport(x, y, h) {
   if (AUTO.on && !AUTO.switching) stopAuto();
@@ -2624,7 +2656,8 @@ function updateHUD() {
   $('alt').textContent = Math.round(bike.z) + ' m';
   $('odo').textContent = (bike.odo / 1000).toFixed(2) + ' km';
   $('ride').textContent = fmtT(bike.ride);
-  $('mscore').textContent = stats.missions; $('qscore').textContent = `${stats.qOk}/${stats.qAll}`; $('viol').textContent = stats.viol || 0;
+  $('viol').textContent = stats.viol || 0;
+  document.body.classList.toggle('moving', started && !openOv && (Math.abs(bike.v) > 1.5 || AUTO.on));
   const pl = $('plate'), chips = [];
   const br = currentBridge();
   if (br && br.l >= 200 && br.n !== lastBridge.n && !settings.hideNames) toast(br.n, `길이 약 ${br.l.toLocaleString()}m` + (veh === 'boat' ? ' · 다리 아래를 지나요' : curRoad && curRoad.s.r.name ? ` · ${curRoad.s.r.name}` : ''));
@@ -2657,7 +2690,6 @@ function updateHUD() {
     $('lkMap').href = `https://map.kakao.com/link/map/${encodeURIComponent('여기')},${lat.toFixed(6)},${lon.toFixed(6)}`;
     $('lkRv').href = `https://map.kakao.com/link/roadview/${lat.toFixed(6)},${lon.toFixed(6)}`;
   }
-  updateMission();
   if (frame % 8 === 0) updateImj();
 }
 
@@ -2696,7 +2728,6 @@ function drawMini() {
   if (settings.rail) drawRail(mctx, (x) => x - bike.x, (y) => -(y - bike.y), 4.5 / px, R / px * 1.5, null, bike.x, bike.y);
   const RP = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RP) { drawRouteOn(mctx, RP, (x) => x - bike.x, (y) => -(y - bike.y), 5 / px); mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(NAV.dest.x - bike.x, -(NAV.dest.y - bike.y), 6 / px, 0, 7); mctx.fill(); }
-  if (mission) { mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(mission.x - bike.x, -(mission.y - bike.y), 7 / px, 0, 7); mctx.fill(); }
   for (const t of tiles.values()) {
     if (t.state !== 'ready') continue;
     for (const L of t.labels) {
@@ -3094,6 +3125,7 @@ function renderImj() {
     if (pk) bits.push(`주차 세대당 ${pk.per.toFixed(2)}대 (지하 ${pk.under}%)`); if (k.heat) bits.push(k.heat); if (k.bld) bits.push(`시공 ${k.bld}`); if (k.ev) bits.push(`전기차 충전 ${k.ev}기`);
     if (bits.length) h += `<div class="is">${bits.map(esc).join(' · ')}</div>`;
   }
+  if (ACH.v[c.id]) { const dt = new Date(ACH.v[c.id] * 1000); h += `<div class="is" style="color:var(--ddr);font-weight:600">✓ 임장 일지에 적힌 단지 · ${dt.getFullYear()}.${dt.getMonth() + 1}.${dt.getDate()}</div>`; }
   const sib = rtSiblings(c).filter((o) => o.rp || o.js);
   if (sib.length) h += `<div class="areas sib">${[c, ...sib].slice(0, 6).map((o) => `<button data-sib="${o.id}" class="${o === c ? 'on' : ''}">${esc(o.n)}</button>`).join('')}</div>`;
   imj.chart = null;
@@ -3477,6 +3509,7 @@ function drawBig() {
   bctx.drawImage(OVIMG, sx(META.xmin), sy(META.ymax), (META.xmax - META.xmin) * s, (META.ymax - META.ymin) * s);
   if (s > 0.18) for (const t of tiles.values()) if (t.state === 'ready') { const mc = mapCanvas(t); if (mc) bctx.drawImage(mc, sx(t.tx * TS), sy((t.ty + 1) * TS), TS * s, TS * s); }
   if (ISO.on && ISO.cv) { bctx.globalAlpha = 0.34; bctx.drawImage(ISO.cv, sx(ISO.x0), sy(ISO.y1), ISO.w * s, ISO.h * s); bctx.globalAlpha = 1; isoMark(bctx, sx(ISO.x), sy(ISO.y)); }
+  drawAchMap(sx, sy, s, W, Hh);
   if (settings.rail) drawRail(bctx, sx, sy, s < 0.04 ? 2 : s < 0.12 ? 3 : s < 0.4 ? 4.5 : 6, W, Hh);
   bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
   const vis = (x, y) => { const X = sx(x), Y = sy(y); return X > -50 && X < W + 50 && Y > -20 && Y < Hh + 20; };
@@ -3513,7 +3546,6 @@ function drawBig() {
   const RPb = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RPb) drawRouteOn(bctx, RPb, sx, sy, 4);
   for (const [pt, col] of [[NAV.start, '#1aa35a'], [NAV.dest, '#e25546']]) if (pt) { bctx.fillStyle = col; bctx.strokeStyle = '#fff'; bctx.lineWidth = 2.5; bctx.beginPath(); bctx.arc(sx(pt.x), sy(pt.y), 7, 0, 7); bctx.fill(); bctx.stroke(); }
-  if (mission) { bctx.fillStyle = '#e25546'; bctx.beginPath(); bctx.arc(sx(mission.x), sy(mission.y), 8, 0, 7); bctx.fill(); }
   if (mapPick) { const X = sx(mapPick[0]), Y = sy(mapPick[1]); bctx.strokeStyle = '#f2b134'; bctx.lineWidth = 3; bctx.beginPath(); bctx.arc(X, Y, 11, 0, 7); bctx.stroke(); bctx.beginPath(); bctx.moveTo(X, Y - 18); bctx.lineTo(X, Y + 18); bctx.moveTo(X - 18, Y); bctx.lineTo(X + 18, Y); bctx.stroke(); }
   bctx.save(); bctx.translate(sx(bike.x), sy(bike.y)); bctx.rotate(-(bike.h - Math.PI / 2)); bctx.fillStyle = '#e25546'; bctx.strokeStyle = '#fff'; bctx.lineWidth = 2.5;
   bctx.beginPath(); bctx.moveTo(0, -13); bctx.lineTo(9, 10); bctx.lineTo(0, 5); bctx.lineTo(-9, 10); bctx.closePath(); bctx.fill(); bctx.stroke(); bctx.restore();
@@ -3563,6 +3595,8 @@ function showOv(id) {
   if (id === 'setOv') syncSettingsUI();
   if (id === 'favOv') renderFavs();
   if (id === 'poiOv') { syncSettingsUI(); syncPoiPreset(); }
+  if (id === 'achOv') renderAch();
+  document.body.classList.remove('moving');
 }
 function closeOv() { if (openOv) { $(openOv).hidden = true; openOv = null; canvas.focus(); } }
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeOv));
@@ -3581,7 +3615,7 @@ $('setPoi').onclick = () => showOv('poiOv');
 }
 function syncPoiPreset() { for (const b of $('poiPreset').querySelectorAll('button')) b.classList.toggle('on', Object.entries(POI_PRESET[b.dataset.p]).every(([k, v]) => settings['poi_' + k] === v)); }
 $('mpoi').onclick = () => showOv('poiOv');
-for (const id of ['searchOv', 'quizOv', 'setOv', 'favOv', 'poiOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
+for (const id of ['searchOv', 'achOv', 'setOv', 'favOv', 'poiOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
 $('q').addEventListener('input', (e) => runSearch(e.target.value));
 $('q').addEventListener('keydown', (e) => {
   const bs = $('results').querySelectorAll('button');
@@ -3603,81 +3637,154 @@ function setSetting(k, v) {
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
   if (k === 'hideNames' || k === 'price' || k === 'icons' || k.startsWith('poi_')) { updateLabels(); }
+  if (k === 'miniRot') $('mrot').textContent = v ? '⇧' : 'N';
+  if (k === 'mult' || k === 'collide') syncQuick();
+}
+function syncQuick() { // 바깥으로 뺀 배속·건물 충돌 버튼 표시
+  $('multI').textContent = settings.mult + '×'; $('bMult').classList.toggle('on', settings.mult > 1);
+  $('colL').textContent = settings.collide ? '건물 충돌' : '건물 통과'; $('bCol').classList.toggle('warn', !settings.collide);
 }
 
-// mission & quiz — one mission type per vehicle (N key)
-const MISSION_TITLE = { bike: '미션 · 따릉이 반납', car: '미션 · 택시 손님', boat: '미션 · 한강 다리 투어', plane: '미션 · 옥상 착륙' };
-function beginMission(m, title, sub) {
-  mission = Object.assign({ veh, t0: performance.now(), viol: 0, hits: 0, lastHit: 0 }, m);
-  $('mt').textContent = MISSION_TITLE[veh]; $('mname').textContent = mission.label || mission.name; $('mission').hidden = false;
-  toast(title, sub); playBell();
-}
-function startMission() {
-  const near = (kind, d0, d1) => SEARCH.filter((e) => e[1] === kind).map((e) => [Math.hypot(e[2] - bike.x, e[3] - bike.y), e]).filter(([d]) => d > d0 && d < d1);
-  const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  if (veh === 'bike') {
-    const c = near('bike', 700, 2600);
-    if (!c.length) { toast('주변에 미션 대여소가 없어요', '서울 시내로 이동해 보세요'); return; }
-    const [d, e] = pick(c); const name = e[0].replace(/^\d+\.\s*/, '');
-    beginMission({ x: e[2], y: e[3], name, d0: d }, '미션: 따릉이 반납', `${name}까지 ${(d / 1000).toFixed(1)}km`);
-  } else if (veh === 'car') {
-    const c = near('subway', 1200, 4500);
-    if (!c.length) { toast('주변에 갈 만한 역이 없어요', '서울 시내로 이동해 보세요'); return; }
-    const [d, e] = pick(c);
-    beginMission({ x: e[2], y: e[3], name: e[0], label: `손님 → ${e[0]}`, d0: d }, '택시 손님이 탔어요', `${e[0]}까지 모셔다 드리세요 · 신호를 지키면 별점이 올라가요`);
-  } else if (veh === 'boat') {
-    const hd = [Math.cos(bike.h), Math.sin(bike.h)];
-    let c = HAN_BRIDGES.map((b) => [Math.hypot(b.cx - bike.x, b.cy - bike.y), b]).filter(([d]) => d > 150 && d < 9000);
-    const fwd = c.filter(([d, b]) => ((b.cx - bike.x) * hd[0] + (b.cy - bike.y) * hd[1]) / d > 0.2);
-    if (fwd.length >= 2) c = fwd;
-    c.sort((a, b) => a[0] - b[0]);
-    const route = c.slice(0, 3).map(([, b]) => b);
-    if (route.length < 2) { toast('주변에 한강 다리가 부족해요', '한강 한가운데로 가서 다시 해 보세요'); return; }
-    // visit in order of distance along the boat's heading
-    route.sort((a, b) => ((a.cx - bike.x) * hd[0] + (a.cy - bike.y) * hd[1]) - ((b.cx - bike.x) * hd[0] + (b.cy - bike.y) * hd[1]));
-    beginMission({ route, step: 0, x: route[0].cx, y: route[0].cy, name: route[0].n, label: `1/${route.length} ${route[0].n} 아래로` }, '한강 다리 투어', route.map((b) => b.n).join(' → ') + ' 아래를 차례로 지나가세요');
-  } else {
-    const c = [];
-    for (const t of tiles.values()) if (t.state === 'ready') for (const L of t.labels) {
-      if (L.st !== 'bldg') continue; const d = Math.hypot(L.x - bike.x, L.y - bike.y); if (d < 500 || d > 2600) continue;
-      const b = bldAt(L.x, L.y); if (b && b.top - H(L.x, L.y) > 15) c.push([d, L, b]);
-    }
-    if (!c.length) { toast('주변에 착륙할 만한 건물이 없어요', '고층 건물이 많은 곳으로 가 보세요'); return; }
-    const [d, L, b] = pick(c);
-    beginMission({ x: L.x, y: L.y, name: L.text, label: `${L.text} 옥상`, d0: d, poly: b.poly, top: b.top }, '옥상 착륙', `${L.text} 옥상에 살포시 내려앉으세요 · 높이 약 ${Math.round(b.top - H(L.x, L.y))}m`);
+// ------------------------------------------------------------------ 임장 업적 (N 키)
+// 땅 위 탈것(따릉이·자동차)으로 아파트 단지 경계 안에 4초 넘게 머물면 그 단지를 '임장 일지'에 적는다.
+// 동(행정동)·역세권(역 500m)·구/시마다 단지를 몇 곳 둘러봤는지 채워 가고, 동·역세권은 70% 를 넘기면 '탐험가 훈장'.
+// 등급은 브론즈~마스터 6단계(일지 수·훈장 수·주행 거리·최고 속도·최고 고도·랜드마크·큰 다리). 기록은 이 브라우저(localStorage ddr_ach)에만.
+const TIERS = [['브론즈', '#b87333', 'B'], ['실버', '#8a96a3', 'S'], ['골드', '#d4a017', 'G'], ['플래티넘', '#22a594', 'P'], ['다이아몬드', '#4c8df6', 'D'], ['마스터', '#9b51e0', 'M']];
+const ACH = Object.assign({ v: {}, maxSpd: 0, maxAlt: 0, km: 0, lm: {}, br: {}, medal: {} }, store.get('ach', {}));
+const ACH_DEF = [ // [키, 이름, 단위, 단계 기준값(6개), 지금 값, 설명]
+  ['visit', '임장 일지', '편', [1, 10, 30, 80, 200, 500], () => Object.keys(ACH.v).length, '단지 안에 잠깐 머물면 한 편'],
+  ['dongM', '동네 탐험가 훈장', '개', [1, 3, 10, 25, 50, 100], () => Object.keys(ACH.medal).filter((k) => k[0] === 'D').length, '한 동의 단지 70%'],
+  ['stM', '역세권 탐험가 훈장', '개', [1, 3, 10, 25, 50, 100], () => Object.keys(ACH.medal).filter((k) => k[0] === 'S').length, '역 500m 안 단지 70%'],
+  ['km', '누적 주행', 'km', [5, 20, 50, 120, 300, 700], () => Math.floor(ACH.km), '모든 탈것'],
+  ['spd', '최고 속도', 'km/h', [20, 30, 60, 100, 180, 260], () => ACH.maxSpd, '질주(Shift·페달 꾹)로 더 빨리'],
+  ['alt', '최고 고도', 'm', [50, 100, 200, 350, 550, 800], () => ACH.maxAlt, '해발, 종이비행기로'],
+  ['lm', '랜드마크 방문', '곳', null, () => Object.keys(ACH.lm).length, 'N서울타워·롯데월드타워·63빌딩…'],
+  ['br', '큰 다리 건너기', '개', [1, 3, 6, 10, 15, 20], () => Object.keys(ACH.br).length, '한강 대교 등 600m 넘는 다리'],
+];
+const achTh = (d) => d[3] || (() => { const n = LANDMARKS.length; return [1, 2, 3, 5, Math.max(6, n - 1), Math.max(7, n)]; })();
+const tierOf = (v, th) => { let t = -1; for (let i = 0; i < th.length; i++) if (v >= th[i]) t = i; return t; };
+const tierBadge = (t, size) => `<span class="tier${t < 0 ? ' none' : ''}" style="${t >= 0 ? `--c:${TIERS[t][1]};` : ''}${size ? `--s:${size}px` : ''}">${t < 0 ? '–' : TIERS[t][2]}</span>`;
+const medalNeed = (n) => Math.max(1, Math.ceil(n * 0.7));
+let ACHI = null, achDt = 0, achSaveT = 0;
+const achS = { c: null, t: 0, odo: null };
+// 단지 → 권역 키(D동·S역·G구), 권역 → 단지 목록. 처음 쓸 때 한 번 만든다(아파트만, 오피스텔 제외)
+function achIndex() {
+  if (ACHI || !RT || !ADMIN) return ACHI;
+  const reg = new Map(), of = new Map(), sh = new Map(), SC = 500;
+  for (const e of SEARCH) if (e[1] === 'subway') { const k = Math.floor(e[2] / SC) + '_' + Math.floor(e[3] / SC); if (!sh.has(k)) sh.set(k, []); sh.get(k).push(e); }
+  const add = (key, name, kind, id, keys) => { let r = reg.get(key); if (!r) reg.set(key, (r = { key, name, kind, ids: [] })); r.ids.push(id); keys.push(key); };
+  for (const c of RT.list) {
+    if (c.x == null || c.typ) continue;
+    const keys = [], a = adminAt(c.x, c.y);
+    if (a) { const p = a.n.split(' '); add('D' + a.n, p[p.length - 1], 'dong', c.id, keys); add('G' + p.slice(0, -1).join(' '), p.slice(1, -1).join(' ') || p[0], 'gu', c.id, keys); }
+    const i0 = Math.floor(c.x / SC), j0 = Math.floor(c.y / SC), seen = new Set();
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const e of sh.get(i + '_' + j) || [])
+      if (!seen.has(e[0]) && Math.hypot(e[2] - c.x, e[3] - c.y) < 500) { seen.add(e[0]); add('S' + e[0], e[0], 'st', c.id, keys); }
+    of.set(c.id, keys);
   }
+  ACHI = { reg, of, adm: new Map(ADMIN.map((a) => [a.n, a])) };
+  return ACHI;
 }
-function finishMission(title, extra) {
-  const m = mission, dt = (performance.now() - m.t0) / 1000;
-  const stars = clamp(5 - m.viol - Math.floor(m.hits / 2), 1, 5);
-  stats.missions++; store.set('stats', stats);
-  const pen = m.viol || m.hits ? ` · 신호위반 ${m.viol} · 충돌 ${m.hits}` : '';
-  toast(title, `${extra ? extra + ' · ' : ''}${fmtT(dt)} · ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}${pen}`); sfxJingle();
-  mission = null; $('mission').hidden = true;
+const achGot = (r) => { let n = 0; for (const id of r.ids) if (ACH.v[id]) n++; return n; };
+const achQ = []; let achQT = 0;
+function achToast(a, b) { achQ.push([a, b]); if (!achQT) achNext(); }
+function achNext() { const m = achQ.shift(); if (!m) { achQT = 0; return; } toast(m[0], m[1]); achQT = setTimeout(achNext, 2700); }
+// 값을 바꾸고 등급이 오르면 알린다
+function achChange(fn) {
+  const before = ACH_DEF.map((d) => tierOf(d[4](), achTh(d)));
+  fn();
+  ACH_DEF.forEach((d, i) => { const t = tierOf(d[4](), achTh(d)); if (t > before[i]) { achToast(`${d[0] === 'visit' ? '임장 등급' : d[1]} ${TIERS[t][0]} 달성!`, `${d[1]} ${d[4]().toLocaleString()}${d[2]}`); sfxJingle(); } });
 }
-// called from updateHUD every few frames
-function updateMission() {
-  const m = mission; if (!m) return;
-  if (m.veh !== veh) { mission = null; $('mission').hidden = true; toast('탈것을 바꿔서 미션이 취소됐어요'); return; }
-  const dx = m.x - bike.x, dy = m.y - bike.y, d = Math.hypot(dx, dy);
-  $('mdist').textContent = d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
-  const rel = Math.atan2(dy, dx) - bike.h; $('marrow').style.transform = `rotate(${-rel}rad)`;
-  if (m.veh === 'bike' && d < 22) finishMission('반납 완료!', `${m.name} · 직선거리 ${(m.d0 / 1000).toFixed(2)}km`);
-  else if (m.veh === 'car' && d < 35) {
-    if (Math.abs(bike.v) < 1.2) finishMission('손님이 내렸어요', m.name);
-    else toastOnce('거의 다 왔어요', '역 앞에 차를 세우세요 (S)');
-  } else if (m.veh === 'boat') {
-    const br = currentBridge();
-    if (br && br.n === m.route[m.step].n) {
-      m.step++;
-      if (m.step >= m.route.length) finishMission('한강 다리 투어 완주!', m.route.map((b) => b.n).join(' → '));
-      else { const b = m.route[m.step]; Object.assign(m, { x: b.cx, y: b.cy, name: b.n, label: `${m.step + 1}/${m.route.length} ${b.n} 아래로` }); $('mname').textContent = m.label; toast(`${m.route[m.step - 1].n} 통과!`, `다음은 ${b.n}`); sfxJingle(); }
+function achVisit(c) {
+  const I = achIndex(); if (!I) return;
+  const lines = [], medals = [];
+  achChange(() => {
+    ACH.v[c.id] = Math.floor(Date.now() / 1000);
+    for (const k of I.of.get(c.id) || []) {
+      const r = I.reg.get(k), got = achGot(r), n = r.ids.length;
+      if (r.kind !== 'gu') lines.push(`${r.name} ${got}/${n}`);
+      if (r.kind !== 'gu' && got >= medalNeed(n) && !ACH.medal[k]) { ACH.medal[k] = ACH.v[c.id]; medals.push([r, got, n]); }
     }
-  } else if (m.veh === 'plane' && pip(m.poly, bike.x, bike.y) && bike.z - m.top < 2.5) {
-    if (bike.v < 4) finishMission('착륙 성공!', m.name); else toastOnce('너무 빨라요', 'S로 속도를 줄여 옥상에 멈추세요');
-  }
+  });
+  store.set('ach', ACH);
+  achQ.unshift([`임장 일지 +1 · ${c.n}`, lines.slice(0, 3).join(' · ')]); if (!achQT) achNext();
+  for (const [r, got, n] of medals) { achToast(`${r.name} 탐험가 훈장`, `${r.kind === 'st' ? '역세권' : '동네'} 단지 ${got}/${n}곳을 둘러봤어요`); sfxJingle(); }
+  if (openOv === 'mapOv') mcPending = true;
+  if (imj.c === c) renderImj();
 }
-$('mcancel').onclick = () => { mission = null; $('mission').hidden = true; };
+function achTick(dt) {
+  if (!started || AUTO.switching) return;
+  let dirty = false;
+  // 단지 방문(땅 위 탈것, 건물 통과 중 아님)
+  if (RT && (veh === 'bike' || veh === 'car') && !bike.ghost) {
+    const c = rtAt(bike.x, bike.y);
+    if (c && !c.typ) { if (achS.c === c) achS.t += dt; else { achS.c = c; achS.t = dt; } if (achS.t >= 4 && !ACH.v[c.id]) achVisit(c); }
+    else achS.c = null;
+  }
+  // 주행 거리(순간이동 같은 큰 점프는 뺀다)
+  if (achS.odo != null) { const d = bike.odo - achS.odo; if (d > 0 && d < 400) achChange(() => { ACH.km += d / 1000; }); }
+  achS.odo = bike.odo;
+  const sp = Math.floor(Math.abs(bike.v) * 3.6); if (sp > ACH.maxSpd) { achChange(() => { ACH.maxSpd = sp; }); dirty = true; }
+  const al = Math.floor(bike.z); if (al > ACH.maxAlt && al < 2000) { achChange(() => { ACH.maxAlt = al; }); dirty = true; }
+  for (const L of LANDMARKS) if (!ACH.lm[L.k] && Math.hypot(L.x - bike.x, L.y - bike.y) < 220 && bike.z - H(bike.x, bike.y) < 300) {
+    achToast(`랜드마크 방문 · ${L.text}`, `${Object.keys(ACH.lm).length + 1}/${LANDMARKS.length}곳`); achChange(() => { ACH.lm[L.k] = Math.floor(Date.now() / 1000); }); dirty = true;
+  }
+  const br = currentBridge();
+  if (br && HAN_BRIDGES.includes(br) && !ACH.br[br.n]) { achChange(() => { ACH.br[br.n] = Math.floor(Date.now() / 1000); }); dirty = true; }
+  const now = performance.now(); if (dirty || now - achSaveT > 8000) { achSaveT = now; store.set('ach', ACH); }
+}
+// 전체 지도: 훈장 받은 동은 옅은 초록으로 덮고, 둘러본 단지는 초록 점, 가까이 보면 안 간 단지는 회색 점
+function drawAchMap(sx, sy, s, W, Hh) {
+  const ids = Object.keys(ACH.v); if (!RT || (!ids.length && s < 0.15)) return;
+  const I = achIndex(); if (!I) return;
+  bctx.save();
+  for (const k in ACH.medal) {
+    const a = k[0] === 'D' && I.adm.get(k.slice(1)); if (!a) continue;
+    if (sx(a.bb[2]) < 0 || sx(a.bb[0]) > W || sy(a.bb[1]) < 0 || sy(a.bb[3]) > Hh) continue;
+    bctx.beginPath(); for (const q of a.r) { bctx.moveTo(sx(q[0]), sy(q[1])); for (let i = 2; i < q.length; i += 2) bctx.lineTo(sx(q[i]), sy(q[i + 1])); bctx.closePath(); }
+    bctx.fillStyle = 'rgba(26,163,90,.16)'; bctx.fill('evenodd'); bctx.strokeStyle = 'rgba(26,163,90,.55)'; bctx.lineWidth = 1.5; bctx.stroke();
+  }
+  const inV = (X, Y) => X > -10 && X < W + 10 && Y > -10 && Y < Hh + 10;
+  if (s > 0.15) { bctx.fillStyle = 'rgba(120,128,138,.55)'; for (const c of RT.list) if (c.x != null && !c.typ && !ACH.v[c.id]) { const X = sx(c.x), Y = sy(c.y); if (inV(X, Y)) { bctx.beginPath(); bctx.arc(X, Y, 3, 0, 7); bctx.fill(); } } }
+  const r = s > 0.05 ? 4.5 : 3; bctx.fillStyle = '#1aa35a'; bctx.strokeStyle = '#fff'; bctx.lineWidth = 1.5;
+  for (const id of ids) { const c = RT.byId.get(+id) || RT.byId.get(id); if (!c || c.x == null) continue; const X = sx(c.x), Y = sy(c.y); if (!inV(X, Y)) continue; bctx.beginPath(); bctx.arc(X, Y, r, 0, 7); bctx.fill(); bctx.stroke(); }
+  bctx.restore();
+}
+function renderAch() {
+  const el = $('achBody'), I = achIndex(), bar = (v, n, col) => `<div class="abar"${col ? ` style="--c:${col}"` : ''}><i style="width:${n ? Math.min(100, v / n * 100).toFixed(1) : 0}%"></i></div>`;
+  const d0 = ACH_DEF[0], nv = d0[4](), t0 = tierOf(nv, d0[3]), nx = d0[3][t0 + 1];
+  let h = `<div class="ach-hero">${tierBadge(t0, 54)}<div><div class="ah-t">${t0 < 0 ? '임장 새내기' : TIERS[t0][0]} · 임장 일지 ${nv}편</div>
+    <div class="ah-s">${nx ? `${TIERS[t0 + 1][0]}까지 ${nx - nv}편 · 아파트 단지 안에 따릉이·자동차로 4초 넘게 머물면 일지가 적혀요` : '최고 등급이에요'}</div>${nx ? bar(nv - (d0[3][t0] || 0), nx - (d0[3][t0] || 0), TIERS[t0 + 1][1]) : ''}</div></div>`;
+  if (!I) { el.innerHTML = h + '<div class="ach-empty">실거래가 데이터를 불러오면 동네·역세권 진행도가 보여요.</div>'; return; }
+  // 지금 있는 곳: 동 · 가장 가까운 역세권 · 구
+  const rows = [], a = adminAt(bike.x, bike.y);
+  if (a) rows.push(['동네', I.reg.get('D' + a.n)]);
+  let st = null, sd = 1e9; for (const e of SEARCH) if (e[1] === 'subway') { const d = Math.hypot(e[2] - bike.x, e[3] - bike.y); if (d < sd && I.reg.has('S' + e[0])) { sd = d; st = e; } }
+  if (st && sd < 1500) rows.push(['역세권', I.reg.get('S' + st[0])]);
+  if (a) rows.push(['구·시', I.reg.get('G' + a.n.split(' ').slice(0, -1).join(' '))]);
+  const hr = rows.filter(([, r]) => r).map(([lb, r]) => { const g = achGot(r), n = r.ids.length, md = ACH.medal[r.key];
+    return `<div class="hr"><small>${lb}</small><span>${esc(r.name)}${md ? ' · 훈장' : r.kind !== 'gu' ? ` <small>훈장까지 ${Math.max(0, medalNeed(n) - g)}곳</small>` : ''}</span><b>${g}/${n}</b>${bar(g, n, md ? '#d4a017' : '')}</div>`; }).join('');
+  h += `<div class="ach-sec">지금 있는 곳</div><div class="ach-here">${hr || '<div class="ach-empty">아파트 단지가 있는 동네로 가 보세요.</div>'}</div>`;
+  // 업적 카드
+  h += `<div class="ach-sec">업적</div><div class="ach-grid">` + ACH_DEF.slice(1).map((d) => {
+    const v = d[4](), th = achTh(d), t = tierOf(v, th), lo = th[t] || 0, hi = th[t + 1];
+    return `<div class="ach-card">${tierBadge(t)}<div><div class="an">${d[1]}</div><div class="av">${v.toLocaleString()}${d[2]}${hi ? ` · 다음 ${hi.toLocaleString()}` : ' · 최고'}</div></div>${hi ? bar(v - lo, hi - lo, TIERS[t + 1][1]) : bar(1, 1, TIERS[5][1])}<div class="av" style="grid-column:1/-1">${d[5]}</div></div>`;
+  }).join('') + '</div>';
+  // 훈장
+  const md = Object.entries(ACH.medal).sort((x, y) => y[1] - x[1]);
+  h += `<div class="ach-sec">탐험가 훈장 <small>${md.length}개</small></div>` + (md.length ? `<div class="medals">${md.map(([k]) => { const r = I.reg.get(k); return r ? `<span class="medal">${r.kind === 'st' ? '🚉 ' : '🏘 '}${esc(r.name)}</span>` : ''; }).join('')}</div>`
+    : '<div class="ach-empty">한 동(또는 역 500m 안)의 단지를 70% 넘게 둘러보면 훈장을 받아요. 전체 지도에서 둘러본 단지는 초록 점, 훈장 받은 동은 초록으로 칠해져요.</div>');
+  // 임장 일지
+  const jv = Object.entries(ACH.v).sort((x, y) => y[1] - x[1]).slice(0, 60);
+  h += `<div class="ach-sec">임장 일지 <small>최근 ${jv.length}편</small></div>` + (jv.length ? `<div class="journal">${jv.map(([id, ts]) => {
+    const c = RT.byId.get(+id) || RT.byId.get(id); if (!c) return ''; const dt = new Date(ts * 1000);
+    return `<button data-go="${c.id}"><small>${dt.getMonth() + 1}/${dt.getDate()}</small><span>${esc(c.n)} <small>${esc(c.umd || '')}</small></span><em>${c.rp ? fmtWon(c.rp) : c.js ? '전세 ' + fmtWon(c.js) : ''}</em></button>`; }).join('')}</div>`
+    : '<div class="ach-empty">아직 적힌 일지가 없어요.</div>');
+  h += `<div class="row" style="justify-content:flex-end"><button class="btn" id="achReset">기록 지우기</button></div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { const c = RT.byId.get(+b.dataset.go) || RT.byId.get(b.dataset.go); if (!c) return; closeOv(); teleport(c.x, c.y); toast(c.n); }));
+  $('achReset').onclick = () => { if (!confirm('임장 일지·훈장·업적 기록을 모두 지울까요?')) return; for (const k of ['v', 'lm', 'br', 'medal']) ACH[k] = {}; ACH.maxSpd = ACH.maxAlt = ACH.km = 0; store.set('ach', ACH); renderAch(); };
+}
 
 // ---- signal violations: crossing a stop line on red (car or bike, on the road surface)
 function checkViolations() {
@@ -3692,34 +3799,13 @@ function checkViolations() {
       if (inLane && s.prev != null && s.prev > s.line && along <= s.line) {
         const st = sigState(s.sig, s.grp, now);
         if (st === 2) {
-          stats.viol = (stats.viol || 0) + 1; store.set('stats', stats); if (mission) mission.viol++;
-          toast('신호 위반!', '빨간불에 정지선을 넘었어요' + (mission ? ' · 별점이 깎여요' : '')); sfxBuzz();
+          stats.viol = (stats.viol || 0) + 1; store.set('stats', stats);
+          toast('신호 위반!', '빨간불에 정지선을 넘었어요'); sfxBuzz();
         } else if (st === 1) toastOnce('황색 신호', '멈출 수 있으면 멈추는 게 원칙이에요');
       }
       s.prev = inLane ? along : null;
     }
   }
-}
-function startQuiz() {
-  if (!curRoad || !curRoad.s.r.name) { toast('이름 있는 도로 위에서 해 보세요', 'R 키로 가까운 도로에 올라갈 수 있어요'); return; }
-  const ans = curRoad.s.r.name, pool = new Set();
-  for (const t of tiles.values()) if (t.state === 'ready') for (const [n, arr] of t.roadNames) if (n !== ans && arr[0].cls <= 7) pool.add(n);
-  const ps = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
-  if (ps.length < 3) { toast('주변에 도로가 더 필요해요'); return; }
-  const opts = [ans, ...ps].sort(() => Math.random() - 0.5);
-  $('qcls').textContent = CLS_NAME[curRoad.s.r.cls]; $('qmsg').textContent = `지금까지 ${stats.qOk}/${stats.qAll} 정답`;
-  const box = $('qopts'); box.textContent = ''; let done = false;
-  for (const o of opts) {
-    const b = document.createElement('button'); b.className = 'qopt'; b.textContent = o;
-    b.onclick = () => {
-      if (done) return; done = true; stats.qAll++; if (o === ans) stats.qOk++; store.set('stats', stats);
-      box.querySelectorAll('button').forEach((x) => x.classList.add(x.textContent === ans ? 'ok' : (x === b ? 'ng' : 'none')));
-      $('qmsg').textContent = (o === ans ? '정답! ' : `아쉬워요. 정답은 ${ans}. `) + `${stats.qOk}/${stats.qAll}`;
-      setTimeout(closeOv, 1400);
-    };
-    box.append(b);
-  }
-  showOv('quizOv');
 }
 
 // ------------------------------------------------------------------ sound (all synthesised with Web Audio, no files)
@@ -3901,7 +3987,6 @@ function audioUpdate(dt) {
   if ((maskAt(bike.x, bike.y) & 6) && bike.agl < 40 && veh !== 'car' && Math.random() < dt * 0.55) chirp(now + Math.random() * 0.2);
 }
 function sfxThud(v) {
-  if (mission && v > 1.5 && performance.now() - mission.lastHit > 900) { mission.hits++; mission.lastHit = performance.now(); }
   if (!SND.ctx || performance.now() - SND.thudT < 400) return; SND.thudT = performance.now(); const t = SND.ctx.currentTime;
   tone(SND.sfx, 'sine', 75, t, 0.004, Math.min(0.5, 0.15 + v * 0.06), 0.25); noiseHit(SND.sfx, t, 400, 1, 0.12, 0.12);
 }
@@ -3939,9 +4024,8 @@ addEventListener('keydown', (e) => {
     case 'KeyV': camMode = (camMode + 1) % 3; snapCam = true; toast(['3인칭 시점', '1인칭 시점', '드론 시점'][camMode]); break;
     case 'KeyM': showOv('mapOv'); break;
     case 'KeyF': case 'Slash': e.preventDefault(); showOv('searchOv'); break;
-    case 'KeyN': startMission(); break;
+    case 'KeyN': showOv('achOv'); break;
     case 'KeyG': toggleAuto(); break;
-    case 'KeyQ': startQuiz(); break;
     case 'KeyI': toggleImj(); break;
     case 'KeyO': showOv('setOv'); break;
     case 'KeyR':
@@ -3963,6 +4047,9 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.code]) inp[KEYMAP[e.code]] = 0; if (e.code === 'Space') inp.up = 0; });
 document.querySelectorAll('#veh button').forEach((b) => (b.onclick = () => {
+  const vv = $('veh'); // 작은 화면: 지금 탈것 버튼 하나만 보이다가 누르면 펼쳐진다
+  if (document.body.classList.contains('compact') && !vv.classList.contains('open')) { vv.classList.add('open'); return; }
+  vv.classList.remove('open');
   if (!started || b.dataset.veh === veh) return;
   if (!setVehicle(b.dataset.veh)) toast('보트는 물 근처에서만 탈 수 있어요', '한강 근처로 이동한 뒤 다시 골라 보세요');
   canvas.focus();
@@ -3971,12 +4058,15 @@ $('trkNext').onclick = () => SND.nextTrack?.();
 addEventListener('blur', () => { for (const k in inp) inp[k] = 0; });
 {
   let px = 0, py = 0;
-  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && e.target !== canvas) return; dragging = true; px = e.clientX; py = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
+  canvas.addEventListener('pointerdown', (e) => { $('veh').classList.remove('open'); if (e.pointerType === 'touch' && e.target !== canvas) return; dragging = true; px = e.clientX; py = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.focus(); });
   canvas.addEventListener('pointermove', (e) => { if (!dragging) return; camYaw -= (e.clientX - px) * 0.006; camPitch = Math.max(-0.05, Math.min(1.3, camPitch + (e.clientY - py) * 0.004)); px = e.clientX; py = e.clientY; lastDrag = performance.now(); });
   canvas.addEventListener('pointerup', () => { dragging = false; lastDrag = performance.now(); });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); camDist = Math.max(2.5, Math.min(45, camDist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 }
-$('bSearch').onclick = () => showOv('searchOv'); $('bMap').onclick = () => showOv('mapOv'); $('bMission').onclick = startMission; $('bQuiz').onclick = startQuiz;
+$('bSearch').onclick = () => showOv('searchOv'); $('bMap').onclick = () => showOv('mapOv'); $('bAch').onclick = () => showOv('achOv');
+$('bMult').onclick = () => { const nx = { 1: 3, 3: 8 }[settings.mult] || 1; setSetting('mult', nx); toast(nx === 1 ? '1× 실제 속도' : `${nx}× 배속`, nx === 8 ? '넓게 둘러볼 때 좋아요' : ''); };
+$('bCol').onclick = () => { setSetting('collide', settings.collide ? 0 : 1); toast(settings.collide ? '건물 충돌 켬' : '건물 통과 모드', settings.collide ? '' : '건물을 뚫고 지나가요'); };
+$('mini').onclick = () => { if (started) showOv('mapOv'); };
 $('bCam').onclick = () => { camMode = (camMode + 1) % 3; snapCam = true; toast(['3인칭 시점', '1인칭 시점', '드론 시점'][camMode]); };
 $('bSet').onclick = () => showOv('setOv');
 $('mzi').onclick = () => { miniMpp = Math.max(0.6, miniMpp / 1.5); }; $('mzo').onclick = () => { miniMpp = Math.min(12, miniMpp * 1.5); };
@@ -3986,16 +4076,26 @@ $('msnd').textContent = settings.mute ? '✕' : '♪';
 uEst.value = settings.estTint;
 document.addEventListener('visibilitychange', () => { if (!SND.ctx) return; if (document.hidden) { SND.ctx.suspend(); SND.track?.pause(); } else if (started) { SND.ctx.resume(); applyAudioSettings(); } });
 $('mrot').textContent = settings.miniRot ? '⇧' : 'N';
-if (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window) {
+const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+function layoutMode() { // 터치 기기·좁은 화면은 compact 배치(아이콘 세로 줄·작은 미니맵·한 줄 속도계)
+  const compact = TOUCH || innerWidth <= 720 || innerHeight <= 520, B = document.body, v = $('veh');
+  B.classList.toggle('compact', compact); B.classList.toggle('touch', TOUCH);
+  if (compact && v.parentElement.id !== 'br') $('br').prepend(v); else if (!compact && v.parentElement.id !== 'bl') $('bl').prepend(v);
+}
+layoutMode(); syncQuick();
+if (TOUCH) {
   $('touch').classList.add('on');
   document.querySelectorAll('#touch .tb').forEach((b) => {
     const k = b.dataset.k;
-    const on = (e) => { e.preventDefault(); inp[k] = 1; b.classList.add('on'); }, off = (e) => { e.preventDefault(); inp[k] = 0; b.classList.remove('on'); };
+    let sprintT = 0;
+    const on = (e) => { e.preventDefault(); inp[k] = 1; b.classList.add('on'); if (k === 'fwd') { clearTimeout(sprintT); sprintT = setTimeout(() => { if (inp.fwd) inp.sprint = 1; }, 1500); } },
+      off = (e) => { e.preventDefault(); inp[k] = 0; b.classList.remove('on'); if (k === 'fwd') { clearTimeout(sprintT); inp.sprint = 0; } };
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
   });
 }
 
 function resize() {
+  layoutMode();
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   for (const sp of activeLabels.values()) setSpriteScale(sp);
   if (openOv === 'mapOv') drawBig();
@@ -4023,7 +4123,7 @@ function loop(now) {
     }
     if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
-  if (started) updateTraffic(dt);
+  if (started) { updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
   placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
   if (frame % 10 === 0) updateLabels();
@@ -4085,8 +4185,8 @@ function applyTOD() {
   for (const mm of lmMats) mm.emissive.copy(mm.userData.base).multiplyScalar(0.5 * night);
   for (const L of LANDMARKS) L.haze = -1;
 }
-const SPOTS = [['광화문', '광화문역'], ['강남역', '강남역'], ['잠실', '잠실역'], ['성수', '성수역'], ['여의도', '여의도역'], ['목동', '오목교역'], ['공덕', '공덕역'], ['반포', '고속터미널역'], ['중계 학원가', '중계역'], ['압구정', '압구정역'], ['망원', '망원역'], ['노량진', '노량진역'],
-  ['분당 서현', '서현역'], ['일산 정발산', '정발산역'], ['평촌 범계', '범계역'], ['산본', '산본역'], ['부천 중동', '부천시청역']];
+// 시작 지점은 대표 거점만(지난 위치 포함 10곳). 다른 곳은 검색·지도로 바로 간다
+const SPOTS = [['광화문', '광화문역'], ['강남역', '강남역'], ['여의도', '여의도역'], ['잠실', '잠실역'], ['성수', '성수역'], ['반포', '고속터미널역'], ['압구정', '압구정역'], ['목동', '오목교역'], ['분당 서현', '서현역']];
 async function boot(hotData) {
   applyTOD(); resize(); requestAnimationFrame(loop);
   const prog = $('progress'); const P = (s) => (prog.textContent = s);
@@ -4135,7 +4235,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, startMission, findWater, get mission() { return mission; }, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
