@@ -718,6 +718,16 @@ const EXIT = {
   mGlass: new THREE.MeshLambertMaterial({ color: 0x9cc3d6, transparent: true, opacity: 0.38, depthWrite: false }),
   mHole: new THREE.MeshLambertMaterial({ color: 0x2c2f34 }), mSign: new THREE.MeshLambertMaterial({ color: 0xf5c400 }),
 };
+// 단지 울타리(선 kind 2): w 0 철제 펜스(살 무늬 텍스처, 1.4m) · 1 생울타리(1.0m 상자 띠). 정문(점 kind 19)은 상자 하나를 늘여 쓰는 InstancedMesh(색은 인스턴스마다)
+const FENCE = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#3f4f47'; for (let x = 2; x < 64; x += 8) g.fillRect(x, 6, 2.2, 58); g.fillRect(0, 4, 64, 4); g.fillRect(0, 40, 64, 3); g.fillRect(0, 60, 64, 4);
+  for (let x = 3; x < 64; x += 8) { g.beginPath(); g.moveTo(x - 2, 6); g.lineTo(x + 1, 0); g.lineTo(x + 4, 6); g.fill(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { metal: new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }), hedge: new THREE.MeshLambertMaterial({ color: 0x4e7b3c }),
+    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), gate: new THREE.MeshLambertMaterial({ color: 0xffffff }) };
+})();
+const GATE_COL = { stone: new THREE.Color(0xd8d0c2), dark: new THREE.Color(0x3c4249), booth: new THREE.Color(0xe9e4d8), arm: new THREE.Color(0xe8463a), post: new THREE.Color(0xf2c400), trim: new THREE.Color(0xb89a5a) };
 const EXITS_BY = new Map(); // 역 이름 → [[x, y, 출구 번호]] (search.bin 'exit')
 const TREE_COLS = ['#4d7a3a', '#5b8a42', '#3f6b35', '#6a9a4c', '#557f3c', '#476f3a'].map((h) => new THREE.Color(h));
 
@@ -841,7 +851,7 @@ function drawGround(T) {
     g.restore();
   }
   g.strokeStyle = AREA_COL[1]; g.lineCap = g.lineJoin = 'round';
-  for (const l of T.lines) { g.lineWidth = Math.max(2, l.w); g.beginPath(); g.moveTo(l.p[0], l.p[1]); for (let i = 2; i < l.p.length; i += 2) g.lineTo(l.p[i], l.p[i + 1]); g.stroke(); }
+  for (const l of T.lines) { if (l.kind !== 1) continue; g.lineWidth = Math.max(2, l.w); g.beginPath(); g.moveTo(l.p[0], l.p[1]); for (let i = 2; i < l.p.length; i += 2) g.lineTo(l.p[i], l.p[i + 1]); g.stroke(); }
   const order = [15, 14, 12, 11, 10, 9, 8, 7, 6, 13, 5, 4, 3, 2, 1, 22, 21, 20];
   for (const cls of order) {
     for (const r of T.roads) {
@@ -914,7 +924,7 @@ function drawMapTile(T) {
     for (const a of byKind[k]) { g.beginPath(); for (const r of a.rings) path(r, true); g.fill('evenodd'); }
   }
   g.lineCap = g.lineJoin = 'round'; g.strokeStyle = MAP_AREA[1];
-  for (const l of T.lines) { g.lineWidth = Math.max(3, l.w); g.beginPath(); path(l.p); g.stroke(); }
+  for (const l of T.lines) { if (l.kind !== 1) continue; g.lineWidth = Math.max(3, l.w); g.beginPath(); path(l.p); g.stroke(); }
   // 건물: 옅은 회색 + 가는 테두리
   g.fillStyle = '#e3dfd8'; g.strokeStyle = '#d3cec5'; g.lineWidth = 0.9;
   g.beginPath(); for (const b of T.blds) path(b.p, true); g.fill(); g.stroke();
@@ -1320,6 +1330,62 @@ function buildTrees(t, grp) {
   t.inst = [trunk, round, cone];
 }
 
+function buildFences(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ls = t.data.lines.filter((l) => l.kind === 2);
+  if (!ls.length) return;
+  const mp = [], mu = [], mn = [], hp = [], hn = []; // 철제 펜스 면 / 생울타리 상자 띠
+  const quad = (P, U, N, a, b, c, d, ua, ub, nx, nz) => { P.push(...a, ...b, ...c, ...a, ...c, ...d); if (U) U.push(ua, 0, ub, 0, ub, 1, ua, 0, ub, 1, ua, 1); for (let k = 0; k < 6; k++) N.push(nx, 0, nz); };
+  for (const l of ls) {
+    let acc = 0; const hedge = l.w > 0.5;
+    for (let i = 2; i < l.p.length; i += 2) {
+      const x0 = l.p[i - 2], y0 = l.p[i - 1], x1 = l.p[i], y1 = l.p[i + 1], L = Math.hypot(x1 - x0, y1 - y0); if (L < 0.2) continue;
+      const k = Math.max(1, Math.ceil(L / 8)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+      for (let j = 0; j < k; j++) {
+        const ax = x0 + (x1 - x0) * j / k, ay = y0 + (y1 - y0) * j / k, bx = x0 + (x1 - x0) * (j + 1) / k, by = y0 + (y1 - y0) * (j + 1) / k;
+        const ha = H(ox + ax, oy + ay) - 0.05, hb = H(ox + bx, oy + by) - 0.05, ua = acc / 2.2, ub = (acc + L / k) / 2.2; acc += L / k;
+        if (!hedge) quad(mp, mu, mn, [ax, ha, -ay], [bx, hb, -by], [bx, hb + 1.4, -by], [ax, ha + 1.4, -ay], ua, ub, nx, -ny);
+        else {
+          const tw = 0.4, h = 1.0, sx = nx * tw, sy = ny * tw;
+          quad(hp, null, hn, [ax + sx, ha, -(ay + sy)], [bx + sx, hb, -(by + sy)], [bx + sx, hb + h, -(by + sy)], [ax + sx, ha + h, -(ay + sy)], 0, 0, nx, -ny);
+          quad(hp, null, hn, [bx - sx, hb, -(by - sy)], [ax - sx, ha, -(ay - sy)], [ax - sx, ha + h, -(ay - sy)], [bx - sx, hb + h, -(by - sy)], 0, 0, -nx, ny);
+          hp.push(ax + sx, ha + h, -(ay + sy), bx + sx, hb + h, -(by + sy), bx - sx, hb + h, -(by - sy), ax + sx, ha + h, -(ay + sy), bx - sx, hb + h, -(by - sy), ax - sx, ha + h, -(ay - sy));
+          for (let q = 0; q < 6; q++) hn.push(0, 1, 0);
+        }
+      }
+    }
+  }
+  for (const [P, U, N, m] of [[mp, mu, mn, FENCE.metal], [hp, null, hn, FENCE.hedge]]) {
+    if (!P.length) continue;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    if (U) g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    const me = new THREE.Mesh(g, m); me.castShadow = !U; me.receiveShadow = true; grp.add(me);
+  }
+}
+// 정문: 0 경비실·차단기(옛 단지) · 1 ㄷ자 문주(새 단지 큰길 쪽, 단지 이름 라벨) · 2 쪽문 기둥. 길 방향 a, 길 폭 w
+function buildGates(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, gs = t.data.pts.filter((p) => p.kind === 19);
+  if (!gs.length) return;
+  const parts = [];
+  for (const p of gs) {
+    const [sty, wd] = p.name.split('|'), W = +wd + 1.5, a = p.h / 100 * Math.PI / 180, lx = Math.sin(a), ly = -Math.cos(a), x = ox + p.x, y = oy + p.y;
+    const at = (lat, sx, sy, sz, y0, col) => { const px = x + lx * lat, py = y + ly * lat; parts.push([px, py, H(px, py) + y0 - 0.05, sx, sy, sz, a, col]); };
+    if (sty === '1') {
+      for (const sd of [-1, 1]) { at(sd * (W / 2 + 0.9), 1.7, 7.2, 1.3, 0, GATE_COL.stone); at(sd * (W / 2 + 0.9), 1.9, 0.25, 1.5, 7.2, GATE_COL.trim); }
+      const hc = H(x, y), hl = H(x + lx * (W / 2 + 0.9), y + ly * (W / 2 + 0.9)), hr = H(x - lx * (W / 2 + 0.9), y - ly * (W / 2 + 0.9)), top = Math.max(hl, hr);
+      parts.push([x, y, top + 5.6, 1.5, 1.5, W + 3.4, a, GATE_COL.dark]);
+      p.sx = x; p.sy = y; p.gz = top + 7.9 - hc; // 이름 라벨은 들보 바로 위(들보 안에 두면 앞면에 가려졌다)
+    } else if (sty === '2') {
+      for (const sd of [-1, 1]) at(sd * (W / 2 + 0.6), 1.0, 2.6, 1.0, 0, GATE_COL.stone);
+    } else {
+      at(W / 2 + 1.7, 2.4, 2.7, 2.4, 0, GATE_COL.booth); at(W / 2 + 1.7, 2.9, 0.25, 2.9, 2.7, GATE_COL.dark);
+      at(W / 2 + 0.25, 0.3, 1.15, 0.3, 0, GATE_COL.post); at(W / 4, 0.12, 0.12, W * 0.5 + 0.2, 1.0, GATE_COL.arm);
+    }
+  }
+  const m = new THREE.InstancedMesh(FENCE.box, FENCE.gate, parts.length);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  parts.forEach(([px, py, pz, sx, sy, sz, a, col], i) => { q.setFromAxisAngle(up, a); mtx.compose(ps.set(px - ox, pz, -(py - oy)), q, sc.set(sx, sy, sz)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
+  m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
+}
 function buildExits(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ex = t.data.pts.filter((p) => p.kind === 18);
   if (!ex.length) return;
@@ -1366,7 +1432,7 @@ function buildStations(t, grp) {
 // 멀리서는 글자 대신 아이콘 핀만: [아이콘, 최대 거리 m, 최대 개수, 우선순위]. 병원은 큰 병원만, 단지는 큰 단지만.
 const PIN = { subway: ['M', 3200, 7, 3], hosp: ['hosp', 2600, 6, 2.6], dept: ['dept', 2800, 4, 2.2], mart: ['mart', 2600, 5, 2], wed: ['wed', 2200, 5, 1.8], school: ['school', 1500, 7, 1.4], apt: ['apt', 1900, 6, 1.2] };
 // 라벨 종류 → 표시 필터 항목(settings.poi_*). 동 이름·도로명·건물명·동번호는 필터와 무관
-const POI_CAT = { subway: 'subway', exit: 'subway', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
+const POI_CAT = { subway: 'subway', exit: 'subway', gate: 'apt', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
 const POI_ROWS = [['subway', '지하철역'], ['school', '학교·대학'], ['hosp', '병원'], ['shop', '대형마트·백화점'], ['kinder', '유치원·어린이집'], ['lib', '도서관'], ['park', '공원'], ['apt', '아파트 단지 이름'], ['bike', '따릉이 대여소'], ['peak', '산 이름'], ['wed', '웨딩홀·컨벤션'], ['lm', '랜드마크 이름']];
 const POI_PRESET = {
   기본: { subway: 2, school: 1, hosp: 1, shop: 1, kinder: 1, lib: 1, park: 1, wed: 0, apt: 1, bike: 1, peak: 1, lm: 1 },
@@ -1396,6 +1462,7 @@ function collectLabels(t) {
       case 15: t.labels.push({ k: 'g' + p.name + (x | 0), text: p.name, st: 'kinder', x, y, z: g + 8, maxd: 300, w: 1.1 }); break;
       case 16: t.labels.push({ k: 'l' + p.name + (x | 0), text: p.name, st: 'lib', x, y, z: g + 12, maxd: 450, w: 1.1 }); break;
       case 17: t.labels.push({ k: 'w' + p.name + (x | 0), text: p.name, st: 'wed', x, y, z: g + 18, maxd: 700, w: 1.4 }); break;
+      case 19: { const [sty, , nm] = p.name.split('|'); if (sty === '1' && nm) t.labels.push({ k: 'G' + nm + (x | 0), text: nm, st: 'gate', x, y, z: g + (p.gz || 6.3), maxd: 220, w: 0.9 }); break; }
       case 18: { const [ref] = p.name.split('|'); if (ref) t.labels.push({ k: 'x' + p.name + (x | 0), text: ref, st: 'exit', x, y, z: g + 3.2, maxd: 240, w: 0.75 }); break; }
     }
   }
@@ -1415,7 +1482,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp);
-  buildStations(t, grp); buildExits(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
@@ -1627,6 +1694,7 @@ const LST = {
   lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, icon: 'lib', depth: false },
   wed: { size: 13, bg: '#fff', fg: '#a61e4d', border: '#e64980', weight: 700, pad: 8, r: 6, icon: 'wed', depth: false },
   landmark: { size: 16, bg: '#fff', fg: '#a51d1d', border: '#c92a2a', weight: 800, pad: 9, r: 8, icon: 'tower', depth: false },
+  gate: { size: 14, bg: '#3c4249', fg: '#f4ead2', border: '#b89a5a', weight: 800, pad: 8, r: 3, depth: true },
   exit: { size: 15, bg: '#f5c400', fg: '#1d2125', border: '#ffffff', weight: 800, pad: 7, r: 4, depth: true },
   fav: { size: 15, bg: '#fff6cc', fg: '#6b4a00', border: '#f5b400', weight: 800, pad: 9, r: 12, depth: false },
   pin: { depth: false },

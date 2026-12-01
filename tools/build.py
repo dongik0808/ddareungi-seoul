@@ -346,12 +346,12 @@ del geoms, rows
 # ---------------------------------------------------------------- land use (needed for building heuristics)
 lu_geoms, lu_rows = load('land_use', ['geometry', 'subtype', 'class', 'names'])
 NOT_APT = re.compile(r'(빌라|연립|주택|빌$|하우스|맨션|타운하우스|다세대|다가구|원룸|오피스텔|빌리지$)')
-apt_polys = []
+apt_polys, apt_names = [], []
 for g, r in zip(lu_geoms, lu_rows):
     nm = pick_name(r['names'])
     if r['class'] == 'residential' and nm and g is not None and g.geom_type in ('Polygon', 'MultiPolygon'):
         if not NOT_APT.search(nm) and g.area > 4000:
-            apt_polys.append(g)
+            apt_polys.append(g); apt_names.append(nm)
 apt_tree = STRtree(apt_polys)
 log('apt complexes', len(apt_polys))
 
@@ -672,6 +672,7 @@ for t in tiles.values():
 rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
 # K-apt 지상·지하 주차대수(raw/kapt ← tools/fetch_kapt.py)로 단지마다 지상주차 비율. 단지 지번 → GIS 필지 건물 무게중심 → 그 점을 품은 단지 경계
 APT_GROUND = {}  # 단지 경계 번호 → (지상 비율, 지상 주차대수)
+APT_YEAR = {}  # 단지 경계 번호 → K-apt 사용승인 연도(정문 모양에 씀)
 _kd = ROOT / 'raw' / 'kapt'
 if (_kd / 'list.json').exists() and GIS_PATH.exists():
     _P = pq.read_table(GIS_PATH, columns=['pnu', 'ldong'])
@@ -687,13 +688,15 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
             if not fn.exists(): continue
             d = json.loads(fn.read_text(encoding='utf-8')); B_, D_ = d.get('bass') or {}, d.get('dtl') or {}
             pg, pu = int(float(D_.get('kaptdPcnt') or 0)), int(float(D_.get('kaptdPcntu') or 0))
-            if pg + pu <= 0: continue
             umd = (it.get('as3') or '').strip()
             m = re.search(re.escape(umd) + r'\s+(\d+(?:-\d+)?)', B_.get('kaptAddr') or '') if umd else None
             xy = jbxy.get(((B_.get('bjdCode') or sgg)[:5], umd, m.group(1))) if m else None
             if not xy: continue
             hit = apt_tree.query(shapely.Point(xy), predicate='within')
-            for ai in hit: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
+            ud = str(B_.get('kaptUsedate') or '')[:4]
+            for ai in hit:
+                if ud.isdigit(): APT_YEAR[int(ai)] = int(ud)
+                if pg + pu > 0: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
     del jbxy
     log('kapt parking linked to complexes', len(APT_GROUND), 'mostly ground', sum(1 for v in APT_GROUND.values() if v[0] >= 0.5))
 ngreen, agreen, nlot = 0, 0.0, 0
@@ -721,6 +724,58 @@ for ai, cpoly in enumerate(apt_polys):
             if gr.is_empty: continue
     add_area(gr, 21); ngreen += 1; agreen += gr.area
 log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot)
+
+# ---------------------------------------------------------------- 단지 울타리·정문
+# 단지 경계 1m 안쪽을 따라 울타리(선 kind 2, wdm 0 철제 펜스 · 1 생울타리). 길(보도 포함)·건물과 겹치는 곳은 비운다.
+# 차가 다니는 길(cls ≤ 9)이 경계를 지나는 곳에 정문(점 kind 19, 이름 '모양|폭|단지 이름', 값 = 방향×100).
+# 모양은 준공연도(단지 안 GIS 공동주택 사용승인 중앙값): 2008년 이후 1 ㄷ자 문주(큰길 쪽 정문 하나) + 2 쪽문 기둥, 그 전 0 경비실·차단기
+_car = [(shapely.LineString(pts), cls) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and not (fl & 3) and len(pts) >= 2]
+car_tree = STRtree([l for l, _ in _car])
+_gyt = STRtree(gis_g) if GIS_PATH.exists() else None
+nfence, lfence, ngate = 0, 0.0, collections.Counter()
+for ai, cpoly in enumerate(apt_polys):
+    yr = APT_YEAR.get(ai, 0)
+    if not yr and _gyt is not None and apt_blds.get(ai):
+        # 지금 동(Overture 발자국) 무게중심마다 겹치는 GIS 공동주택 중 가장 늦은 사용승인 → 동들의 중앙값.
+        # 단지 전체로 보면 철거 전 옛 동 기록(국가 데이터가 늦게 갱신)이 섞여 2018년 헬리오시티가 1982년으로 나왔다
+        ys = []
+        for bp in apt_blds[ai]:
+            _k = _gyt.query(bp.centroid, predicate='intersects')
+            yk = [int(gis_yr[k]) for k in _k if gis_use[k] == '공동주택' and gis_yr[k] and 1950 < gis_yr[k] < 2100]
+            if yk: ys.append(max(yk))
+        if ys: yr = int(np.median(ys))
+    modern = yr >= 2008
+    ring = shapely.make_valid(cpoly).buffer(-1.0).boundary
+    if ring.is_empty: continue
+    cut = []
+    ri = road_tree.query(ring.buffer(12))
+    if len(ri): cut.append(shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 0.6, cap_style='flat')))
+    if apt_blds.get(ai): cut.append(shapely.union_all(apt_blds[ai]).buffer(0.8))  # 경계에 붙은 동·상가 벽에는 안 세운다
+    fence = ring.difference(shapely.union_all(cut)) if cut else ring
+    for ln in getattr(fence, 'geoms', [fence]):
+        if ln.geom_type != 'LineString' or ln.length < 4: continue
+        pts = np.asarray(shapely.segmentize(ln, 60).coords)[:, :2]
+        tk = [tkey(x, y) for x, y in pts]; st = 0
+        for i in range(1, len(pts)):
+            if tk[i] != tk[st] or i == len(pts) - 1:
+                tiles[tk[st]].lines.append((2, 10 * int(modern), pts[st:i + 1])); st = i
+        nfence += 1; lfence += ln.length
+    # 정문: 차 길이 경계를 지나는 점(25m 안 겹치면 하나만), 큰길 쪽(등급 낮은 길)이 정문
+    gates = []
+    ob = shapely.make_valid(cpoly).boundary
+    for j in car_tree.query(ob, predicate='intersects'):
+        l, cls = _car[j]; it = l.intersection(ob)
+        for pt in ([it] if it.geom_type == 'Point' else [q for q in getattr(it, 'geoms', []) if q.geom_type == 'Point']):
+            if any(math.hypot(pt.x - g_[0], pt.y - g_[1]) < 25 for g_ in gates): continue
+            f = l.project(pt); a_ = l.interpolate(max(0, f - 2)); b_ = l.interpolate(min(l.length, f + 2))
+            gates.append((pt.x, pt.y, math.degrees(math.atan2(b_.y - a_.y, b_.x - a_.x)) % 180, cls))
+    if not gates or len(gates) > 8: continue
+    gates.sort(key=lambda g_: g_[3])
+    for k, (gx, gy, ang, cls) in enumerate(gates[:4]):
+        sty = (1 if k == 0 else 2) if modern else 0
+        tiles[tkey(gx, gy)].pts.append((19, f'{sty}|{RWB.get(cls, 5):.1f}|{apt_names[ai]}', gx, gy, int(ang * 100)))
+        ngate[sty] += 1
+log('apt fences', nfence, 'km', round(lfence / 1000), 'gates', dict(ngate))
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
@@ -1021,7 +1076,7 @@ for kind in ORDER:
                 if kind == 1: dr.polygon(P(hole), fill=BG)
 for t in tiles.values():
     for k, wdm, pts in t.lines:
-        dr.line(P(pts), fill=COL[1], width=max(1, int(wdm / 10 / MPP * 2)))
+        if k == 1: dr.line(P(pts), fill=COL[1], width=max(1, int(wdm / 10 / MPP * 2)))
 # 도로: [채움, 테두리, 폭 px]. 큰 길만 테두리, 테두리를 먼저 다 깐 뒤 채움.
 RS = {1: ('#f8a35b', '#d9823f', 4), 2: ('#fbbd6e', '#dc9a4b', 4), 3: ('#ffd98c', '#e0b35c', 3), 4: ('#fff6d6', '#d6c48e', 2),
       5: ('#ffffff', None, 2), 6: ('#ffffff', None, 1), 7: ('#ffffff', None, 1), 8: ('#ffffff', None, 1), 9: ('#ffffff', None, 1)}
