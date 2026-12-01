@@ -765,6 +765,31 @@ lines_of = rail_lines.match(seen[2], stops) if stops else [[] for _ in seen[2]]
 for (nm2, x, y), ln in zip(seen[2], lines_of):
     tiles[tkey(x, y)].pts.append((2, nm2 + ('|' + ','.join(ln) if ln else ''), x, y, 0))
     search.append([nm2, 'subway', round(x), round(y)] + ([','.join(ln)] if ln else []))
+# 지하철 출구(raw/osm_exits.json ← tools/fetch_osm_exits.py): 점 kind 18, 이름 '번호|역이름|노선'. 검색 항목 'exit' [이름, 'exit', x, y, 역이름].
+# 역은 설명('잠실역 7번출구')의 역 이름으로(1.5km 안), 없으면 600m 안 가장 가까운 역
+EXITS = f'{D}/osm_exits.json'; nexit = 0
+if os.path.exists(EXITS):
+    st_xy = [(nm2, x, y, ','.join(ln)) for (nm2, x, y), ln in zip(seen[2], lines_of)]
+    by_nm = {}
+    for s_ in st_xy: by_nm.setdefault(s_[0].replace(' ', ''), []).append(s_)
+    for e in json.load(open(EXITS, encoding='utf-8'))['elements']:
+        tg = e.get('tags', {}); x, y = (e['lon'] - LON0) * KX, (e['lat'] - LAT0) * KY
+        if not (XMIN <= x < XMAX and YMIN <= y < YMAX): continue
+        ref = (tg.get('ref') or '').strip()
+        m = re.match(r'\s*(.+?)\s*(\d+(?:-\d+)?)\s*번\s*출구', tg.get('description:ko') or tg.get('description') or '')
+        cand = []
+        if m:
+            nm = m.group(1).replace(' ', ''); nm = nm if nm.endswith('역') else nm + '역'
+            cand = [s_ for s_ in by_nm.get(nm, []) if math.hypot(s_[1] - x, s_[2] - y) < 1500]
+            if not ref: ref = m.group(2)
+        if not cand: cand = [s_ for s_ in st_xy if math.hypot(s_[1] - x, s_[2] - y) < 600]
+        if not cand: continue
+        s_ = min(cand, key=lambda q: math.hypot(q[1] - x, q[2] - y))
+        if len(ref) > 6: ref = ''
+        tiles[tkey(x, y)].pts.append((18, f'{ref}|{s_[0]}|{s_[3]}', x, y, 0))
+        search.append([f'{s_[0]} {ref}번 출구' if ref else f'{s_[0]} 출구', 'exit', round(x), round(y), s_[0]])
+        nexit += 1
+log('subway exits', nexit)
 # 노선 모양 → lines.bin: {코드: [[x0,y0,x1,y1,...], ...]} (m 정수, 4m 단순화, 지도 범위로 자름). 지도·미니맵에 공식 색으로 그린다
 _ls = rail_lines.load_lines(f'{D}/osm_rail.json', lambda lon, lat: ((lon - LON0) * KX, (lat - LAT0) * KY))
 _box = shapely.box(XMIN, YMIN, XMAX, YMAX); LINES_OUT = {}

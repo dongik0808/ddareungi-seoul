@@ -701,6 +701,24 @@ const geoRack = new THREE.BoxGeometry(3.6, 0.55, 0.12).translate(1.9, 0.28, 0);
 const matPost = new THREE.MeshLambertMaterial({ color: 0x1aa35a });
 const matPanel = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 });
 const matRack = new THREE.MeshLambertMaterial({ color: 0x8b9094 });
+// 지하철 출구(점 kind 18): 서울식 유리 지붕 출구. 길이 방향(x)으로 계단이 내려가고 +x 쪽이 열려 있다. 노란 번호 표지는 3D 라벨
+function mergeBoxes(list) { // [폭, 높이, 깊이, x, y, z] 상자들을 한 지오메트리로
+  const pos = [], nor = [];
+  for (const [w, h, d, x, y, z] of list) { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
+const EXIT = {
+  frame: mergeBoxes([[6.7, 0.16, 3.1, 0.05, 2.78, 0], [0.12, 2.7, 0.12, 3.2, 1.35, 1.42], [0.12, 2.7, 0.12, 3.2, 1.35, -1.42], [0.12, 2.7, 0.12, -3.2, 1.35, 1.42], [0.12, 2.7, 0.12, -3.2, 1.35, -1.42],
+    [0.1, 3.2, 0.1, 3.55, 1.6, 1.75]]),
+  wall: mergeBoxes([[6.4, 1.0, 0.22, 0, 0.5, 1.4], [6.4, 1.0, 0.22, 0, 0.5, -1.4], [0.22, 1.0, 3.0, -3.2, 0.5, 0]]),
+  glass: mergeBoxes([[6.3, 1.65, 0.05, 0, 1.88, 1.4], [6.3, 1.65, 0.05, 0, 1.88, -1.4], [0.05, 1.65, 2.75, -3.2, 1.88, 0]]),
+  hole: mergeBoxes([[6.0, 0.05, 2.55, 0, 0.03, 0], ...[0, 1, 2, 3, 4, 5, 6].map((k) => [0.07, 0.06, 2.5, 2.6 - k * 0.8, 0.05, 0])]),
+  sign: mergeBoxes([[0.14, 0.72, 0.72, 3.55, 3.15, 1.75]]),
+  mFrame: new THREE.MeshLambertMaterial({ color: 0x5c6268 }), mWall: new THREE.MeshLambertMaterial({ color: 0xaeb3b8 }),
+  mGlass: new THREE.MeshLambertMaterial({ color: 0x9cc3d6, transparent: true, opacity: 0.38, depthWrite: false }),
+  mHole: new THREE.MeshLambertMaterial({ color: 0x2c2f34 }), mSign: new THREE.MeshLambertMaterial({ color: 0xf5c400 }),
+};
+const EXITS_BY = new Map(); // 역 이름 → [[x, y, 출구 번호]] (search.bin 'exit')
 const TREE_COLS = ['#4d7a3a', '#5b8a42', '#3f6b35', '#6a9a4c', '#557f3c', '#476f3a'].map((h) => new THREE.Color(h));
 
 // ------------------------------------------------------------------ far terrain (whole city, low-res, masked where tiles are built)
@@ -1302,6 +1320,28 @@ function buildTrees(t, grp) {
   t.inst = [trunk, round, cone];
 }
 
+function buildExits(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ex = t.data.pts.filter((p) => p.kind === 18);
+  if (!ex.length) return;
+  const ms = ['frame', 'wall', 'glass', 'hole', 'sign'].map((k) => new THREE.InstancedMesh(EXIT[k], EXIT['m' + k[0].toUpperCase() + k.slice(1)], ex.length));
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  ex.forEach((p, i) => {
+    let x = ox + p.x, y = oy + p.y, ang = hash01(p.x | 0, p.y | 0) * 6.28;
+    const rd = roadAt(x, y, 30);
+    if (rd && rd.d < 25) { // 보도 위, 길과 나란히. 차도 안에 찍힌 점은 보도로 민다. 열린 쪽 방향은 점마다 고정 난수
+      const s = rd.s, dx = s.bx - s.ax, dy = s.by - s.ay, l = Math.hypot(dx, dy) || 1;
+      ang = Math.atan2(dy, dx) + (hash01(p.x * 3 | 0, p.y * 7 | 0) < 0.5 ? Math.PI : 0);
+      let nx = -dy / l, ny = dx / l; if ((x - rd.px) * nx + (y - rd.py) * ny < 0) { nx = -nx; ny = -ny; }
+      if (rd.d < s.hw + 2.2) { x = rd.px + nx * (s.hw + 2.4); y = rd.py + ny * (s.hw + 2.4); }
+    }
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    p.sx = x + c * 3.55 - sn * 1.75; p.sy = y + sn * 3.55 + c * 1.75; // 번호 라벨은 표지판 자리
+    q.setFromAxisAngle(up, ang); mtx.compose(ps.set(x - ox, H(x, y) - 0.02, -(y - oy)), q, one);
+    for (const m of ms) m.setMatrixAt(i, mtx);
+  });
+  ms.forEach((m, k) => { m.castShadow = k < 2; m.receiveShadow = k !== 2; m.computeBoundingSphere(); grp.add(m); });
+  t.inst = (t.inst || []).concat(ms);
+}
 function buildStations(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, st = t.data.pts.filter((p) => p.kind === 1);
   if (!st.length) return;
@@ -1326,7 +1366,7 @@ function buildStations(t, grp) {
 // 멀리서는 글자 대신 아이콘 핀만: [아이콘, 최대 거리 m, 최대 개수, 우선순위]. 병원은 큰 병원만, 단지는 큰 단지만.
 const PIN = { subway: ['M', 3200, 7, 3], hosp: ['hosp', 2600, 6, 2.6], dept: ['dept', 2800, 4, 2.2], mart: ['mart', 2600, 5, 2], wed: ['wed', 2200, 5, 1.8], school: ['school', 1500, 7, 1.4], apt: ['apt', 1900, 6, 1.2] };
 // 라벨 종류 → 표시 필터 항목(settings.poi_*). 동 이름·도로명·건물명·동번호는 필터와 무관
-const POI_CAT = { subway: 'subway', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
+const POI_CAT = { subway: 'subway', exit: 'subway', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
 const POI_ROWS = [['subway', '지하철역'], ['school', '학교·대학'], ['hosp', '병원'], ['shop', '대형마트·백화점'], ['kinder', '유치원·어린이집'], ['lib', '도서관'], ['park', '공원'], ['apt', '아파트 단지 이름'], ['bike', '따릉이 대여소'], ['peak', '산 이름'], ['wed', '웨딩홀·컨벤션'], ['lm', '랜드마크 이름']];
 const POI_PRESET = {
   기본: { subway: 2, school: 1, hosp: 1, shop: 1, kinder: 1, lib: 1, park: 1, wed: 0, apt: 1, bike: 1, peak: 1, lm: 1 },
@@ -1356,6 +1396,7 @@ function collectLabels(t) {
       case 15: t.labels.push({ k: 'g' + p.name + (x | 0), text: p.name, st: 'kinder', x, y, z: g + 8, maxd: 300, w: 1.1 }); break;
       case 16: t.labels.push({ k: 'l' + p.name + (x | 0), text: p.name, st: 'lib', x, y, z: g + 12, maxd: 450, w: 1.1 }); break;
       case 17: t.labels.push({ k: 'w' + p.name + (x | 0), text: p.name, st: 'wed', x, y, z: g + 18, maxd: 700, w: 1.4 }); break;
+      case 18: { const [ref] = p.name.split('|'); if (ref) t.labels.push({ k: 'x' + p.name + (x | 0), text: ref, st: 'exit', x, y, z: g + 3.2, maxd: 240, w: 0.75 }); break; }
     }
   }
 }
@@ -1374,7 +1415,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp);
-  buildStations(t, grp);
+  buildStations(t, grp); buildExits(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
@@ -1586,6 +1627,7 @@ const LST = {
   lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, icon: 'lib', depth: false },
   wed: { size: 13, bg: '#fff', fg: '#a61e4d', border: '#e64980', weight: 700, pad: 8, r: 6, icon: 'wed', depth: false },
   landmark: { size: 16, bg: '#fff', fg: '#a51d1d', border: '#c92a2a', weight: 800, pad: 9, r: 8, icon: 'tower', depth: false },
+  exit: { size: 15, bg: '#f5c400', fg: '#1d2125', border: '#ffffff', weight: 800, pad: 7, r: 4, depth: true },
   fav: { size: 15, bg: '#fff6cc', fg: '#6b4a00', border: '#f5b400', weight: 800, pad: 9, r: 12, depth: false },
   pin: { depth: false },
 };
@@ -2906,7 +2948,12 @@ function isoSummary(F, x, y, C) {
     ['📖', '도서관', (e) => e[1] === 'library'], ['🚲', '따릉이 대여소', (e) => e[1] === 'bike']];
   return CATS.map(([ic, lb, f]) => {
     const seen = new Set(), L = [];
-    for (const e of SEARCH) { if (!f(e) || Math.abs(e[2] - x) > Rr || Math.abs(e[3] - y) > Rr || seen.has(e[0])) continue; const t = timeAt(e[2], e[3]); if (t <= tmax) { seen.add(e[0]); L.push([t, e[0], e]); } }
+    for (const e of SEARCH) {
+      if (!f(e) || Math.abs(e[2] - x) > Rr || Math.abs(e[3] - y) > Rr || seen.has(e[0])) continue;
+      const xs = e[1] === 'subway' && EXITS_BY.get(e[0]); // 역은 출구 중 가장 빨리 닿는 곳
+      const t = xs ? Math.min(timeAt(e[2], e[3]), ...xs.map((q) => timeAt(q[0], q[1]))) : timeAt(e[2], e[3]);
+      if (t <= tmax) { seen.add(e[0]); L.push([t, e[0], e]); }
+    }
     L.sort((a, b) => a[0] - b[0]); return { ic, lb, L, n: ISO_T.map((T) => L.filter(([t]) => t <= T).length) };
   });
 }
@@ -3064,12 +3111,14 @@ function locInfo(c) {
   const walk = (d) => Math.max(1, Math.round(d * (RG ? 1 : 1.3) / 75)), m = (d) => d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km';
   const L = [];
   // 길 그래프가 있으면 가까운 후보 3곳까지 실제 걷는 길이로 다시 재서 가장 가까운 곳을 고른다(분속 75m)
-  const byWalk = (arr) => { if (!RG || !arr.length) return arr; const r = arr.slice(0, 3).map(([d, n, e]) => { const P = findRoute(c.x, c.y, e[2], e[3], 'walk'); return [P ? P.len : d * 1.3, n, e]; }); return r.sort((a, b) => a[0] - b[0]).concat(arr.slice(3)); };
+  const byWalk = (arr) => { if (!RG || !arr.length) return arr; const r = arr.slice(0, 3).map(([d, n, e, ...rest]) => { const P = findRoute(c.x, c.y, e[2], e[3], 'walk'); return [P ? P.len : d * 1.3, n, e, ...rest]; }); return r.sort((a, b) => a[0] - b[0]).concat(arr.slice(3)); };
+  // 역은 가장 가까운 출구까지(출구 자료가 있으면). [거리, 역 이름, [역 이름, 'subway', 출구 x, 출구 y, 노선], 출구 번호]
+  const toExit = (arr) => arr.map(([d, n, e]) => { const xs = EXITS_BY.get(n); if (!xs) return [d, n, e, '']; let b = xs[0], bd = 1e9; for (const q of xs) { const dq = Math.hypot(q[0] - c.x, q[1] - c.y); if (dq < bd) { bd = dq; b = q; } } return [bd, n, [e[0], e[1], b[0], b[1], e[4]], b[2]]; }).sort((a, b) => a[0] - b[0]);
   if (!RG) loadRouteGraph().then(() => { if (imj.c) { imj.c.loc = null; renderImj(); } }).catch(() => {});
   c.locWalk = !!RG;
-  const sub = byWalk(near('subway', 2500)), sub9 = sub.filter(([d]) => d < 900).length;
+  const sub = byWalk(toExit(near('subway', 2500))), sub9 = sub.filter(([d]) => d < 900).length;
   const subLn = sub.length ? sub[0][2][4] : '';
-  L.push(sub.length ? ['🚇', sub[0][1] + (subLn ? ` (${lineNames(subLn)})` : '') + (sub9 > 1 ? ` 외 ${sub9 - 1}곳` : ''), `${m(sub[0][0])} · 도보 ${walk(sub[0][0])}분`] : ['🚇', '지하철역', '2.5km 안에 없음']);
+  L.push(sub.length ? ['🚇', sub[0][1] + (subLn ? ` (${lineNames(subLn)})` : '') + (sub9 > 1 ? ` 외 ${sub9 - 1}곳` : ''), `${sub[0][3] ? sub[0][3] + '번 출구 ' : ''}${m(sub[0][0])} · 도보 ${walk(sub[0][0])}분`] : ['🚇', '지하철역', '2.5km 안에 없음']);
   const el = byWalk(near('school', 1500, (n) => /초등학교$|초교$/.test(n)));
   L.push(el.length ? ['🏫', el[0][1], `${m(el[0][0])} · 도보 ${walk(el[0][0])}분`] : ['🏫', '초등학교', '1.5km 안에 없음']);
   L.push(['📚', '1km 안 중·고등학교', `중 ${near('school', 1000, (n) => /중학교$/.test(n)).length} · 고 ${near('school', 1000, (n) => /고등학교$/.test(n)).length}`]);
@@ -3452,12 +3501,12 @@ function stepAuto(dt) {
 
 // ------------------------------------------------------------------ search
 const KIND = {
-  landmark: ['랜드마크', '#c92a2a', '탑'], subway: ['지하철역', '#1f56a6', 'M'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
+  landmark: ['랜드마크', '#c92a2a', '탑'], subway: ['지하철역', '#1f56a6', 'M'], exit: ['지하철 출구', '#d9a400', '출'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
   school: ['학교', '#a77d00', '학'], univ: ['대학교', '#a77d00', '대'], park: ['공원', '#2c7a45', '공'], bike: ['따릉이 대여소', '#1aa35a', '따'],
   hospital: ['병원', '#b3261e', '병'], peak: ['산', '#6b5136', '산'], bldg: ['건물', '#4f5a62', '건'],
   mart: ['대형마트', '#d9480f', '마'], dept: ['백화점·아울렛', '#5f3dc4', '백'], kinder: ['유치원·어린이집', '#e8590c', '유'], library: ['도서관', '#5c7cfa', '도'], wedding: ['웨딩홀·컨벤션', '#e64980', '웨'],
 };
-const KORD = { landmark: 0, subway: 0, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, wedding: 11.5, bike: 12, peak: 13, bldg: 14 };
+const KORD = { landmark: 0, subway: 0, exit: 0.6, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, wedding: 11.5, bike: 12, peak: 13, bldg: 14 };
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
 let searchIdx = null, selIdx = 0, lastRes = [];
 function runSearch(q) {
@@ -3542,6 +3591,9 @@ function drawBig() {
     bctx.beginPath(); bctx.moveTo(X, Y - 9); bctx.lineTo(X + 7, Y + 5); bctx.lineTo(X - 7, Y + 5); bctx.closePath(); bctx.fill(); bctx.stroke();
     bctx.font = `800 12px ${FONT}`; bctx.lineWidth = 3.5; bctx.strokeText(L.text, X, Y - 18); bctx.fillText(L.text, X, Y - 18);
   }
+  if (s > 0.5) { bctx.font = `800 10px ${FONT}`; for (const e of SEARCH) if (e[1] === 'exit' && vis(e[2], e[3])) { // 출구: 노란 네모 + 번호
+    const X = sx(e[2]), Y = sy(e[3]), n = (e[0].match(/(\d+(?:-\d+)?)번 출구$/) || [])[1] || '', w = Math.max(13, n.length * 6.5 + 6);
+    bctx.fillStyle = '#f5c400'; bctx.strokeStyle = '#fff'; bctx.lineWidth = 1.5; bctx.beginPath(); bctx.roundRect(X - w / 2, Y - 7, w, 14, 3); bctx.fill(); bctx.stroke(); bctx.fillStyle = '#1d2125'; bctx.fillText(n, X, Y + 0.5); } }
   if (s > 0.4) for (const e of SEARCH) if (e[1] === 'bike' && vis(e[2], e[3])) { bctx.fillStyle = '#1aa35a'; bctx.beginPath(); bctx.arc(sx(e[2]), sy(e[3]), 4, 0, 7); bctx.fill(); }
   const RPb = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RPb) drawRouteOn(bctx, RPb, sx, sy, 4);
@@ -3726,7 +3778,7 @@ function achTick(dt) {
   achS.odo = bike.odo;
   const sp = Math.floor(Math.abs(bike.v) * 3.6); if (sp > ACH.maxSpd) { achChange(() => { ACH.maxSpd = sp; }); dirty = true; }
   const al = Math.floor(bike.z); if (al > ACH.maxAlt && al < 2000) { achChange(() => { ACH.maxAlt = al; }); dirty = true; }
-  for (const L of LANDMARKS) if (!ACH.lm[L.k] && Math.hypot(L.x - bike.x, L.y - bike.y) < 220 && bike.z - H(bike.x, bike.y) < 300) {
+  for (const L of LANDMARKS) if (!ACH.lm[L.k] && Math.abs(bike.v) > 1 && Math.hypot(L.x - bike.x, L.y - bike.y) < 220 && bike.z - H(bike.x, bike.y) < 300) { // 시작·순간이동 자리에 서 있기만 한 건 빼고, 직접 다가가야
     achToast(`랜드마크 방문 · ${L.text}`, `${Object.keys(ACH.lm).length + 1}/${LANDMARKS.length}곳`); achChange(() => { ACH.lm[L.k] = Math.floor(Date.now() / 1000); }); dirty = true;
   }
   const br = currentBridge();
@@ -4210,6 +4262,7 @@ async function boot(hotData) {
       return { n: a.n, s: a.s, a: a.a, r, bb };
     });
     SEARCH = JSON.parse(new TextDecoder().decode(srchBuf));
+    for (const e of SEARCH) if (e[1] === 'exit') { if (!EXITS_BY.has(e[4])) EXITS_BY.set(e[4], []); EXITS_BY.get(e[4]).push([e[2], e[3], (e[0].match(/(\d+(?:-\d+)?)번 출구$/) || [])[1] || '']); }
     if (brBuf) indexBridges(JSON.parse(new TextDecoder().decode(brBuf)));
     if (rtBuf) indexRT(JSON.parse(new TextDecoder().decode(rtBuf)));
     buildFar(); buildLandmarks();
