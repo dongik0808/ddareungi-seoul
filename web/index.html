@@ -1386,6 +1386,26 @@ function buildGates(t, grp) {
   parts.forEach(([px, py, pz, sx, sy, sz, a, col], i) => { q.setFromAxisAngle(up, a); mtx.compose(ps.set(px - ox, pz, -(py - oy)), q, sc.set(sx, sy, sz)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
   m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
 }
+// 톨게이트(점 kind 20, 이름 '폭|이름'): 차로 전체를 덮는 통 지붕(흰 판 + 파란 띠) + 바깥 끝 기둥 두 개. 차선별 부스는 안 만든다
+function buildTolls(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ts = t.data.pts.filter((p) => p.kind === 20);
+  if (!ts.length) return;
+  const parts = [], white = new THREE.Color(0xf1f2f0), blue = new THREE.Color(0x1f56a6), grey = new THREE.Color(0x8a9096);
+  for (const p of ts) {
+    const W = Math.min(180, +p.name.split('|')[0] || 20), a = p.h / 100 * Math.PI / 180, x = ox + p.x, y = oy + p.y, lx = Math.sin(a), ly = -Math.cos(a), ux = Math.cos(a), uy = Math.sin(a);
+    let top = H(x, y); for (const f of [-0.5, 0, 0.5]) top = Math.max(top, H(x + lx * W * f, y + ly * W * f));
+    const rd = roadAt(x, y, 40, top + 3); if (rd && rd.z && !isNaN(rd.z)) top = Math.max(top, rd.z); // 높이 있는 길(램프)이면 그 위로
+    const y0 = top + 6.8;
+    parts.push([x, y, y0, 18, 1.2, W + 2, a, white]);
+    for (const sd of [-1, 1]) parts.push([x + ux * sd * 9.1, y + uy * sd * 9.1, y0 + 0.15, 0.25, 0.9, W + 2.1, a, blue]);
+    for (const sd of [-1, 1]) { const px = x + lx * sd * (W / 2 + 0.6), py = y + ly * sd * (W / 2 + 0.6); parts.push([px, py, H(px, py) - 0.1, 1.2, y0 - H(px, py) + 0.2, 1.2, a, grey]); }
+    p.sx = x; p.sy = y; p.gz = y0 + 2.2 - H(x, y);
+  }
+  const m = new THREE.InstancedMesh(FENCE.box, FENCE.gate, parts.length);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  parts.forEach(([px, py, pz, sx, sy, sz, a, col], i) => { q.setFromAxisAngle(up, a); mtx.compose(ps.set(px - ox, pz, -(py - oy)), q, sc.set(sx, sy, sz)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
+  m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
+}
 function buildExits(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ex = t.data.pts.filter((p) => p.kind === 18);
   if (!ex.length) return;
@@ -1432,7 +1452,7 @@ function buildStations(t, grp) {
 // 멀리서는 글자 대신 아이콘 핀만: [아이콘, 최대 거리 m, 최대 개수, 우선순위]. 병원은 큰 병원만, 단지는 큰 단지만.
 const PIN = { subway: ['M', 3200, 7, 3], hosp: ['hosp', 2600, 6, 2.6], dept: ['dept', 2800, 4, 2.2], mart: ['mart', 2600, 5, 2], wed: ['wed', 2200, 5, 1.8], school: ['school', 1500, 7, 1.4], apt: ['apt', 1900, 6, 1.2] };
 // 라벨 종류 → 표시 필터 항목(settings.poi_*). 동 이름·도로명·건물명·동번호는 필터와 무관
-const POI_CAT = { subway: 'subway', exit: 'subway', gate: 'apt', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
+const POI_CAT = { subway: 'subway', exit: 'subway', gate: 'apt', toll: 'lm', school: 'school', hosp: 'hosp', mart: 'shop', dept: 'shop', kinder: 'kinder', lib: 'lib', park: 'park', wed: 'wed', apt: 'apt', bike: 'bike', peak: 'peak', landmark: 'lm' };
 const POI_ROWS = [['subway', '지하철역'], ['school', '학교·대학'], ['hosp', '병원'], ['shop', '대형마트·백화점'], ['kinder', '유치원·어린이집'], ['lib', '도서관'], ['park', '공원'], ['apt', '아파트 단지 이름'], ['bike', '따릉이 대여소'], ['peak', '산 이름'], ['wed', '웨딩홀·컨벤션'], ['lm', '랜드마크 이름']];
 const POI_PRESET = {
   기본: { subway: 2, school: 1, hosp: 1, shop: 1, kinder: 1, lib: 1, park: 1, wed: 0, apt: 1, bike: 1, peak: 1, lm: 1 },
@@ -1462,6 +1482,7 @@ function collectLabels(t) {
       case 15: t.labels.push({ k: 'g' + p.name + (x | 0), text: p.name, st: 'kinder', x, y, z: g + 8, maxd: 300, w: 1.1 }); break;
       case 16: t.labels.push({ k: 'l' + p.name + (x | 0), text: p.name, st: 'lib', x, y, z: g + 12, maxd: 450, w: 1.1 }); break;
       case 17: t.labels.push({ k: 'w' + p.name + (x | 0), text: p.name, st: 'wed', x, y, z: g + 18, maxd: 700, w: 1.4 }); break;
+      case 20: { const nm = p.name.split('|')[1]; if (nm) t.labels.push({ k: 'T' + nm + (x | 0), text: nm, st: 'toll', x, y, z: g + (p.gz || 9), maxd: 900, w: 1.6 }); break; }
       case 19: { const [sty, , nm] = p.name.split('|'); if (sty === '1' && nm) t.labels.push({ k: 'G' + nm + (x | 0), text: nm, st: 'gate', x, y, z: g + (p.gz || 6.3), maxd: 220, w: 0.9 }); break; }
       case 18: { const [ref] = p.name.split('|'); if (ref) t.labels.push({ k: 'x' + p.name + (x | 0), text: ref, st: 'exit', x, y, z: g + 3.2, maxd: 240, w: 0.75 }); break; }
     }
@@ -1482,7 +1503,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
@@ -1694,6 +1715,7 @@ const LST = {
   lib: { size: 12, bg: '#edf2ff', fg: '#2b3f9e', border: '#5c7cfa', weight: 700, pad: 7, r: 6, icon: 'lib', depth: false },
   wed: { size: 13, bg: '#fff', fg: '#a61e4d', border: '#e64980', weight: 700, pad: 8, r: 6, icon: 'wed', depth: false },
   landmark: { size: 16, bg: '#fff', fg: '#a51d1d', border: '#c92a2a', weight: 800, pad: 9, r: 8, icon: 'tower', depth: false },
+  toll: { size: 15, bg: '#0b6a4c', fg: '#fff', border: '#ffffff', weight: 800, pad: 9, r: 4, depth: true },
   gate: { size: 14, bg: '#3c4249', fg: '#f4ead2', border: '#b89a5a', weight: 800, pad: 8, r: 3, depth: true },
   exit: { size: 15, bg: '#f5c400', fg: '#1d2125', border: '#ffffff', weight: 800, pad: 7, r: 4, depth: true },
   fav: { size: 15, bg: '#fff6cc', fg: '#6b4a00', border: '#f5b400', weight: 800, pad: 9, r: 12, depth: false },

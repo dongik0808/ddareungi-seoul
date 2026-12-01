@@ -799,6 +799,54 @@ log('water done')
 
 # ---------------------------------------------------------------- infra points
 g_i, r_i = load('infra', ['geometry', 'subtype', 'class', 'names'])
+# 톨게이트(Overture barrier/toll_booth 점): 70m 안 점들을 요금소 하나로 묶고, 그 자리를 지나는 차로를 모두 덮는 통 지붕(차선별 부스 없이 하이패스식 뚜껑).
+# 점 kind 20, 이름 '폭|이름', 값 = 길 방향×100. 위치는 지붕 가운데(차로 폭의 가운데)
+_tb = []
+for g, r in zip(g_i, r_i):
+    if r['class'] != 'toll_booth' or g is None: continue
+    p = g if g.geom_type == 'Point' else g.centroid
+    for cl in _tb:
+        if math.hypot(cl[0] - p.x, cl[1] - p.y) < 70: cl[2].append((p.x, p.y)); cl[3] = cl[3] or pick_name(r['names']); break
+    else: _tb.append([p.x, p.y, [(p.x, p.y)], pick_name(r['names'])])
+ntoll, _pl = 0, []
+for cx, cy, pp, tnm in _tb:
+    cx, cy = float(np.mean([q[0] for q in pp])), float(np.mean([q[1] for q in pp]))
+    near = []
+    for j in car_tree.query(shapely.Point(cx, cy).buffer(70)):
+        l, cls = _car[j]
+        if cls > 5: continue
+        f = l.project(shapely.Point(cx, cy)); a_ = l.interpolate(max(0, f - 5)); b_ = l.interpolate(min(l.length, f + 5)); q_ = l.interpolate(f)
+        if math.hypot(q_.x - cx, q_.y - cy) > 70: continue
+        near.append((math.atan2(b_.y - a_.y, b_.x - a_.x), q_.x, q_.y, RWB.get(cls, 8) / 2, l.length))
+    if not near: continue
+    vx = sum(math.cos(2 * t_) * w for t_, *_, w in near); vy = sum(math.sin(2 * t_) * w for t_, *_, w in near); th = math.atan2(vy, vx) / 2  # 길이로 가중한 주 방향(180° 대칭)
+    ux, uy, nx_, ny_ = math.cos(th), math.sin(th), -math.sin(th), math.cos(th)
+    lat = []
+    for t_, qx, qy, hw, _ in near:
+        if abs(math.sin(t_ - th)) > 0.5: continue  # 주 방향에서 30° 넘게 꺾인 길(연결로 갈림)은 뺀다
+        if abs((qx - cx) * ux + (qy - cy) * uy) > 35: continue
+        lt = (qx - cx) * nx_ + (qy - cy) * ny_; lat += [lt - hw - 1.5, lt + hw + 1.5]
+    lat += [(qx - cx) * nx_ + (qy - cy) * ny_ for qx, qy in pp]
+    lo, hi = min(lat), max(lat)
+    if hi - lo < 8: lo, hi = lo - 4, hi + 4
+    _pl.append([cx, cy, th, lo, hi, tnm])
+# 같은 방향(15° 안)이고 길 방향으로 40m, 옆으로 30m 안에 붙은 지붕은 하나로(넓은 요금소가 상·하행 두 덩어리로 나뉘어 겹치던 것, 성남)
+merged = True
+while merged:
+    merged = False
+    for i in range(len(_pl)):
+        for j in range(i + 1, len(_pl)):
+            A, B = _pl[i], _pl[j]
+            if abs(math.sin(A[2] - B[2])) > 0.26: continue
+            ux, uy, nx_, ny_ = math.cos(A[2]), math.sin(A[2]), -math.sin(A[2]), math.cos(A[2])
+            dl = (B[0] - A[0]) * nx_ + (B[1] - A[1]) * ny_
+            if abs((B[0] - A[0]) * ux + (B[1] - A[1]) * uy) > 40 or B[3] + dl > A[4] + 30 or B[4] + dl < A[3] - 30: continue
+            A[3], A[4] = min(A[3], B[3] + dl), max(A[4], B[4] + dl); A[5] = A[5] or B[5]; del _pl[j]; merged = True; break
+        if merged: break
+for cx, cy, th, lo, hi, tnm in _pl:
+    nx_, ny_ = -math.sin(th), math.cos(th); mx, my = cx + nx_ * (lo + hi) / 2, cy + ny_ * (lo + hi) / 2
+    tiles[tkey(mx, my)].pts.append((20, f'{hi - lo:.0f}|{tnm or ""}', mx, my, int((math.degrees(th) % 180) * 100))); ntoll += 1
+log('toll plazas', ntoll, 'from booths', sum(len(c[2]) for c in _tb))
 for g, r in zip(g_i, r_i):
     c = r['class']
     if c not in ('bicycle_rental', 'subway_station', 'railway_station'): continue
