@@ -58,10 +58,9 @@
   지도 범위 밖 도엽(수원·동탄·김포 등, 범위 넓힐 때 대비)은 건너뛰고, 해발 0m 아래 점(측량 당시 터파기: 삼성동 GBC·마곡)은 버린다.
   수치지형도엔 물 밑 높이가 없어 강이 둑 높이로 메워지므로 물 면(Overture water) 칸은 원래 지형(수면)과 둘 중 낮은 값. 도엽 삼각망 격자는 `raw/ngii_grid.npz` 에 캐시(점 파일이 같으면 재사용, 10분 절약).
   도엽 번호 37608048 = 위도 37°·경도 126°, 1:5만 4×4 중 08번(북서부터), 1:5천 10×10 중 048번(1.5′ 칸). 범위 안 누락 도엽 점검은 이 규칙으로 계산.
-- 항공사진 바닥(설정 '바닥 그림' `settings.aerial`): 국토교통부 브이월드 WMTS Satellite(`https://api.vworld.kr/req/wmts/1.0.0/{키}/Satellite/{z}/{y}/{x}.jpeg`, CORS 허용, 줌 19까지).
-  키는 `web/vwkey.json`({"key":…}, git 제외 — 배포에 넣을지는 사용자 결정 대기). `loadAerial(t)` 가 1km 타일마다 줌 17(모바일 16) 조각을 GT×GT 캔버스에 이어 붙여
-  `drawGround(T, A)` 바닥으로 깔고 차로(cls≤10)만 위에 칠한다. 사진은 밝기 보정(brightness 1.18). 이 WMTS 는 등록 도메인 검사를 안 함(다른 주소에서도 받아짐).
-  브이월드 3D 건물 오픈API(XDServer)는 2019년 보안 정책으로 중단(어떤 키든 ERROR_DB_GENERAL), 3D 지도 API 는 자기 엔진 화면 전용 → 건물 모델을 우리 세계로 가져올 공식 경로 없음.
+- 항공사진은 게임 화면에 깔지 않는다(사용자 결정 2026-12-03: 땅이 탁한 물감색, 한강도 안 파람). 개발용 참고만: `tools/aerial_ref.py 이름 위도 경도 [반경] [줌]` →
+  `raw/aerial/{이름}.jpg`(브이월드 WMTS Satellite, 키 .env.txt VWORLD_KEY, 조각 캐시 raw/aerial/tiles) + `{이름}_cmp.jpg`(우리 도로 중심선·건물 바닥 겹침, 도로 모양 검증·장소 재구현 참고).
+  브이월드 3D 건물 오픈API(XDServer)는 2019년 보안 정책으로 중단(어떤 키든 ERROR_DB_GENERAL), 3D 지도 API 는 자기 엔진 화면 전용 → 건물 모델을 가져올 공식 경로 없음.
 - 지형: `H(x,y)` 는 지형 메시와 같은 삼각형 보간. 원 DEM(SRTM 계열)에 건물 옥상 높이가 섞여 있어 build.py 에서 시가지만 grey opening 으로 깎음.
 - 먼 경관은 overview.jpg 를 입힌 저해상도 전체 지형 메시, 로드된 타일 영역은 마스크 텍스처로 discard.
 - 화면 톤: 밝은 지도 앱 스타일(흰 카드 + 옅은 그림자, 강조색 따릉이 초록). 글꼴은 Pretendard(OFL, jsDelivr 가변 woff2 2MB) 하나.
