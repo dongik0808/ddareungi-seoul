@@ -463,6 +463,8 @@ big_road_tree = STRtree(_brl); nroof = ncover = 0
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
 # 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외
 HERIT = []
+# 궁궐 담장(궁장): 이 이름의 문화재 구역 테두리를 따라 담장(선 kind 3)을 세운다
+PALACE_NAMES = {'경복궁', '창덕궁', '창경궁', '덕수궁', '운현궁', '종묘', '경희궁'}; PALACES = []; HERIT_BLD = []
 _hp = ROOT / 'raw' / 'osm_heritage.json'
 if _hp.exists():
     for e in json.load(open(_hp, encoding='utf-8'))['elements']:
@@ -475,6 +477,7 @@ if _hp.exists():
         pg = shapely.unary_union(list(shapely.ops.polygonize(shapely.unary_union(lines))))
         if pg.is_empty or pg.area < 20: continue
         HERIT.append(pg)
+        if (tg.get('name') or '') in PALACE_NAMES: PALACES.append(pg)
 herit_tree = STRtree(HERIT); nherit = 0
 MODERN = re.compile(r'(박물관|미술관|기념관|전시관|센터|빌딩|타워|호텔|아파트|오피스|매표소|화장실|관리|사무소|주차|편의|카페|식당|학교|교회|성당)')
 def herit_of(p, nm, r):
@@ -551,7 +554,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         c = p.centroid
         if herit_of(p, nm, r):
             # 전통 건축 높이(용마루까지): 실측이 있으면 쓰고, 없으면 면적으로(전각 18 · 큰 건물 13 · 9 · 작은 건물 6.5m), 문은 12m 이상
-            kind = 9; nherit += 1
+            kind = 9; nherit += 1; HERIT_BLD.append(p)
             if not (r['height'] and 0 < r['height'] <= 32): h = 18.0 if a >= 800 else 13.0 if a >= 300 else 9.0 if a >= 120 else 6.5
             if nm and nm.endswith('문') and a >= 150: h = max(h, 12.0)
             if r['class'] == 'roof' and not r['height']: h = 6.0
@@ -598,6 +601,32 @@ if GIS_PATH.exists():
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
 log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road)
+# 궁장: 구역 테두리 0.8m 안쪽, 차 길(보도 포함 폭)·전통 건물(문루·행각) 자리는 비운다. 선 kind 3, wdm = 높이×10
+if PALACES:
+    _hbt = STRtree(HERIT_BLD) if HERIT_BLD else None; nwall = 0
+    _RW0 = {1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6}
+    road_l0, road_w0 = [], []
+    for t in tiles.values():
+        for cls, fl, nm, pts, z in t.roads:
+            if cls in _RW0 and not (fl & 3) and len(pts) >= 2: road_l0.append(shapely.LineString(pts)); road_w0.append(_RW0[cls] / 2 + 1.5)
+    road_tree0 = STRtree(road_l0) if road_l0 else None
+    for pg in PALACES:
+        ring = pg.buffer(-0.8).boundary
+        if ring.is_empty: continue
+        cut = []
+        ri = road_tree0.query(ring.buffer(10)) if road_tree0 is not None else []
+        if len(ri): cut.append(shapely.union_all([road_l0[j].buffer(road_w0[j]) for j in ri]))
+        if _hbt is not None:
+            bi = _hbt.query(ring, predicate='intersects')
+            if len(bi): cut.append(shapely.union_all([HERIT_BLD[j].buffer(0.4) for j in bi]))
+        wall = ring.difference(shapely.union_all(cut)) if cut else ring
+        for ln in getattr(wall, 'geoms', [wall]):
+            if ln.geom_type != 'LineString' or ln.length < 3: continue
+            pts = np.asarray(shapely.segmentize(ln, 40).coords)[:, :2]; tk = [tkey(x, y) for x, y in pts]; st = 0
+            for i in range(1, len(pts)):
+                if tk[i] != tk[st] or i == len(pts) - 1: tiles[tk[st]].lines.append((3, 45, pts[st:i + 1])); st = i
+            nwall += ln.length
+    log('palace walls m', round(nwall), 'palaces', len(PALACES))
 log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip)
 del geoms, rows, cent
 

@@ -1296,6 +1296,8 @@ function buildBuildings(t, grp) {
 
 // 전통 건축: 발자국을 감싸는 가장 작은 직사각형이 발자국과 비슷하면(72% 이상) 우진각 기와지붕(처마 내밀고 네 귀 살짝 들림,
 // 용마루 쪽이 가파른 오목한 경사). 아니면(ㄱ·ㄷ자 행각 등) 처마를 조금 내민 평평한 기와 덮개. 반환값은 지붕 꼭대기 높이(충돌용)
+// 지붕이 2층(중층)인 전각·문루: 아래 지붕 띠 → 2층 벽 → 위 우진각 지붕
+const DOUBLE_ROOF = new Set(['근정전', '인정전', '경회루', '숭례문', '흥인지문', '광화문', '돈화문']);
 const CITY_GATES = new Set(['숭례문', '흥인지문', '광화문', '돈의문', '혜화문', '창의문', '숙정문', '광희문', '대한문', '돈화문', '홍화문', '흥례문']);
 const HANOK = { stone: C('#b8b1a3'), wall: C('#8f3326'), band: C('#3f6e57'), roof: C('#3b3f46'), roof2: C('#2e3238'), soffit: C('#5e4a3c') };
 function buildHanok(B, pts, b, base, gavg, bi) {
@@ -1335,18 +1337,36 @@ function buildHanok(B, pts, b, base, gavg, bi) {
   let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; area = Math.abs(area) / 2;
   if (best && area / best.ar > 0.72) {
     let { ux, uy, u0, u1, v0, v1 } = best; if (u1 - u0 < v1 - v0) { [ux, uy] = [-uy, ux]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // u 를 긴 쪽으로
-    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, a = (u1 - u0) / 2, bb = (v1 - v0) / 2;
-    const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, r = Math.max(0, A - Bh * 1.05), lift = Math.min(0.9, 0.25 + bb * 0.05), e0 = wallTop + 0.25;
+    const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
     const at = (pu, pv, h) => P(pu * ux - pv * uy, h, pu * uy + pv * ux); // (u, v) → 타일 좌표
-    const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), Rr = (su) => at(cu + su * r, cv, roofTop);
-    const M = (su, sv) => at(cu + su * (A + r) / 2, cv + sv * Bh / 2, e0 + lift * 0.5 + (roofTop - e0) * 0.32);
-    for (const sv of [1, -1]) { // 앞뒤 긴 면: 처마→중간(완만), 중간→용마루(가파름)
-      quad(E(-1, sv), E(1, sv), M(1, sv), M(-1, sv), HANOK.roof); quad(M(-1, sv), M(1, sv), Rr(1), Rr(-1), HANOK.roof2);
+    const hip = (a, bb, e0, rTop) => {
+      const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, r = Math.max(0, A - Bh * 1.05), lift = Math.min(0.9, 0.25 + bb * 0.05);
+      const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), Rr = (su) => at(cu + su * r, cv, rTop);
+      const M = (su, sv) => at(cu + su * (A + r) / 2, cv + sv * Bh / 2, e0 + lift * 0.5 + (rTop - e0) * 0.32);
+      for (const sv of [1, -1]) { // 앞뒤 긴 면: 처마→중간(완만), 중간→용마루(가파름)
+        quad(E(-1, sv), E(1, sv), M(1, sv), M(-1, sv), HANOK.roof); quad(M(-1, sv), M(1, sv), Rr(1), Rr(-1), HANOK.roof2);
+      }
+      for (const su of [1, -1]) { // 양 옆 합각(삼각) 면
+        quad(E(su, 1), E(su, -1), M(su, -1), M(su, 1), HANOK.roof); tri(M(su, 1), M(su, -1), Rr(su), HANOK.roof2);
+      }
+      quad(E(-1, 1), E(1, 1), E(1, -1), E(-1, -1), HANOK.soffit, true); // 처마 밑(아래에서 볼 때 비지 않게)
+    };
+    const a = (u1 - u0) / 2, bb = (v1 - v0) / 2, e0 = wallTop + 0.25;
+    if (DOUBLE_ROOF.has(b.name)) { // 중층: 아래 지붕 띠(처마 → 안쪽 68% 사각) · 2층 벽 · 위 우진각
+      const top = Math.max(roofTop, wallTop + bb * 1.6), k = 0.68, m1 = e0 + (top - e0) * 0.3, w2 = m1 + Math.max(2.2, (top - e0) * 0.22);
+      const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, lift = Math.min(0.9, 0.25 + bb * 0.05);
+      const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), I = (su, sv, h) => at(cu + su * a * k, cv + sv * bb * k, h);
+      for (const sv of [1, -1]) quad(E(-1, sv), E(1, sv), I(1, sv, m1), I(-1, sv, m1), HANOK.roof);
+      for (const su of [1, -1]) quad(E(su, 1), E(su, -1), I(su, -1, m1), I(su, 1, m1), HANOK.roof);
+      quad(E(-1, 1), E(1, 1), E(1, -1), E(-1, -1), HANOK.soffit, true);
+      for (const [h0, h1, col] of [[m1, w2 - 0.45, HANOK.wall], [w2 - 0.45, w2, HANOK.band]]) { // 2층 벽(붉은 벽 + 단청 띠)
+        const c4 = [I(-1, -1, 0), I(1, -1, 0), I(1, 1, 0), I(-1, 1, 0)];
+        for (let i = 0; i < 4; i++) { const p0 = c4[i], p1 = c4[(i + 1) % 4]; quad([p0[0], h0, p0[2]], [p1[0], h0, p1[2]], [p1[0], h1, p1[2]], [p0[0], h1, p0[2]], col); }
+      }
+      hip(a * k, bb * k, w2 + 0.2, top);
+      return top;
     }
-    for (const su of [1, -1]) { // 양 옆 합각(삼각) 면
-      quad(E(su, 1), E(su, -1), M(su, -1), M(su, 1), HANOK.roof); tri(M(su, 1), M(su, -1), Rr(su), HANOK.roof2);
-    }
-    quad(E(-1, 1), E(1, 1), E(1, -1), E(-1, -1), HANOK.soffit, true); // 처마 밑(아래에서 볼 때 비지 않게)
+    hip(a, bb, e0, roofTop);
   } else {
     // 행각처럼 꺾인 건물: 벽 위에 처마를 조금 내민 기와 덮개(가장자리가 살짝 낮은 판)
     const cx = pts.reduce((q, p) => q + p[0], 0) / n, cy = pts.reduce((q, p) => q + p[1], 0) / n;
@@ -1396,7 +1416,34 @@ function buildTrees(t, grp) {
   t.inst = [trunk, round, cone];
 }
 
+function buildPalaceWalls(t, grp) { // 궁장(선 kind 3): 화강석 기단 1.2m + 붉은 전돌 벽 + 기와 지붕 덮개(높이 약 4.5m, 두께 1.2m)
+  const ox = t.tx * TS, oy = t.ty * TS, ls = t.data.lines.filter((l) => l.kind === 3);
+  if (!ls.length) return;
+  const P = [], N = [], C = [], col = (h) => (h <= 1.2 ? [0.71, 0.69, 0.64] : h <= 3.9 ? [0.6, 0.36, 0.27] : [0.24, 0.25, 0.27]);
+  const face = (a, b, h0, h1, nx, ny, nz, c) => { P.push(a[0], h0 + a[2], -a[1], b[0], h0 + b[2], -b[1], b[0], h1 + b[2], -b[1], a[0], h0 + a[2], -a[1], b[0], h1 + b[2], -b[1], a[0], h1 + a[2], -a[1]); for (let k = 0; k < 6; k++) { N.push(nx, ny, nz); C.push(...c); } };
+  for (const l of ls) for (let i = 2; i < l.p.length; i += 2) {
+    const x0 = l.p[i - 2], y0 = l.p[i - 1], x1 = l.p[i], y1 = l.p[i + 1], L = Math.hypot(x1 - x0, y1 - y0); if (L < 0.2) continue;
+    const k = Math.max(1, Math.ceil(L / 8)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+    for (let j = 0; j < k; j++) {
+      const ax = x0 + (x1 - x0) * j / k, ay = y0 + (y1 - y0) * j / k, bx = x0 + (x1 - x0) * (j + 1) / k, by = y0 + (y1 - y0) * (j + 1) / k, ha = H(ox + ax, oy + ay) - 0.2, hb = H(ox + bx, oy + by) - 0.2;
+      for (const [w, h0, h1] of [[0.65, 0, 1.2], [0.6, 1.2, 3.9]]) for (const sd of [1, -1]) {
+        const A = [ax + nx * w * sd, ay + ny * w * sd, ha], B = [bx + nx * w * sd, by + ny * w * sd, hb];
+        if (sd > 0) face(A, B, h0, h1, nx, 0, -ny, col(h1)); else face(B, A, h0, h1, -nx, 0, ny, col(h1));
+      }
+      for (const sd of [1, -1]) { // 기와 덮개: 벽보다 0.35m 내밀고 가운데로 솟는 두 비탈
+        const A = [ax + nx * 0.95 * sd, ay + ny * 0.95 * sd, ha + 3.85], B = [bx + nx * 0.95 * sd, by + ny * 0.95 * sd, hb + 3.85], Am = [ax, ay, ha + 4.55], Bm = [bx, by, hb + 4.55];
+        const pa = sd > 0 ? [A, B, Bm, Am] : [B, A, Am, Bm];
+        P.push(pa[0][0], pa[0][2], -pa[0][1], pa[1][0], pa[1][2], -pa[1][1], pa[2][0], pa[2][2], -pa[2][1], pa[0][0], pa[0][2], -pa[0][1], pa[2][0], pa[2][2], -pa[2][1], pa[3][0], pa[3][2], -pa[3][1]);
+        for (let q = 0; q < 6; q++) { N.push(nx * sd * 0.6, 0.8, -ny * sd * 0.6); C.push(0.24, 0.25, 0.27); }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  const me = new THREE.Mesh(g, PALACE_WALL_MAT); me.castShadow = true; me.receiveShadow = true; grp.add(me);
+}
+const PALACE_WALL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 function buildFences(t, grp) {
+  buildPalaceWalls(t, grp);
   const ox = t.tx * TS, oy = t.ty * TS, ls = t.data.lines.filter((l) => l.kind === 2);
   if (!ls.length) return;
   const mp = [], mu = [], mn = [], hp = [], hn = []; // 철제 펜스 면 / 생울타리 상자 띠
