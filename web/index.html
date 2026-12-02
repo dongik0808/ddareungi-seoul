@@ -1840,7 +1840,27 @@ function buildCityLandmarks(mat) {
     add(grp, half(72, 24, 58), silverD, 62, 0, 12);
   });
   buildLotteWorld(mat);
-  for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
+  // 서울대학교 정문(ref/서울대학교 정문 + 항공사진): 길가 높은 기둥('ㅑ')과 동쪽으로 뻗은 'ㅅ' 삼각 틀(약 24m)
+  place(-2634.8, -11106.7, 0, '서울대학교 정문', 'LMsnugate', 24, 2500, [[0, 0, 1.5, 24], [12, 0, 3, 14]], (grp) => {
+    const m = mat('#e4e2dc'), beam = (x0, h0, x1, h1, w = 1.1, d = 1.4) => { const L = Math.hypot(x1 - x0, h1 - h0), b = add(grp, new THREE.BoxGeometry(L, w, d), m, (x0 + x1) / 2, (h0 + h1) / 2, 0); b.rotation.z = Math.atan2(h1 - h0, x1 - x0); };
+    add(grp, new THREE.BoxGeometry(1.5, 24, 1.5), m, 0, 12, 0);
+    beam(0, 12.5, 4.2, 12.5, 0.8, 1.0); beam(0, 17, 4.2, 17, 0.8, 1.0);
+    beam(1.5, 0, 11, 14); beam(11, 14, 24, 0);
+  });
+  // 고려대학교 본관(ref/고려대학교 광장): 회색 화강석 3층 고딕, 짙은 슬레이트 박공지붕, 양끝 앞으로 나온 박공 날개, 가운데 성곽 탑(약 29m)
+  place(4798.7, 2551.8, 48.3, '고려대학교 본관', 'LMkumain', 29, 2500, [[-26, 0, 11, 20], [0, 0, 8, 29], [26, 0, 11, 20]], (grp) => {
+    const stone = new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+      g.fillStyle = '#a7a49c'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#3d4247'; g.fillRect(22, 14, 20, 30); g.fillStyle = '#cfccc4'; g.fillRect(20, 12, 24, 2);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() });
+    const slate = mat('#3f4851'), cap = mat('#b9b6ae');
+    const block = (w, d, h, x, z) => { const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const f = Math.floor(i / 4); uv.setXY(i, uv.getX(i) * (f < 2 ? d : w) / 4.2, uv.getY(i) * h / 4.4); } add(grp, g, stone, x, h / 2, z); };
+    const gable = (w, d, h0, rise, x, z, rot) => { const sh = new THREE.Shape([new THREE.Vector2(-d / 2 - 0.6, 0), new THREE.Vector2(d / 2 + 0.6, 0), new THREE.Vector2(0, rise)]);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: w + 1.2, bevelEnabled: false }); g.translate(0, 0, -(w + 1.2) / 2); const me = add(grp, g, slate, x, h0, z); me.rotation.y = rot; };
+    block(52, 15, 13.5, 0, 0); gable(52, 15, 13.5, 6.5, 0, 0, Math.PI / 2);                 // 가운데 긴 몸체 + 지붕(용마루가 긴 축)
+    for (const sd of [-1, 1]) { block(13, 24, 13.5, sd * 31, -1.5); gable(24, 13, 13.5, 8, sd * 31, -1.5, 0); } // 양끝 날개(앞으로 박공)
+    block(13, 13, 26, 0, -2); for (let i = 0; i < 6; i++) for (const [x, z] of [[-6.3 + i * 2.5, -8.6], [-6.3 + i * 2.5, 4.6], [-6.3, -8.4 + i * 2.6], [6.3, -8.4 + i * 2.6]]) add(grp, new THREE.BoxGeometry(1.2, 1.4, 1.2), cap, x, 26.7, z); // 탑 + 성가퀴
+  });
+  for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['서울대학교 정문', 'LMsnugate'], ['고려대학교 본관', 'LMkumain'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
     const L = LANDMARKS.find((q) => q.k === nm); if (L) SEARCH.push([n, 'landmark', Math.round(L.x), Math.round(L.y)]);
   }
 }
