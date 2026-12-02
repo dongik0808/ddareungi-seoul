@@ -872,7 +872,13 @@ function pitchLines(g, a, sp) {
     g.lineWidth = 0.3; g.strokeStyle = 'rgba(255,255,255,.55)';
     if (o.L / o.W < 2.8 && o.W > 25) {
       const st = (rr) => { const hl = Math.max(0, o.L / 2 - o.W / 2); g.beginPath(); g.moveTo(-hl, -rr); g.lineTo(hl, -rr); g.arc(hl, 0, rr, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, rr); g.arc(-hl, 0, rr, Math.PI / 2, Math.PI * 1.5); g.stroke(); };
-      for (let i = 0; i < 6; i++) st(o.W / 2 - 1 - i * 1.22);
+      if (o.L > 400) { // 경마장(렛츠런파크): 모래 주로(폭 약 30m) + 안쪽 공원 잔디, 바깥·안쪽 흰 난간
+        const iw = Math.min(30, o.W * 0.12), hl = Math.max(0, o.L / 2 - o.W / 2);
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.restore();
+        g.fillStyle = '#cdb68c'; g.beginPath(); g.moveTo(-hl, -o.W / 2); g.lineTo(hl, -o.W / 2); g.arc(hl, 0, o.W / 2, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, o.W / 2); g.arc(-hl, 0, o.W / 2, Math.PI / 2, Math.PI * 1.5); g.fill();
+        const ri = o.W / 2 - iw; g.fillStyle = '#a9cc8e'; g.beginPath(); g.moveTo(-hl, -ri); g.lineTo(hl, -ri); g.arc(hl, 0, ri, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, ri); g.arc(-hl, 0, ri, Math.PI / 2, Math.PI * 1.5); g.fill();
+        g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,255,255,.9)'; st(o.W / 2 - 1.5); st(ri); }
+      else for (let i = 0; i < 6; i++) st(o.W / 2 - 1 - i * 1.22);
     } else for (let i = 0; i < 6; i++) { const y = -W / 2 + (i + 0.5) * (W / 6); line(-L / 2, y, L / 2, y); }
   } else if (sp === 3) { // 테니스: 짧은 축 방향으로 나란히 여러 면(면당 폭 약 17m), 복식 23.77×10.97 · 단식 8.23 · 서비스 6.40
     const nW = Math.max(1, Math.round(W / 17)), nL = Math.max(1, Math.round(L / 34));

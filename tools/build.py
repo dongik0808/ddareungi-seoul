@@ -397,7 +397,12 @@ if GIS_PATH.exists():
     _fr = _ia / np.maximum(np.minimum(shapely.area(_gv[_a]), shapely.area(gis_g[_b])), 1e-6)
     # 짝: 작은 쪽의 40% 이상 겹치고 면적 차이 2.5배 안. 면적 비를 안 보면 새 아파트 동 안에 남은 철거 전 저층 건물(국가 데이터가 늦게 갱신)과 짝지어져 낮게 그려졌다
     _ar = shapely.area(gis_g[_b]) / np.maximum(shapely.area(_gv[_a]), 1e-6)
-    _o = np.argsort(_ia); _k = _o[(_fr[_o] > 0.4) & (_ar[_o] > 0.4) & (_ar[_o] < 2.5)]  # 면적 차이 2.5배 안
+    # 또는 GIS 쪽이 훨씬 크고(2.5~12배) Overture 발자국의 80% 넘게 덮을 때: 한 건물을 Overture 가 잘게 나눈 것(국립현대미술관이 GIS 12m 대신 상가 추정 50m 로 솟던 문제).
+    # 공동주택 GIS(지하주차장·저층 상가 판이 동 발자국을 덮는 경우)와 1층짜리는 빼서 탑이 낮아지지 않게
+    _ovm = np.array([bool((r['height'] or 0) > 0 or (r['num_floors'] or 0) > 0) for r in rows])  # Overture 자체 높이가 있는 건물(초고층 등)은 그대로
+    _big = (_fr > 0.8) & (_ar >= 2.5) & (_ar < 12) & (gis_fl[_b] >= 2) & (gis_use[_b] != '공동주택') & ~_ovm[_a]
+    _o = np.argsort(_ia); _k = _o[((_fr[_o] > 0.4) & (_ar[_o] > 0.4) & (_ar[_o] < 2.5)) | _big[_o]]  # 면적 차이 2.5배 안(또는 큰 GIS 가 덮음)
+    log('gis pairs by big cover', int(_big.sum()))
     gis_of[_a[_k]] = _b[_k]  # 겹침이 큰 짝이 나중에 덮어써서 남는다
     gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[_fr > 0.05]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
     del _gv, _a, _b, _ia, _fr, _o, _k
