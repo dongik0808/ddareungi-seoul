@@ -344,7 +344,7 @@ log('road pieces', nroad)
 del geoms, rows
 
 # ---------------------------------------------------------------- land use (needed for building heuristics)
-lu_geoms, lu_rows = load('land_use', ['geometry', 'subtype', 'class', 'names'])
+lu_geoms, lu_rows = load('land_use', ['id', 'geometry', 'subtype', 'class', 'names', 'source_tags'])
 NOT_APT = re.compile(r'(빌라|연립|주택|빌$|하우스|맨션|타운하우스|다세대|다가구|원룸|오피스텔|빌리지$)')
 apt_polys, apt_names = [], []
 for g, r in zip(lu_geoms, lu_rows):
@@ -638,8 +638,18 @@ def dedupe_add(lst, kind, nm, x, y, rad):
         if e[0] == nm and (e[1] - x) ** 2 + (e[2] - y) ** 2 < rad * rad: return False
     lst.append((nm, x, y)); return True
 seen = collections.defaultdict(list)
+# 운동장·코트(pitch/track): 면 kind 40 + 종목×4 + 표면. 종목 0 기타·다목적 1 축구 2 육상 트랙 3 테니스 4 농구·배구·배드민턴·족구 5 야구
+# 표면 0 흙 1 초록 2 빨강 3 포장 — raw/pitch_surface.json(tools/pitch_surface.py, 항공사진 평균 색·OSM 태그)이 없으면 종목 기본값. 화면은 실제 모양·방향대로 종목별 선을 그린다
+_PS = ROOT / 'raw' / 'pitch_surface.json'; PITCH_SURF = json.loads(_PS.read_text(encoding='utf-8')) if _PS.exists() else {}
+SPORT_IDX = {'soccer': 1, 'futsal': 1, 'football': 1, 'american_football': 1, 'rugby': 1, 'running': 2, 'athletics': 2, 'tennis': 3,
+             'basketball': 4, 'volleyball': 4, 'badminton': 4, '족구': 4, 'handball': 4, 'baseball': 5, 'softball': 5}
+DEF_SURF = {0: 0, 1: 0, 2: 2, 3: 1, 4: 3, 5: 0}
+npitch = collections.Counter()
 for g, r in zip(lu_geoms, lu_rows):
     k = LU.get((r['subtype'], r['class'])) or LU.get(r['class'])
+    if r['class'] in ('pitch', 'track'):
+        sp = 2 if r['class'] == 'track' else SPORT_IDX.get(dict(r['source_tags'] or []).get('sport'), 0)
+        sf = (PITCH_SURF.get(r['id']) or [DEF_SURF[sp]])[0]; k = 40 + sp * 4 + sf; npitch[(sp, sf)] += 1
     if k: add_area(g, k)
     nm = pick_name(r['names'])
     if not nm or g is None or g.geom_type not in ('Polygon', 'MultiPolygon'): continue
@@ -654,7 +664,7 @@ for g, r in zip(lu_geoms, lu_rows):
     if pk and dedupe_add(seen[pk], pk, nm, rp.x, rp.y, 150):
         tiles[tkey(rp.x, rp.y)].pts.append((pk, nm, rp.x, rp.y, imp))
         search.append([nm, {3: 'apt', 4: 'school', 5: 'univ', 6: 'park', 7: 'hospital'}[pk], round(rp.x), round(rp.y)])
-log('land_use done')
+log('land_use done; pitches by (sport, surface)', dict(npitch))
 
 # ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
 # 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.
@@ -1112,7 +1122,8 @@ dr = ImageDraw.Draw(img)
 COL = {k: hx(v) for k, v in {1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9',
        9: '#eef0d9', 10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc',
        18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc'}.items()}
-ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 1]
+for _k in range(40, 64): COL[_k] = hx(['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(_k - 40) % 4])  # 운동장: 흙·초록·빨강·포장
+ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8] + [40 + s * 4 + f for s in (2, 0, 5, 1, 3, 4) for f in range(4)] + [1]
 def P(xy):
     return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
 for kind in ORDER:
