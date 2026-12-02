@@ -50,6 +50,9 @@
 - 동상(`buildStatues`): 광화문광장 이순신 장군상·세종대왕상을 LANDMARKS 로 직접 모델링(받침·청동/금빛, 남쪽을 봄).
 - 도시 랜드마크(`buildCityLandmarks`): 롯데월드타워(555m, 초타원 단면이 가늘어짐)·63빌딩(금빛, 위가 좁음)·국회의사당(열주+청록 돔)·DDP(은빛 곡면).
   원본 건물은 build.py `LM_SKIP`(무게중심 좌표 12m 안, 2000㎡ 이상)으로 빼고, 위치·방향은 원본 발자국에서 잰 값.
+  롯데월드(`buildLotteWorld`, ref 사진+항공사진): 어드벤처 실내관(GIS 위락시설 발자국, 흰 벽·자주 세로줄·민트 지붕·LOTTE WORLD 글씨·타원 유리 돔 220×75m, 충돌은 안쪽 원들),
+  매직캐슬·자이로드롭. build.py `LM_FILL`(뺀 Overture 덩어리 자리를 GIS 실측 건물로 채움)·`LM_GIS_SKIP`·`LM_DEL`(크기 무관 제거). 놀이공원(theme_park) 안 높이 모르는 건물은 6~11m kind 7.
+  개발 도구: `tools/inspect_area.py 위도 경도 [반경] [최소면적]`(주변 건물·면 목록, 무게중심·크기·방향), `.pw/view.js 이름 위도 경도 [높이] [방향] [거리]`(공중 스크린샷).
 - 단지 녹지(면 kind 21)·주차장(22): build.py 가 아파트 단지 경계(`apt_polys`)에서 동 둘레 5m·단지 안 도로(폭/2+보도)·주차장(Overture infrastructure parking 면)을 뺀 나머지를 잔디로.
   index.html 은 바닥 마스크 B 채널(비트 8)로 단지 녹지를 알아 `buildTrees()` 에서 조경수를 촘촘히(타일당 최대 2800그루) 심는다.
 - 지형 보강(국토지리정보원 1:5,000 수치지형도 Ver2.0 SHP): 국토정보플랫폼 '수치지도'에서 도엽별 zip 을 `raw/dem5/` 에 두고 `tools/build_ngii_dem.py` →

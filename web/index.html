@@ -1733,8 +1733,71 @@ function buildCityLandmarks(mat) {
     add(grp, half(118, 29, 70), silver, -25, 0, 0);
     add(grp, half(72, 24, 58), silverD, 62, 0, 12);
   });
-  for (const [n, nm] of [['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
+  buildLotteWorld(mat);
+  for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
     const L = LANDMARKS.find((q) => q.k === nm); if (L) SEARCH.push([n, 'landmark', Math.round(L.x), Math.round(L.y)]);
+  }
+}
+// 롯데월드(ref/롯데월드전경 사진 + 항공사진 aerial_ref 기준): 어드벤처 실내관(GIS 위락시설 발자국, 벽 34m — 흰 벽에 자주색 세로줄, 민트 지붕에
+// 'LOTTE WORLD' 글씨 둘, 가운데 타원 유리 돔 220×75m·꼭대기 50m)과 매직아일랜드(매직캐슬 흰 성 + 파란 고깔 지붕, 자이로드롭 70m).
+// build.py 가 Overture 한 덩어리(실내관+백화점+민속관)를 빼고 나머지는 GIS 실측 건물로 채우며, 실내관·성·탑 자리는 비운다(LM_SKIP·LM_GIS_SKIP·LM_DEL)
+function buildLotteWorld(mat) {
+  const tex = (w, h, draw, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } return t; };
+  { // 어드벤처 실내관
+    const cx = 10617.8, cy = -6154.1, WALL = 34;
+    const ring = [[-150.0, 35.8], [62.3, 104.5], [65.9, 93.7], [129.4, 60.3], [145.6, 9.8], [121.7, -13.2], [113.9, -27.1], [107.3, -44.3], [103.8, -68.8], [73.2, -78.2], [72.4, -74.8], [34.8, -86.8], [31.4, -76.9], [-6.0, -89.4], [-9.1, -79.7], [-46.1, -91.9], [-48.9, -82.7], [-86.5, -93.9], [-89.5, -84.3], [-105.6, -89.0], [-122.9, -35.0], [-131.7, -38.1], [-143.3, -3.1], [-138.4, -1.4]];
+    const g0 = Math.min(...ring.map(([dx, dy]) => H(cx + dx, cy + dy))) - 0.5, grp = new THREE.Group(); grp.position.set(cx, g0, -cy);
+    const facade = new THREE.MeshLambertMaterial({ map: tex(128, 256, (g, w, h) => { // 12m 폭 × 34m 높이 한 칸: 흰 벽, 자주색 세로 기둥 둘, 아래 유리 입구 띠, 위 회색 마감
+      g.fillStyle = '#f3efe6'; g.fillRect(0, 0, w, h); g.fillStyle = '#8b2c3c'; g.fillRect(14, 18, 12, h - 60); g.fillRect(78, 18, 12, h - 60);
+      g.fillStyle = '#d9d4ca'; g.fillRect(0, 0, w, 16); g.fillStyle = '#6f7d86'; g.fillRect(0, h - 40, w, 34); }, true) });
+    const pos = [], uv = [], idx = []; let acc = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length], L = Math.hypot(bx - ax, by - ay), b = pos.length / 3;
+      pos.push(ax, 0, -ay, bx, 0, -by, bx, WALL, -by, ax, WALL, -ay); uv.push(acc / 12, 0, (acc + L) / 12, 0, (acc + L) / 12, 1, acc / 12, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); acc += L;
+    }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); wg.setIndex(idx); wg.computeVertexNormals();
+    const walls = new THREE.Mesh(wg, facade); walls.material.side = THREE.DoubleSide; grp.add(walls);
+    const sh = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))), rg = new THREE.ShapeGeometry(sh); rg.rotateX(-Math.PI / 2);
+    const roof = new THREE.Mesh(rg, mat('#7fb79a')); roof.position.y = WALL; grp.add(roof);
+    // 타원 유리 돔: 중심(항공사진) 실내관 기준 (-0.2, +17.6), 긴 축 18°
+    const vx = -0.2, vy = 17.6, va = 18 * Math.PI / 180;
+    const ribs = tex(512, 64, (g, w, h) => { g.fillStyle = '#7d98a6'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6ecef'; for (let i = 0; i < 64; i++) g.fillRect(i * 8, 0, 1.5, h); g.fillRect(0, h - 3, w, 3); });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ map: ribs }));
+    dome.scale.set(110, 16, 37.5); dome.rotation.y = va; dome.position.set(vx, WALL, -vy); grp.add(dome);
+    // 'LOTTE WORLD' 글씨: 돔 북쪽(바로 읽힘)·남쪽(뒤집힘), 긴 축과 나란히 125×20m
+    const word = new THREE.MeshLambertMaterial({ map: tex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = `900 132px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LOTTE WORLD', w / 2, h / 2 + 6); }), transparent: true, depthWrite: false });
+    for (const [al, ac, flip] of [[-27, 46, 0], [-6, -40, 1]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(125, 20), word); m.rotation.x = -Math.PI / 2; m.rotation.z = va + (flip ? Math.PI : 0);
+      m.position.set(vx + al * Math.cos(va) - ac * Math.sin(va), WALL + 0.06, -(vy + al * Math.sin(va) + ac * Math.cos(va))); grp.add(m);
+    }
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== word; o.receiveShadow = true; } }); scene.add(grp);
+    // 충돌: 발자국 안, 가장자리에서 20m 넘게 들어간 점마다 반경 20m 원
+    const inside = (x, y) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const edgeD = (x, y) => { let d = 1e9; for (let i = 0; i < ring.length; i++) { const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); d = Math.min(d, Math.hypot(ax + dx * t - x, ay + dy * t - y)); } return d; };
+    for (let x = -150; x <= 150; x += 18) for (let y = -95; y <= 105; y += 18) if (inside(x, y) && edgeD(x, y) > 20) LM_SOLID.push({ x: cx + x, y: cy + y, r2: 20 * 20, top: g0 + 50, name: '롯데월드 어드벤처' });
+    LANDMARKS.push({ k: 'LMlotteworld', text: '롯데월드 어드벤처', st: 'landmark', x: cx + vx, y: cy + vy, z: g0 + 62, maxd: 4000, obj: grp });
+  }
+  { // 매직아일랜드: 매직캐슬(흰 성, 파란 고깔 지붕) — 발자국 약 20×20m, 섬 방향 31°
+    const x = 10778, y = -6392, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y); grp.rotation.y = 31 * Math.PI / 180;
+    const wall = mat('#ece7dc'), wall2 = mat('#d9d2c4'), blue = mat('#3d6fb6'), gold = mat('#d4b04a');
+    const add = (geo, m, px, py, pz) => { const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); grp.add(me); return me; };
+    add(new THREE.BoxGeometry(20, 14, 13), wall, 0, 7, 0); add(new THREE.BoxGeometry(21, 1.2, 14), wall2, 0, 14.6, 0);
+    const turret = (px, pz, r, h, cone) => { add(new THREE.CylinderGeometry(r, r * 1.05, h, 16), wall, px, h / 2, pz); add(new THREE.ConeGeometry(r * 1.25, cone, 16), blue, px, h + cone / 2, pz); add(new THREE.ConeGeometry(0.25, 2.2, 6), gold, px, h + cone + 1.1, pz); };
+    turret(0, 0, 4.6, 30, 14);                                   // 가운데 큰 탑(꼭대기 약 46m)
+    for (const [px, pz] of [[-9, -5.5], [9, -5.5], [-9, 5.5], [9, 5.5]]) turret(px, pz, 2.6, 20, 9);
+    for (const [px, pz] of [[-4.5, -7], [4.5, 7]]) turret(px, pz, 2.0, 24, 8);
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 11 * 11, top: g0 + 46, name: '매직캐슬' });
+    LANDMARKS.push({ k: 'LMmagiccastle', text: '매직캐슬', st: 'landmark', x, y, z: g0 + 58, maxd: 2500, obj: grp });
+  }
+  { // 자이로드롭(약 70m): 흰 기둥 + 둘레 좌석 고리 + 꼭대기
+    const x = 10826, y = -6411, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y);
+    const white = mat('#f2f2ef'), red = mat('#d6453d');
+    const add = (geo, m, py) => { const me = new THREE.Mesh(geo, m); me.position.y = py; grp.add(me); return me; };
+    add(new THREE.CylinderGeometry(5, 6, 3, 24), white, 1.5); add(new THREE.CylinderGeometry(1.8, 2.1, 70, 16), white, 35);
+    add(new THREE.CylinderGeometry(4.2, 4.2, 2.4, 24), red, 14); add(new THREE.CylinderGeometry(2.8, 2.2, 4, 16), red, 72);
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 5 * 5, top: g0 + 74, name: '자이로드롭' });
   }
 }
 // 광화문광장 동상(남쪽 세종대로를 바라봄). 단순한 저폴리 모형: 화강암 받침 + 청동 인물

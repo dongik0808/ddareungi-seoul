@@ -435,7 +435,14 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
 NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
 # index.html buildCityLandmarks() 가 직접 모델링하는 랜드마크의 원본 건물(무게중심 좌표)은 뺀다: 롯데월드타워·63빌딩·국회의사당·DDP
-LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8)]; nlmskip = 0
+LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8)]; nlmskip = 0
+# 빼고 나서 그 자리를 GIS 건물(실측 높이)로 채우는 랜드마크 덩어리(롯데월드: Overture 는 실내관·백화점·민속관을 한 덩어리로 가짐)와,
+# GIS 로도 채우지 않는(index.html 이 직접 만드는) 건물 무게중심 — 롯데월드 어드벤처 실내관(위락시설)
+LM_FILL = {(10611.6, -6136.8)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
+# 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
+LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0)]
+# 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
+THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
 nb = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
@@ -486,7 +493,11 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         a = p.area
         if a < 12: continue
         cc = p.centroid
-        if a > 2000 and any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_SKIP): nlmskip += 1; continue
+        if any(math.hypot(cc.x - lx, cc.y - ly) < lr for lx, ly, lr in LM_DEL): nlmskip += 1; continue
+        if a > 2000 and any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_SKIP):
+            nlmskip += 1
+            if any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_FILL): LM_FILL_POLYS.append(p)
+            continue
         ri = big_road_tree.query(p, predicate='intersects')
         if len(ri) and sum(_brl[j].intersection(p).length for j in ri) > 8: ncover += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
@@ -545,6 +556,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if nm and nm.endswith('문') and a >= 150: h = max(h, 12.0)
             if r['class'] == 'roof' and not r['height']: h = 6.0
         if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
+        if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
         if h > 120 and kind not in (1, 9): kind = 8
         tk = tkey(c.x, c.y)
         lab = ''
@@ -564,6 +576,7 @@ if GIS_PATH.exists():
     # 모든 차도·골목(cls≤10, 지면)과 3m 넘게 겹치는 건물은 넣지 않는다(단지 진입로·골목 위에 얹히던 문제)
     _arl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 10 and not (fl & 3) and len(pts) >= 2]
     _art = STRtree(_arl)
+    for _lp in LM_FILL_POLYS: gis_touched[STRtree(gis_g).query(_lp, predicate='intersects')] = False  # 뺀 랜드마크 덩어리 자리는 GIS 건물로
     _cand = np.where(~gis_touched & (gis_fl > 0) & (shapely.area(gis_g) >= 30))[0]
     _gs = shapely.simplify(gis_g[_cand], 0.4, preserve_topology=True)
     _ct = shapely.centroid(_gs)
@@ -573,6 +586,7 @@ if GIS_PATH.exists():
     _skip[_ap[0]] = True  # 아파트 단지 안은 Overture 동 발자국만(철거된 옛 건물이 새 단지 안에 남는 것 방지)
     for k, (j, p) in enumerate(zip(_cand, _gs)):
         if _skip[k] or p is None or p.geom_type != 'Polygon': continue
+        if any(math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15 for lx, ly in LM_GIS_SKIP): continue
         ri = _art.query(p, predicate='intersects')
         if len(ri) and sum(_arl[q].intersection(p).length for q in ri) > 3: ngis_road += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
