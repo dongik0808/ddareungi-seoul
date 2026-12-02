@@ -1386,20 +1386,51 @@ function buildGates(t, grp) {
   parts.forEach(([px, py, pz, sx, sy, sz, a, col], i) => { q.setFromAxisAngle(up, a); mtx.compose(ps.set(px - ox, pz, -(py - oy)), q, sc.set(sx, sy, sz)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
   m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
 }
-// 톨게이트(점 kind 20, 이름 '폭|이름'): 차로 전체를 덮는 통 지붕(흰 판 + 파란 띠) + 바깥 끝 기둥 두 개. 차선별 부스는 안 만든다
+// 톨게이트(점 kind 20, 이름 '폭|이름'): 서울톨게이트 사진 기준 — 큰 지붕(앞뒤 면에 초록 hi-pass 간판 + 검은 전광판), 차로 사이 섬(노랑·검정 끝 블록,
+// 기둥, 요금 부스), 차로마다 지붕 밑 표지. 차로 수는 지붕 폭 ÷ 3.7m(실제 차선과 1:1 은 아님). 가운데 쪽 차로 두 개는 부스 없는 하이패스 차로
+const TOLL_TEX = new Map();
+function tollFace(name, W) { // 지붕 앞면 그림: 왼쪽 초록 hi-pass, 나머지 검은 전광판에 요금소 이름
+  const key = name + '|' + Math.round(W); if (TOLL_TEX.has(key)) return TOLL_TEX.get(key);
+  const c = document.createElement('canvas'), ppm = 12; c.width = Math.min(2048, Math.round(W * ppm)); c.height = 48; const g = c.getContext('2d'), sx = c.width / W;
+  g.fillStyle = '#e9ecef'; g.fillRect(0, 0, c.width, 48);
+  const gw = Math.min(W * 0.28, 16) * sx; g.fillStyle = '#0f8a4a'; g.fillRect(4, 6, gw, 36);
+  g.fillStyle = '#fff'; g.font = `italic 800 26px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('hi-pass', 4 + gw / 2, 25);
+  g.fillStyle = '#16191c'; g.fillRect(gw + 10, 6, c.width - gw - 14, 36);
+  g.fillStyle = '#ffb02e'; g.font = `700 22px ${FONT}`; g.fillText(name ? name.replace(/(TG|톨게이트)$/, '') + ' 요금소' : '요금소', gw + 10 + (c.width - gw - 14) / 2, 25);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.MeshLambertMaterial({ map: tex }); TOLL_TEX.set(key, m); return m;
+}
 function buildTolls(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ts = t.data.pts.filter((p) => p.kind === 20);
   if (!ts.length) return;
-  const parts = [], white = new THREE.Color(0xf1f2f0), blue = new THREE.Color(0x1f56a6), grey = new THREE.Color(0x8a9096);
+  const parts = [], C = { roof: new THREE.Color(0xdfe3e6), steel: new THREE.Color(0x9aa1a8), isl: new THREE.Color(0xc9c6bd), yel: new THREE.Color(0xf2c400), blk: new THREE.Color(0x24272b),
+    booth: new THREE.Color(0xf4f4f2), glass: new THREE.Color(0x5d7f95), grn: new THREE.Color(0x0f8a4a) };
   for (const p of ts) {
-    const W = Math.min(180, +p.name.split('|')[0] || 20), a = p.h / 100 * Math.PI / 180, x = ox + p.x, y = oy + p.y, lx = Math.sin(a), ly = -Math.cos(a), ux = Math.cos(a), uy = Math.sin(a);
+    const nm = p.name.split('|')[1] || '', W = Math.min(180, +p.name.split('|')[0] || 20), a = p.h / 100 * Math.PI / 180, x = ox + p.x, y = oy + p.y;
+    const lx = Math.sin(a), ly = -Math.cos(a), ux = Math.cos(a), uy = Math.sin(a);
     let top = H(x, y); for (const f of [-0.5, 0, 0.5]) top = Math.max(top, H(x + lx * W * f, y + ly * W * f));
-    const rd = roadAt(x, y, 40, top + 3); if (rd && rd.z && !isNaN(rd.z)) top = Math.max(top, rd.z); // 높이 있는 길(램프)이면 그 위로
-    const y0 = top + 6.8;
-    parts.push([x, y, y0, 18, 1.2, W + 2, a, white]);
-    for (const sd of [-1, 1]) parts.push([x + ux * sd * 9.1, y + uy * sd * 9.1, y0 + 0.15, 0.25, 0.9, W + 2.1, a, blue]);
-    for (const sd of [-1, 1]) { const px = x + lx * sd * (W / 2 + 0.6), py = y + ly * sd * (W / 2 + 0.6); parts.push([px, py, H(px, py) - 0.1, 1.2, y0 - H(px, py) + 0.2, 1.2, a, grey]); }
-    p.sx = x; p.sy = y; p.gz = y0 + 2.2 - H(x, y);
+    const rd = roadAt(x, y, 40, top + 3); if (rd && rd.z && !isNaN(rd.z)) top = Math.max(top, rd.z);
+    const y0 = top + 6.6, D = 24, at = (lat, al, sx, sy, sz, z0, col) => { const px = x + lx * lat + ux * al, py = y + ly * lat + uy * al; parts.push([px, py, z0 ?? H(px, py) - 0.05, sx, sy, sz, a, col]); };
+    at(0, 0, D, 1.4, W + 3, y0, C.roof);                       // 지붕판
+    at(0, 0, D - 1.2, 0.5, W + 2.4, y0 - 0.45, C.steel);         // 지붕 밑 보
+    const n = Math.max(2, Math.round(W / 3.7)), lw = W / n;
+    for (let i = 0; i <= n; i++) {                              // 차로 사이 섬 + 끝 블록 + 기둥 + 부스
+      const lat = -W / 2 + i * lw, hp = Math.abs(i - n / 2) < 1.01;
+      const onRoad = roadAt(x + lx * lat, y + ly * lat, lw * 0.8 + 2); // 길이 없는 곳(차로 사이 잔디)엔 섬을 안 놓는다
+      if (!onRoad) { if (i % 2 === 0) at(lat, 0, 0.6, y0 - top + 0.2, 0.6, null, C.steel); continue; }
+      at(lat, 0, 18, 0.25, 1.1, null, C.isl);
+      for (const e of [-1, 1]) { at(lat, e * 9.3, 1.1, 1.1, 1.2, null, C.yel); at(lat, e * 9.3, 1.12, 0.25, 1.22, null, C.blk); }
+      if (i % 2 === 0) at(lat, 0, 0.6, y0 - top + 0.2, 0.6, null, C.steel);
+      if (i > 0 && i < n && !hp) { at(lat, -3, 2.4, 2.6, 1.3, null, C.booth); at(lat, -3, 1.6, 1.0, 1.32, top + 1.2, C.glass); }
+    }
+    for (let i = 0; i < n; i++) at(-W / 2 + (i + 0.5) * lw, D / 2 - 1, 0.15, 0.7, Math.min(2.6, lw * 0.75), y0 - 1.3, C.grn); // 차로 표지
+    // 앞·뒤 간판 면
+    const face = tollFace(nm, W + 3);
+    for (const e of [-1, 1]) {
+      const fm = new THREE.Mesh(new THREE.PlaneGeometry(W + 3, 1.4), face), cx = x + ux * e * (D / 2 + 0.02), cy = y + uy * e * (D / 2 + 0.02);
+      fm.position.set(cx - ox, y0 + 0.7, -(cy - oy)); fm.rotation.y = a + (e > 0 ? Math.PI / 2 : -Math.PI / 2); grp.add(fm);
+    }
+    p.sx = x; p.sy = y; p.gz = y0 + 2.4 - H(x, y);
   }
   const m = new THREE.InstancedMesh(FENCE.box, FENCE.gate, parts.length);
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
