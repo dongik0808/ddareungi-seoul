@@ -1503,6 +1503,59 @@ function buildTolls(t, grp) {
   parts.forEach(([px, py, pz, sx, sy, sz, a, col], i) => { q.setFromAxisAngle(up, a); mtx.compose(ps.set(px - ox, pz, -(py - oy)), q, sc.set(sx, sy, sz)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
   m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
 }
+// 한강 다리 상부 구조(항공사진 aerial_ref 로 위치·길이를 잰 것만. 높이(rise)는 경간 비율로 잡은 근사): 아치 'arch'(두 줄 갈비 + 행어 + 위 가로대),
+// 연속 아치 'series'(한강대교: 쌍둥이 다리마다 6개), 왕관 주탑 'crown'(올림픽대교 88m), 기운 주탑 'mast'(월드컵대교 100m). [이름, 종류, A, B, 높이, 반폭, 색, 옵션]
+// 상판 높이는 그 자리 길(roadAt, 높은 쪽)에서 읽는다. 성산·동작·행주는 사진으로 구조가 분명치 않아 넣지 않았다
+const BRIDGE_STRUCT = [
+  ['서강대교', 'arch', [-4378.1, -2721.6], [-4463.8, -2845.5], 27, 13, '#c0392b'],
+  ['양화대교', 'arch', [-6474.5, -2505.7], [-6372.5, -2420.0], 22, 13, '#e8e8e4'],
+  ['구리암사대교', 'arch', [13521.7, 411.4], [13629.4, 278.0], 30, 14, '#eeeeea'],
+  ['방화대교', 'arch', [-13471.1, 2312.6], [-13323.4, 2450.8], 32, 14, '#b5332b', { truss: 1 }],
+  ['한강대교', 'series', [-1744.5, -5501.5], [-1917.9, -5825.5], 11, 6, '#d9d9d2', { n: 6, twin: 12 }],
+  ['올림픽대교', 'crown', [11131.2, -3619.2], [11340.8, -3881.2], 88, 9, '#f0f0ec'],
+  ['월드컵대교', 'mast', [-8273.7, -1319.8], [-8419.6, -1655.3], 100, 8, '#eeeeea'],
+];
+const geoUnitBox = new THREE.BoxGeometry(1, 1, 1), matBridgeStruct = new THREE.MeshLambertMaterial({ color: 0xffffff });
+function buildBridgeStructs(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, boxes = [], lines = [];
+  const deckZ = (x, y) => { const rd = roadAt(x, y, 30, H(x, y) + 25); return rd && rd.z && !isNaN(rd.z) ? rd.z : H(x, y) + 12; };
+  const V = (x, y, z) => new THREE.Vector3(x - ox, z, -(y - oy)), up = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion();
+  const seg = (a, b, th, col) => { const d = b.clone().sub(a), L = d.length(); if (L < 0.05) return; tq.setFromUnitVectors(up, d.normalize()); boxes.push([a.clone().add(b).multiplyScalar(0.5), tq.clone(), th, L, col]); };
+  for (const [nm, kind, A, B, rise, hw, col0, opt = {}] of BRIDGE_STRUCT) {
+    const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+    if (Math.floor(mx / TS) !== t.tx || Math.floor(my / TS) !== t.ty) continue;
+    const col = new THREE.Color(col0), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = -uy, ny = ux;
+    const P = (s, lat) => [A[0] + ux * s + nx * lat, A[1] + uy * s + ny * lat];
+    let dz = 0; for (const f of [0, 0.25, 0.5, 0.75, 1]) { const [x, y] = P(L * f, 0); dz = Math.max(dz, deckZ(x, y)); }
+    const arch = (s0, s1, rr, lat, th, hang) => { // s0~s1 구간 포물선 갈비 한 줄 + 행어
+      const N = 24; let prev = null;
+      for (let i = 0; i <= N; i++) { const f = i / N, s = s0 + (s1 - s0) * f, [x, y] = P(s, lat), z = dz + rr * 4 * f * (1 - f) + 0.6, v = V(x, y, z); if (prev) seg(prev, v, th, col); prev = v; }
+      for (let s = s0 + hang; s < s1 - hang / 2; s += hang) { const f = (s - s0) / (s1 - s0), [x, y] = P(s, lat), z = dz + rr * 4 * f * (1 - f) + 0.6; seg(V(x, y, dz + 0.6), V(x, y, z), th * 0.25, col);
+        if (opt.truss) { const f2 = Math.min(1, (s + hang - s0) / (s1 - s0)), [x2, y2] = P(s + hang, lat); seg(V(x, y, dz + 0.6), V(x2, y2, dz + rr * 4 * f2 * (1 - f2) + 0.6), th * 0.3, col); } }
+    };
+    if (kind === 'arch') {
+      for (const sd of [-1, 1]) arch(0, L, rise, sd * hw, 1.4, 7);
+      for (let s = L * 0.2; s <= L * 0.8; s += L / 9) { const f = s / L, z = dz + rise * 4 * f * (1 - f) + 0.6, [x1, y1] = P(s, -hw), [x2, y2] = P(s, hw); seg(V(x1, y1, z), V(x2, y2, z), 0.9, col); }
+    } else if (kind === 'series') {
+      for (const off of [-opt.twin, opt.twin]) for (let k = 0; k < opt.n; k++) for (const sd of [-1, 1]) arch(L * k / opt.n, L * (k + 1) / opt.n, rise, off + sd * hw, 0.9, 5);
+    } else if (kind === 'crown') { // 네 기둥이 위에서 모이는 왕관 주탑 + 양쪽 부채꼴 케이블
+      const top = V(A[0], A[1], dz + rise);
+      for (const [a, b] of [[-12, -hw], [12, -hw], [-12, hw], [12, hw]]) { const [x, y] = P(a, b); seg(V(x, y, dz), top, 2.2, col); }
+      for (const sd of [-1, 1]) for (let k = 1; k <= 9; k++) for (const lat of [-hw + 1, hw - 1]) { const [x, y] = P(sd * (18 + k * 15), lat); lines.push(V(A[0], A[1], dz + rise - 10 - k * 2.5), V(x, y, dz + 0.8)); }
+    } else if (kind === 'mast') { // 큰 경간 반대쪽으로 기운 주탑 하나 + 앞쪽 긴 부채, 뒤쪽 짧은 부채
+      const top = (() => { const [x, y] = P(-24, 0); return V(x, y, dz + rise); })(), base = V(A[0], A[1], dz);
+      seg(base, top, 3.2, col);
+      for (let k = 1; k <= 12; k++) for (const lat of [-hw, hw]) { const f = 0.45 + k * 0.045, cx = A[0] + (top.x + ox - A[0]) * f, cy = A[1] + (-(top.z) + oy - A[1]) * f, [x, y] = P(k * 19, lat); lines.push(V(cx, cy, dz + rise * f), V(x, y, dz + 0.8)); }
+      for (let k = 1; k <= 6; k++) for (const lat of [-hw, hw]) { const f = 0.6 + k * 0.06, cx = A[0] + (top.x + ox - A[0]) * f, cy = A[1] + (-(top.z) + oy - A[1]) * f, [x, y] = P(-30 - k * 11, lat); lines.push(V(cx, cy, dz + rise * f), V(x, y, dz + 0.8)); }
+    }
+  }
+  if (boxes.length) {
+    const m = new THREE.InstancedMesh(geoUnitBox, matBridgeStruct, boxes.length), mtx = new THREE.Matrix4(), sc = new THREE.Vector3();
+    boxes.forEach(([c, q, th, len, col], i) => { mtx.compose(c, q, sc.set(th, len, th)); m.setMatrixAt(i, mtx); m.setColorAt(i, col); });
+    m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
+  }
+  if (lines.length) { const g = new THREE.BufferGeometry().setFromPoints(lines); grp.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe8e8e4 }))); }
+}
 function buildExits(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ex = t.data.pts.filter((p) => p.kind === 18);
   if (!ex.length) return;
@@ -1600,7 +1653,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildBridgeStructs(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;

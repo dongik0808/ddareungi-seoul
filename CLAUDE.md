@@ -82,6 +82,9 @@
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.
 - 교량 이름: 도로 조각엔 도로명(동작대로)만 있어서 Overture infrastructure 의 교량 footprint(`bridges.bin`)로 `currentBridge()` 판별.
+- 한강 다리 상부 구조(`BRIDGE_STRUCT`·`buildBridgeStructs`, 타일 로드 때 그 타일에 가운데가 있는 것만): 항공사진(aerial_ref)으로 위치·길이를 잰 것만 —
+  서강(빨간 아치 151m)·양화(흰 아치 133m)·구리암사(흰 아치 171m)·방화(빨간 트러스 아치 202m)·한강대교(쌍둥이 다리 연속 아치 6개)·올림픽(왕관 주탑 88m+케이블)·월드컵(기운 주탑 100m).
+  높이는 경간 비율 근사, 상판 높이는 roadAt(높은 쪽). 성산·동작·행주는 사진으로 구조가 분명치 않아 안 넣음.
 - 교량 높이: build.py `deck_profile()` 이 물 위 구간 상판을 수면+4~14m(물 폭 비례, 경사 4.5% 이하)로 올림.
 - 고가·램프·터널 높이: `tools/road_z.py` 가 segment 를 connector·속성 경계로 잘라 그래프로 보고 계산(build.py·build_route.py 공용).
   다리·level≥1 중 낮은 층 도로·철도를 실제로 가로지르는 덩어리만 층당 6.5m 띄우고, 이어지는 일반 도로 한 갈래에 6% 램프. 개천 다리는 안 띄움.
