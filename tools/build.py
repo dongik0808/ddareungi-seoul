@@ -440,11 +440,15 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
 NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
 # index.html buildCityLandmarks() 가 직접 모델링하는 랜드마크의 원본 건물(무게중심 좌표)은 뺀다: 롯데월드타워·63빌딩·국회의사당·DDP
-LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8)]; nlmskip = 0
+LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8), (5715.3, -11331.0)]; nlmskip = 0
 # 빼고 나서 그 자리를 GIS 건물(실측 높이)로 채우는 랜드마크 덩어리(롯데월드: Overture 는 실내관·백화점·민속관을 한 덩어리로 가짐)와,
 # GIS 로도 채우지 않는(index.html 이 직접 만드는) 건물 무게중심 — 롯데월드 어드벤처 실내관(위락시설)
-LM_FILL = {(10611.6, -6136.8)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
+LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
 # 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
+# 대기업 본사 등 외벽만 사진대로(건물 kind 10, 스타일 1 네이버 초록 유리 루버 · 2 현대차 흰 격자+남색 유리 · 3 현대해상 화강석 격자 · 4 짙은 유리 커튼월(트레이드·파르나스) · 5 청록 유리 띠(글라스타워))
+HQ_FACADE = [(11221.6, -22980.7, 1), (5688.6, -11360.4, 2), (5747.4, -11304.9, 2), (5659.6, -11426.3, 2), (-162.1, 493.7, 3), (7331.3, -6235.9, 4), (7356.4, -6328.7, 4), (7491.7, -6489.8, 5)]
+# GIS 높이가 사진과 다를 때(옛 기록): 현대차·기아 양재 동관(기아) — 사진상 서관과 같은 21층
+GIS_H_FIX = [(5747.4, -11304.9, 108.4)]
 LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (4798.7, 2551.8, 12.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 세빛섬 3동
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
@@ -566,6 +570,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
         if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
         if h > 120 and kind not in (1, 9): kind = 8
+        for lx, ly, st in HQ_FACADE:  # 사진(ref/) 기준 외벽: kind 10 + 스타일(1층 가게 비트 자리)
+            if math.hypot(c.x - lx, c.y - ly) < 15: kind = 10; shop_of[i] = st; break
         tk = tkey(c.x, c.y)
         lab = ''
         if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
@@ -600,8 +606,12 @@ if GIS_PATH.exists():
         ext = np.asarray(p.exterior.coords)[:-1, :2]
         if len(ext) < 3 or len(ext) > 2000: continue
         fl = int(gis_fl[j]); kind = gis_kind(gis_use[j], fl) or (2 if fl <= 5 else 3); h = gis_height(gis_use[j], fl, gis_h[j])
+        for lx, ly, hh in GIS_H_FIX:
+            if math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 10: h = hh
+        hq = next((st for lx, ly, st in HQ_FACADE if math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15), 0)
         if h > 120 and kind != 1: kind = 8
         c = p.centroid
+        if hq: kind = 10 | (hq << 4)
         tiles[tkey(c.x, c.y)].blds.append((h, kind, '', ext)); ngis_add += 1; nb += 1
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
