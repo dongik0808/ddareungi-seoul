@@ -1131,6 +1131,7 @@ function buildRoads(t, grp) {
   t.roadNames = new Map();
   for (const r of t.data.roads) {
     const tunnel = r.fl & 2, bridge = !!r.z && !tunnel, oneway = r.fl & 4, cls = r.cls;
+    if (cls === 22 && r.z && MONO.names.has(r.name)) MONO.add(r, ox, oy);
     const w = roadW(r);
     // spatial index (in world coords)
     if ((!tunnel || r.z) && cls < 20) {
@@ -1790,7 +1791,7 @@ applyShadowFlags(false);
 // ------------------------------------------------------------------ landmarks
 // 타일과 상관없이 늘 보이는 랜드마크. N서울타워는 Overture 에 높이 없는 바닥 건물만 있어서 직접 만든다(남산 정상, 높이 236.7m).
 // 먼 곳에서도 보이도록 장면 안개 대신 거리만큼 지평선 색을 약하게 섞는다.
-const LANDMARKS = [], LM_SOLID = [], lmMats = [];
+const LANDMARKS = [], LM_SOLID = [], lmMats = [], LM_ANIM = []; // LM_ANIM: 움직이는 모형 (t 초) => void
 function buildLandmarks() {
   const lon = 126.98821, lat = 37.55124, x = (lon - META.lon0) * META.kx, y = (lat - META.lat0) * META.ky, g = H(x, y) - 1.5;
   const grp = new THREE.Group(); grp.position.set(x, g, -y);
@@ -1961,6 +1962,45 @@ function buildLotteWorld(mat) {
     LM_SOLID.push({ x, y, r2: 11 * 11, top: g0 + 46, name: '매직캐슬' });
     LANDMARKS.push({ k: 'LMmagiccastle', text: '매직캐슬', st: 'landmark', x, y, z: g0 + 58, maxd: 2500, obj: grp });
   }
+  { // 아틀란티스 탑승장(항공사진: 섬 서쪽 지름 약 19m 돔 건물, 사진: 크림색 벽 + 회청색 늑골 돔 + 모서리 작은 돔 탑). 크기는 근사
+    const x = 10700.0, y = -6393.3, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y);
+    const wall = mat('#e6dac2'), wall2 = mat('#cfc2a6'), dome = mat('#8fa3ad'), blue = mat('#4f7fb8'), gold = mat('#d4b04a');
+    const add = (geo, m, px, py, pz) => { const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); grp.add(me); return me; };
+    add(new THREE.CylinderGeometry(12, 12.5, 9, 8), wall, 0, 4.5, 0); add(new THREE.CylinderGeometry(12.8, 12.8, 1, 8), wall2, 0, 9.5, 0);
+    add(new THREE.CylinderGeometry(8.6, 8.6, 4, 16), wall, 0, 12, 0); add(new THREE.SphereGeometry(8.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dome, 0, 14, 0);
+    add(new THREE.CylinderGeometry(1.2, 1.4, 3, 8), wall, 0, 23.6, 0); add(new THREE.ConeGeometry(0.4, 2.4, 6), gold, 0, 26.3, 0);
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, px = Math.cos(a) * 12.6, pz = Math.sin(a) * 12.6;
+      add(new THREE.CylinderGeometry(2.2, 2.4, 14, 10), wall, px, 7, pz); add(new THREE.SphereGeometry(2.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), blue, px, 14, pz); add(new THREE.ConeGeometry(0.25, 1.8, 6), gold, px, 17.2, pz); }
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 13 * 13, top: g0 + 24, name: '아틀란티스' });
+  }
+  { // 매직아일랜드 연결다리의 파란 돔 탑 4개(항공사진 위치, 지름 약 6m). 바닥은 그 자리 다리 높이
+    const white = mat('#f1efe8'), blue = mat('#3f78c0'), gold = mat('#d4b04a');
+    for (const [x, y] of [[10734.3, -6322.0], [10741.3, -6316.6], [10751.2, -6334.3], [10742.5, -6339.5]]) {
+      const grp = new THREE.Group(); grp.position.set(x, H(x, y) + 5, -y); grp.visible = false;
+      let done = false; LM_ANIM.push(() => { if (done) return; const rd = roadAt(x, y, 12, H(x, y) + 15); if (rd && rd.z && !isNaN(rd.z)) { grp.position.y = rd.z; grp.visible = true; done = true; } }); // 다리 타일이 읽힌 뒤 상판 높이에
+      const add = (geo, m, py) => { const me = new THREE.Mesh(geo, m); me.position.y = py; me.castShadow = true; grp.add(me); };
+      add(new THREE.CylinderGeometry(2.6, 2.8, 5, 14), white, 2.5); add(new THREE.CylinderGeometry(3, 3, 0.5, 14), white, 5.2);
+      add(new THREE.SphereGeometry(2.9, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), blue, 5.4); add(new THREE.ConeGeometry(0.25, 2, 6), gold, 9.2);
+      scene.add(grp);
+    }
+  }
+  { // 자이로스윙(항공사진 섬 남쪽 A형 틀): 두 A형 다리 위 축(약 18m)에 매달린 팔 끝 원형 좌석이 진자처럼 흔들리며 돈다. 운행 80초·쉼 40초. 크기는 근사
+    const x = 10753.1, y = -6464.1, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y); grp.rotation.y = 31 * Math.PI / 180;
+    const white = mat('#f2f2ef'), red = mat('#d6453d'), yel = mat('#e8b630'), AX = 18;
+    const beam = (a, b, r, m) => { const d = b.clone().sub(a), me = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), m); me.position.copy(a).add(b).multiplyScalar(0.5); me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); me.castShadow = true; grp.add(me); };
+    const V3 = (a, b, c) => new THREE.Vector3(a, b, c);
+    for (const sd of [-1, 1]) { beam(V3(-9, 0, sd * 5), V3(0, AX, sd * 5), 0.6, white); beam(V3(9, 0, sd * 5), V3(0, AX, sd * 5), 0.6, white); }
+    beam(V3(0, AX, -5.5), V3(0, AX, 5.5), 0.7, red);
+    const arm = new THREE.Group(); arm.position.y = AX; grp.add(arm);
+    const am = new THREE.Mesh(new THREE.BoxGeometry(1, 14, 1), red); am.position.y = -7; arm.add(am);
+    const seat = new THREE.Group(); seat.position.y = -14.5; arm.add(seat);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 1.2, 20), yel); seat.add(ring);
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, c = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.8), red); c.position.set(Math.cos(a) * 4.4, 0.6, Math.sin(a) * 4.4); seat.add(c); }
+    grp.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); scene.add(grp);
+    LM_SOLID.push({ x, y, r2: 9 * 9, top: g0 + AX + 2, name: '자이로스윙' });
+    LM_ANIM.push((t) => { const c = t % 120, on = c < 80 ? Math.sin(Math.PI * c / 80) : 0; arm.rotation.z = on * 1.9 * Math.sin(t * 2 * Math.PI / 7); seat.rotation.y = t * on * 0.9; });
+  }
   { // 자이로드롭(약 70m): 흰 기둥 + 둘레 좌석 고리 + 꼭대기
     const x = 10826, y = -6411, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y);
     const white = mat('#f2f2ef'), red = mat('#d6453d');
@@ -1971,6 +2011,60 @@ function buildLotteWorld(mat) {
     LM_SOLID.push({ x, y, r2: 5 * 5, top: g0 + 74, name: '자이로드롭' });
   }
 }
+// 롯데월드 모노레일(지도 데이터 '월드모노레일', 실내관 고리 + 석촌호수 건너 매직아일랜드 고리 약 1.26km): 타일이 읽히면 레일 조각을 모아
+// 끝점(9m 안)끼리 이어 한 줄로 만들고, 4량 열차가 그 위를 돈다(초속 7m, 끝에 닿으면 처음으로). 열차 모양·색은 근사
+const MONO = {
+  names: new Set(['월드모노레일']), pieces: new Map(), path: null, L: 0, s: 0, grp: null,
+  add(r, ox, oy) {
+    const n = r.p.length / 2, P = []; for (let i = 0; i < n; i++) P.push([ox + r.p[2 * i], oy + r.p[2 * i + 1], r.z[i]]);
+    const k = P[0].map((v) => v.toFixed(0)).join() + '|' + P[n - 1].map((v) => v.toFixed(0)).join();
+    if (this.pieces.has(k)) return; this.pieces.set(k, P); this.path = null;
+  },
+  build() { // 조각들을 끝점으로 이어 가장 긴 줄 하나
+    const left = [...this.pieces.values()]; if (!left.length) return;
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 9;
+    let line = left.shift().slice(), grew = true;
+    while (grew && left.length) {
+      grew = false;
+      for (let i = 0; i < left.length; i++) {
+        const q = left[i];
+        if (near(line[line.length - 1], q[0])) line = line.concat(q.slice(1));
+        else if (near(line[line.length - 1], q[q.length - 1])) line = line.concat(q.slice(0, -1).reverse());
+        else if (near(line[0], q[q.length - 1])) line = q.slice(0, -1).concat(line);
+        else if (near(line[0], q[0])) line = q.slice(1).reverse().concat(line);
+        else continue;
+        left.splice(i, 1); grew = true; break;
+      }
+    }
+    const D = [0]; for (let i = 1; i < line.length; i++) D.push(D[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    this.path = line; this.D = D; this.L = D[D.length - 1];
+    if (!this.grp) {
+      this.grp = new THREE.Group(); const body = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), band = new THREE.MeshLambertMaterial({ color: 0x2f6fb5 }), win = new THREE.MeshLambertMaterial({ color: 0x2a3440 });
+      this.cars = [];
+      for (let c = 0; c < 4; c++) {
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.5, 2.5), body); b.position.y = 1.85; g.add(b);
+        const w = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.8, 2.56), win); w.position.y = 2.3; g.add(w);
+        const s = new THREE.Mesh(new THREE.BoxGeometry(6.62, 0.35, 2.54), band); s.position.y = 1.15; g.add(s);
+        const sk = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 1.1), band); sk.position.y = 0.45; g.add(sk); // 레일을 감싸는 아랫부분
+        g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); this.grp.add(g); this.cars.push(g);
+      }
+      scene.add(this.grp);
+    }
+  },
+  at(s) { // 거리 s 의 위치·방향
+    s = ((s % this.L) + this.L) % this.L; const D = this.D, P = this.path; let lo = 0, hi = D.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= s) lo = m; else hi = m; }
+    const f = (s - D[lo]) / Math.max(1e-6, D[hi] - D[lo]), a = P[lo], b = P[hi];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])];
+  },
+  update(dt) {
+    if (!this.pieces.size) return; if (!this.path) this.build(); if (!this.path || this.L < 50) return;
+    const near = Math.hypot(bike.x - this.path[0][0], bike.y - this.path[0][1]) < 3500; this.grp.visible = near; if (!near) return;
+    this.s += 7 * dt;
+    this.cars.forEach((g, i) => { const [x, y, z, h] = this.at(this.s - i * 7); g.position.set(x, z + 0.6, -y); g.rotation.y = h; });
+  },
+};
 // 광화문광장 동상(남쪽 세종대로를 바라봄). 단순한 저폴리 모형: 화강암 받침 + 청동 인물
 function buildStatues(mat) {
   const granite = mat('#cfcac0'), granite2 = mat('#b9b3a8'), bronze = mat('#4f5446'), bronzeD = mat('#3b4036'), gold = mat('#8a7445');
@@ -4596,6 +4690,7 @@ function loop(now) {
     }
     if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
+  MONO.update(dt); for (const f of LM_ANIM) f(now / 1000);
   if (started) { updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
   placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
@@ -4709,7 +4804,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, MONO, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
