@@ -602,9 +602,11 @@ LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_S
 HQ_FACADE = [(11221.6, -22980.7, 1), (5688.6, -11360.4, 2), (5747.4, -11304.9, 2), (5659.6, -11426.3, 2), (-162.1, 493.7, 3), (7331.3, -6235.9, 4), (7356.4, -6328.7, 4), (7491.7, -6489.8, 5)]
 # GIS 높이가 사진과 다를 때(옛 기록): 현대차·기아 양재 동관(기아) — 사진상 서관과 같은 21층
 GIS_H_FIX = [(5747.4, -11304.9, 108.4)]
-LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 세빛섬 3동
+LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (238.2, 3899.2, 10.0), (-313.7, 3579.5, 12.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 북악팔각정, 북악산로 숲속 빈 기록(항공사진에 건물 없음), 세빛섬 3동
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
+# 공원(land_use park) 안 높이·층수·용도를 모르는 작은 건물(400m² 미만)은 화장실·매점·관리소 같은 단층(4~5m) — 북악팔각정 공원 화장실이 빌라 3층으로 솟던 문제
+PARKP = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'park' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon')]; park_tree = STRtree(PARKP); npark_low = 0
 nb = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
@@ -722,6 +724,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if r['class'] == 'roof' and not r['height']: h = 6.0
         if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
         if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
+        elif not measured and unknown and kind != 9 and a < 400 and len(park_tree.query(c, predicate='within')): h = 4.0 + rnd; npark_low += 1
         if h > 120 and kind not in (1, 9): kind = 8
         for lx, ly, st in HQ_FACADE:  # 사진(ref/) 기준 외벽: kind 10 + 스타일(1층 가게 비트 자리)
             if math.hypot(c.x - lx, c.y - ly) < 15: kind = 10; shop_of[i] = st; break
@@ -795,7 +798,7 @@ if PALACES:
                 if tk[i] != tk[st] or i == len(pts) - 1: tiles[tk[st]].lines.append((3, 45, pts[st:i + 1])); st = i
             nwall += ln.length
     log('palace walls m', round(nwall), 'palaces', len(PALACES))
-log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
@@ -830,10 +833,11 @@ log('land_cover low-zoom polygons skipped', nlc_low)
 log('land_cover done')
 g_l, r_l = load('land', ['geometry', 'subtype', 'class', 'names'])
 LAND = {'forest': 2, 'grass': 3, 'rock': 17, 'sand': 18, 'shrub': 20, 'wetland': 3}
-tree_pts = []
+tree_pts = []; FOREST_L = []
 for g, r in zip(g_l, r_l):
     if r['subtype'] in LAND and g.geom_type in ('Polygon', 'MultiPolygon'):
         add_area(g, LAND[r['subtype']])
+        if r['subtype'] == 'forest': FOREST_L.append(g)
     elif r['subtype'] == 'physical' and r['class'] == 'peak' and r['names'] and g.geom_type == 'Point':
         nm = pick_name(r['names'])
         el = float(H(g.x, g.y))
@@ -852,6 +856,8 @@ def dedupe_add(lst, kind, nm, x, y, rad):
         if e[0] == nm and (e[1] - x) ** 2 + (e[2] - y) ** 2 < rad * rad: return False
     lst.append((nm, x, y)); return True
 seen = collections.defaultdict(list)
+# 군부대(military) 면은 숲(land forest) 과 겹친 곳을 빼고 칠한다 — 북악산 포대처럼 산속 부대는 항공사진상 거의 숲인데 회색 맨땅 면이 숲을 덮었다
+forest_tree = STRtree(FOREST_L); nmil_forest = 0
 # 운동장·코트(pitch/track): 면 kind 40 + 종목×4 + 표면. 종목 0 기타·다목적 1 축구 2 육상 트랙 3 테니스 4 농구·배구·배드민턴·족구 5 야구 6 경마 주로
 # 표면 0 흙 1 초록 2 빨강 3 포장 — raw/pitch_surface.json(tools/pitch_surface.py, 항공사진 평균 색·OSM 태그)이 없으면 종목 기본값. 화면은 실제 모양·방향대로 종목별 선을 그린다
 _PS = ROOT / 'raw' / 'pitch_surface.json'; PITCH_SURF = json.loads(_PS.read_text(encoding='utf-8')) if _PS.exists() else {}
@@ -868,6 +874,12 @@ for g, r in zip(lu_geoms, lu_rows):
         # 경마 주로(6, 모래): 데이터 모양 그대로. 구멍 없이 통째로 그린 안쪽 주로(렛츠런파크 안쪽 타원)는 바깥 14m 띠만 — 안쪽 공원 잔디를 덮지 않게
         if sp == 6 and g is not None and g.geom_type == 'Polygon' and not g.interiors and g.area > 50000:
             add_area(g.buffer(-14), 4); g = g.difference(g.buffer(-14))  # 안쪽(데이터에 면 없음)은 실제처럼 공원 — 회색 맨땅으로 남지 않게
+    if k == 13 and g is not None and g.geom_type in ('Polygon', 'MultiPolygon'):
+        fi = forest_tree.query(g, predicate='intersects')
+        if len(fi):
+            g0 = g.area; g = shapely.make_valid(g).difference(shapely.union_all([FOREST_L[j] for j in fi]).buffer(0))
+            if g.geom_type == 'GeometryCollection': g = shapely.union_all([q for q in shapely.get_parts(g) if q.geom_type in ('Polygon', 'MultiPolygon')])
+            nmil_forest += g0 - g.area
     if k: add_area(g, k)
     nm = pick_name(r['names'])
     if not nm or g is None or g.geom_type not in ('Polygon', 'MultiPolygon'): continue
@@ -882,7 +894,7 @@ for g, r in zip(lu_geoms, lu_rows):
     if pk and dedupe_add(seen[pk], pk, nm, rp.x, rp.y, 150):
         tiles[tkey(rp.x, rp.y)].pts.append((pk, nm, rp.x, rp.y, imp))
         search.append([nm, {3: 'apt', 4: 'school', 5: 'univ', 6: 'park', 7: 'hospital'}[pk], round(rp.x), round(rp.y)])
-log('land_use done; pitches by (sport, surface)', dict(npitch))
+log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area left to forest m2', int(nmil_forest))
 
 # ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
 # 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.

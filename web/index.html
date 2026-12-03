@@ -578,7 +578,7 @@ scene.add(sun); scene.add(sun.target);
 
 // ------------------------------------------------------------------ colours
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
-const AREA_COL = { 1: '#8fb8d8', 2: '#9dbb86', 3: '#b9cf98', 4: '#a9cc8e', 5: '#d6d0c4', 6: '#dcc9c4', 7: '#cdc8cf', 8: '#93c08a', 9: '#cfd3a1',
+const AREA_COL = { 1: '#8fb8d8', 2: '#87a56c', 3: '#b9cf98', 4: '#a9cc8e', 5: '#d6d0c4', 6: '#dcc9c4', 7: '#cdc8cf', 8: '#93c08a', 9: '#cfd3a1',
   10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98' }; // 21 단지 녹지 22 주차장
 // 운동장·코트(면 kind 40 + 종목×4 + 표면, build.py SPORT_IDX, 종목 6 경마 주로 = 64): 표면 0 흙(마사토) 1 초록(인조잔디·잔디·초록 코트) 2 빨강(우레탄 트랙·클레이) 3 포장(하드 코트)
 const PITCH_SURF_COL = ['#c9b089', '#4f9350', '#b5563f', '#5d7b8f'];
@@ -1436,7 +1436,9 @@ function buildTrees(t, grp) {
   for (const p of t.data.pts) if (p.kind === 12) list.push([p.x, p.y, 0]);
   let seed = (t.tx * 73856093) ^ (t.ty * 19349663);
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
-  for (let k = 0; k < 2600 && list.length < 900; k++) {
+  // 숲(마스크 2)은 위에서 보면 나무 꼭대기가 덮인 땅 — 바닥을 짙은 수관색(AREA_COL 2)으로 칠하고 나무 수는 PC 2000·모바일 1300 그루/km² 까지
+  const TMAX = GT === 512 ? 1300 : 2000;
+  for (let k = 0; k < TMAX * 2.9 && list.length < TMAX; k++) {
     const x = rnd() * TS, y = rnd() * TS;
     const u = Math.floor(x / TS * 128), v = Math.floor((1 - y / TS) * 128), m = t.mask[v * 128 + u];
     if (m & 1) continue;
@@ -1923,6 +1925,30 @@ function buildCityLandmarks(mat) {
       add(grp, new THREE.BoxGeometry(1.6, 0.35, 8.0), base, sx * 5.95, 0.675, 0); // 받침
       add(grp, new THREE.BoxGeometry(1.0, 2.3, 7.1), [face, face, plain, plain, plain, plain], sx * 5.95, 2.0, 0); // 표지석(긴 면 ±x 에 글씨)
     }
+  });
+  // 북악팔각정(해발 342m, 한옥 형태 팔각 2층 정자 — 1층 휴게공간, 2층 전망 망원경): GIS 발자국(정팔각, 꼭짓점 0·45·90°, 외접 12m, 2층 17.15m)과
+  // 항공사진의 짙은 회색 팔각 기와지붕(지름 약 25m) 그대로. 돌 기단 + 1층 유리 벽 + 2층 난간 마루 + 붉은 기둥 + 단청 띠 + 처마 끝이 들린 팔모 지붕 + 절병통
+  place(236.5, 3897.5, 0, '북악팔각정', 'LMpalgak', 17, 0, [[0, 0, 12, 17]], (grp) => {
+    const oct = (rTop, rBot, h, m, y) => add(grp, new THREE.CylinderGeometry(rTop, rBot ?? rTop, h, 8), m, 0, y, 0);
+    const glassM = new THREE.MeshLambertMaterial({ color: 0x8fa6b3 }), red = mat('#8a3b2e'), dan = mat('#3f7563'), tile = mat('#4a4f55'), base = mat('#a9a69d');
+    oct(13.2, 13.6, 3.5, base, -0.75);          // 돌 기단(비탈을 덮게 땅속까지)
+    oct(10.4, 10.4, 4.2, glassM, 3.1);          // 1층 유리 벽
+    oct(12.2, 11.6, 0.6, base, 5.5);            // 2층 바닥(바깥 마루)
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; add(grp, new THREE.BoxGeometry(0.12, 1.0, 9.4), base, 11.7 * Math.sin(t + Math.PI / 8) * Math.cos(Math.PI / 8), 6.3, 11.7 * Math.cos(t + Math.PI / 8) * Math.cos(Math.PI / 8)).rotation.y = t + Math.PI / 8 + Math.PI / 2; } // 난간
+    oct(9.2, 9.2, 4.0, glassM, 7.8);            // 2층 유리 벽
+    for (const [r, y0, hh] of [[10.6, 1.0, 4.2], [9.9, 5.8, 4.4]]) for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; add(grp, new THREE.CylinderGeometry(0.32, 0.32, hh, 8), red, r * Math.sin(t), y0 + hh / 2, r * Math.cos(t)); }
+    oct(10.1, 10.1, 0.9, dan, 10.6);            // 단청 띠(창방·평방)
+    // 팔모 지붕: 회전 단면(처마 r 13.6 → 꼭대기)을 정팔각으로 펴고, 모서리 처마를 1m 들어 올린다
+    const prof = [[0.01, 11.2], [12.6, 10.9], [13.6, 11.3], [11.2, 12.4], [8.2, 13.6], [5.0, 14.8], [2.2, 15.9], [0.01, 16.4]].map(([r, y]) => new THREE.Vector2(r, y));
+    const rg = new THREE.LatheGeometry(prof, 64), pa = rg.attributes.position, cs = Math.cos(Math.PI / 8);
+    for (let i = 0; i < pa.count; i++) {
+      const x = pa.getX(i), z = pa.getZ(i), y = pa.getY(i), r = Math.hypot(x, z); if (r < 0.05) continue;
+      const ph = Math.atan2(x, z), dev = Math.abs(((ph % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4) - Math.PI / 8), k = cs / Math.cos(dev);
+      const corner = (dev / (Math.PI / 8)) ** 3, lift = corner * Math.max(0, (r - 9) / 4.6) * 1.0;
+      pa.setX(i, x * k); pa.setZ(i, z * k); pa.setY(i, y + lift);
+    }
+    rg.computeVertexNormals(); const roof = add(grp, rg, tile); roof.material = new THREE.MeshLambertMaterial({ color: 0x4a4f55, side: THREE.DoubleSide });
+    add(grp, new THREE.CylinderGeometry(0.5, 0.9, 1.0, 8), tile, 0, 16.7, 0); add(grp, new THREE.SphereGeometry(0.55, 10, 8), tile, 0, 17.4, 0); // 절병통
   });
   // 고려대학교 본관(ref/고려대학교 광장): 회색 화강석 3층 고딕, 짙은 슬레이트 박공지붕, 양끝 앞으로 나온 박공 날개, 가운데 성곽 탑(약 29m)
   place(4798.7, 2551.8, 48.3, '고려대학교 본관', 'LMkumain', 29, 2500, [[-26, 0, 11, 20], [0, 0, 8, 29], [26, 0, 11, 20]], (grp) => {
