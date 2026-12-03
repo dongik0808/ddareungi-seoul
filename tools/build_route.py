@@ -18,6 +18,13 @@ import numpy as np, shapely, shapely.ops
 def run(ns):
     load, CLS, H, deck_profile, log, OUT = ns['load'], ns['CLS'], ns['H'], ns['deck_profile'], ns['log'], ns['OUT']
     ROADZ, piece_z = ns['ROADZ'], ns['road_z'].piece_z
+    PFX = ns.get('PAIR_FIX', np.zeros((0, 3)))
+    if len(PFX):
+        import scipy.spatial
+        _kd = scipy.spatial.cKDTree(PFX[:, :2])
+    def pair_dz(P):
+        dist, j = _kd.query(np.asarray(P)[:, :2], distance_upper_bound=4)
+        out = np.zeros(len(P)); m = np.isfinite(dist); out[m] = PFX[j[m], 2]; return out
     geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'access_restrictions', 'level_rules'])
     node_of, nodes = {}, []
     edges = []  # [a, b, cls, fl, pts(np Nx2)]
@@ -67,6 +74,7 @@ def run(ns):
             if prof is not None:
                 P2, zz, off, tf = piece_z(prof, L, a0, raw)
                 if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz)
+                if (fl & 1) and len(PFX): zz = zz + pair_dz(P2)  # 한강 다리 상하행 높이 맞춤(build.py PAIR_FIX)
                 if tf.any() or (fl & 1) or np.abs(off).max() > 0.3:
                     raw, zc = P2, zz; fl |= 32
                     if tf.any(): fl |= 2

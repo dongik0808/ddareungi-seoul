@@ -222,9 +222,9 @@ log('water raster for bridges', water_r.mean())
 
 # ---------------------------------------------------------------- tile store
 class Tile:
-    __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts')
+    __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts', 'ext')  # ext: {길 번호: 점별 넓힘} (한강 다리)
     def __init__(self):
-        self.roads = []; self.blds = []; self.areas = []; self.lines = []; self.pts = []
+        self.roads = []; self.blds = []; self.areas = []; self.lines = []; self.pts = []; self.ext = {}
 tiles = collections.defaultdict(Tile)
 def tkey(x, y): return (int(math.floor(x / TS)), int(math.floor(y / TS)))
 search = []  # [name, kind, x, y, extra]
@@ -348,17 +348,121 @@ for (name, pk), (L, x, y, hd, cls) in road_name_best.items():
 log('road pieces', nroad)
 del geoms, rows
 
+# ---------------------------------------------------------------- 한강 다리: 상하행 차도를 한 상판으로
+# 지도 데이터는 상하행 차도를 중심선 두 줄로 주는데(마포대교 24m 간격) 화면 폭(RW×0.72)은 그보다 좁아 가운데 15~18m 가 물 위 빈칸이었고,
+# 두 방향 높이도 따로 계산돼 4~8m 어긋났다(동작대교). 실제 한강 다리는 상하행이 한 상판 + 낮은 중앙분리대(ref 스트리트뷰).
+# 한강을 건너는 다리(on_han_bridge) 위에서 나란한(20° 안) 반대편 다리 차도가 5~34m 안에 있으면: 높이는 둘의 평균, 폭은 가운데 쪽으로 빈틈 절반만큼 넓힌다(점별 값 →
+# 타일 fl 64 + int8×0.2m). 사이에 선로가 있으면(동작·동호대교 지하철) 선로 가장자리까지만 넓히고, 선로는 양쪽 상판 높이로 내린다(데이터 층수로 9~25m 떠 있었다).
+# 짝이 없는 점은 40m(선로 150m)에 걸쳐 서서히 원래대로. 빈틈이 24m 넘으면 따로 놓인 다리로 보고 넓히지 않는다
+def road_w_client(cls, fl): return RWB_SNAP.get(cls, 3) * (0.72 if (fl & 4) and cls <= 5 else 1.6 if cls <= 2 else 1)  # index.html roadW 와 같게
+RWB_SNAP = {1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6}
+_hg, _hr = load('water', ['geometry', 'names'])
+HAN_W = shapely.union_all([g_ for g_, r_ in zip(_hg, _hr) if r_['names'] and r_['names'].get('primary') == '한강' and g_.geom_type in ('Polygon', 'MultiPolygon')])
+shapely.prepare(HAN_W); del _hg, _hr
+# 강을 건너는 점: 도로 좌우 60m 가 모두 한강 물(강변북로·올림픽대로처럼 강을 따라가는 길, 강가 램프는 한쪽이 땅이라 빠진다)
+_cross = []
+for _t in tiles.values():
+    for cls, fl, nm, pts, z in _t.roads:
+        if not (fl & 1) or z is None or not (cls <= 5 or cls in (20, 21)) or len(pts) < 2: continue
+        for k in range(0, len(pts)):
+            d = pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]; dl = np.hypot(*d)
+            if dl < 1e-6: continue
+            d = d / dl; nv = np.array([-d[1], d[0]])
+            if HAN_W.contains(shapely.Point(pts[k])) and HAN_W.contains(shapely.Point(pts[k] + nv * 60)) and HAN_W.contains(shapely.Point(pts[k] - nv * 60)):
+                _cross.append((*pts[k], *d))
+import scipy.spatial
+_cross = np.array(_cross); _ckd = scipy.spatial.cKDTree(_cross[:, :2])
+def on_han_bridge(P, d):  # 강을 건너는 점에서 250m 안, 방향이 나란한(25° 안) 곳 = 다리 본체 + 양끝 진입부
+    js = _ckd.query_ball_point(P, 250)
+    return bool(js) and np.abs(_cross[js, 2:] @ d).max() > 0.9
+_pc, _pr = [], []  # 다리 차도·선로 선분 (a, b, za, zb, cls, fl, 조각 id)
+for _t in tiles.values():
+    for ri, (cls, fl, nm, pts, z) in enumerate(_t.roads):
+        if not (fl & 1) or z is None or nm in LOW_DECK: continue
+        L_ = _pc if cls <= 5 else _pr if cls in (20, 21) else None
+        if L_ is None: continue
+        for i in range(len(pts) - 1):
+            if np.hypot(*(pts[i + 1] - pts[i])) > 0.3: L_.append((pts[i], pts[i + 1], z[i], z[i + 1], cls, fl, id(pts)))
+_pct = STRtree([shapely.LineString([a_, b_]) for a_, b_, *_ in _pc]); _prt = STRtree([shapely.LineString([a_, b_]) for a_, b_, *_ in _pr])
+def _side_hits(P, d, segs, tree, R, me=None):  # P 에서 방향 d 에 나란한 선분들의 (가로 위치(왼쪽 +), 높이, cls, fl)
+    out = []
+    for j in tree.query(shapely.Point(P).buffer(R)):
+        a_, b_, za, zb, cc, ff, pid = segs[j]
+        if pid == me: continue
+        ab = b_ - a_; L = np.hypot(*ab); u = ab / L
+        if abs(u @ d) < 0.94: continue
+        s_ = (P - a_) @ u
+        if s_ < -1 or s_ > L + 1: continue
+        s_ = min(max(s_, 0), L); q = a_ + u * s_; w_ = q - P; lat = d[0] * w_[1] - d[1] * w_[0]
+        if abs(lat) <= R: out.append((lat, za + (zb - za) * s_ / L, cc, ff, u @ d))
+    return out
+def _fade(pts, ok, vals, dist):
+    dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]); mi = np.where(ok)[0]
+    for k in np.where(~ok)[0]:
+        j = mi[np.argmin(np.abs(dd[mi] - dd[k]))]; f = max(0.0, 1 - abs(dd[j] - dd[k]) / dist)
+        for v in vals: v[k] = v[j] * f
+PAIR_FIX = []  # 다음에 build_route 가 같은 높이 보정을 쓰게: (x, y, dz)
+_fix = []
+npair = npair_pts = nrail = 0
+for _t in tiles.values():
+    _t.ext = {}
+    for ri, (cls, fl, nm, pts, z) in enumerate(_t.roads):
+        if not (fl & 1) or z is None or len(pts) < 2 or nm in LOW_DECK: continue
+        if cls <= 5:
+            n = len(pts); w = road_w_client(cls, fl); e = np.zeros(n); dz = np.zeros(n); ok = np.zeros(n, bool)
+            for k in range(n):
+                d = pts[min(k + 1, n - 1)] - pts[max(k - 1, 0)]; dl = np.hypot(*d)
+                if dl < 1e-6: continue
+                d = d / dl
+                if not on_han_bridge(pts[k], d): continue
+                hs = [h for h in _side_hits(pts[k], d, _pc, _pct, 34, id(pts)) if abs(h[0]) >= 5 and abs(h[1] - z[k]) <= 10]
+                if not hs: continue
+                lat, zq, cc, ff, ud = min(hs, key=lambda h: abs(h[0])); sg = 1 if lat > 0 else -1
+                if (fl & 4) and (ff & 4) and ud > 0: continue  # 가장 가까운 게 같은 방향(갈라지는 램프)이면 합치지 않는다 — 반대편 차로만
+                gap = abs(lat) - w / 2 - road_w_client(cc, ff) / 2
+                if gap > 24: continue
+                rl = [abs(h[0]) for h in _side_hits(pts[k], d, _pr, _prt, abs(lat)) if h[0] * sg > 0]
+                ext = max(0.0, min(rl) - 1.9 - w / 2) if rl else max(0.0, gap / 2 + 0.15)
+                e[k] = sg * min(ext, 25); dz[k] = (zq - z[k]) / 2; ok[k] = True
+            if not ok.any(): continue
+            _fade(pts, ok, (e, dz), 40)
+            _fix.append((_t, ri, dz, e)); npair += 1; npair_pts += int(ok.sum())
+        elif cls in (20, 21):
+            n = len(pts); dz = np.zeros(n); ok = np.zeros(n, bool)
+            for k in range(n):
+                d = pts[min(k + 1, n - 1)] - pts[max(k - 1, 0)]; dl = np.hypot(*d)
+                if dl < 1e-6: continue
+                d = d / dl
+                if not on_han_bridge(pts[k], d): continue
+                hs = _side_hits(pts[k], d, _pc, _pct, 30)
+                lft = [h for h in hs if h[0] > 0]; rgt = [h for h in hs if h[0] < 0]
+                if not lft or not rgt: continue
+                zl = min(lft, key=lambda h: h[0])[1]; zr = max(rgt, key=lambda h: h[0])[1]
+                if abs(zl - zr) > 12: continue
+                dz[k] = (zl + zr) / 2 - z[k]; ok[k] = True
+            if ok.sum() < 2: continue
+            _fade(pts, ok, (dz,), 150)
+            _fix.append((_t, ri, dz, None)); nrail += 1
+for _t, ri, dz, e in _fix:
+    cls, fl, nm, pts, z = _t.roads[ri]
+    _t.roads[ri] = (cls, fl, nm, pts, z + dz)
+    if e is not None and np.abs(e).max() > 0.3: _t.ext[ri] = e
+    if cls <= 5:
+        for k in np.where(np.abs(dz) > 0.05)[0]: PAIR_FIX.append((pts[k][0], pts[k][1], dz[k]))
+PAIR_FIX = np.array(PAIR_FIX) if PAIR_FIX else np.zeros((0, 3))
+log('han bridge carriageways paired', npair, 'points', npair_pts, 'rails lowered onto deck', nrail)
+del _pc, _pr, _pct, _prt, _fix
+
 # ---------------------------------------------------------------- 다리 위 보도·자전거길을 차도 상판 끝에 붙이기
 # OSM 은 다리 보도·자전거길(cls 10~13)을 차도와 따로 그어 차도 중심에서 5~15m 떨어져 있고, 높이도 따로 계산돼 ±3~12m 어긋났다
 # (마포대교 옆 '샛길' 같은 좁은 다리, 원효대교 보도가 차도보다 8m 위). 22m 안에 나란한(20° 안) 다리 차도가 있으면 그 차도 끝(반폭 + 보도 반폭 + 1m)으로
 # 옮기고 높이를 차도에 맞춘다. 높이 차가 가장 작은 차도를 고른다(잠수교 보도가 위층 반포대교로 붙지 않게). 맞는 차도가 없는 점은 30m 에 걸쳐 서서히 원래대로
-RWB_SNAP = {1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6}
 _cs = []
 for _t in tiles.values():
     for cls, fl, nm, pts, z in _t.roads:
         if cls <= 9 and (fl & 1) and z is not None:
             for i in range(len(pts) - 1):
-                if np.hypot(*(pts[i + 1] - pts[i])) > 0.3: _cs.append((pts[i], pts[i + 1], z[i], z[i + 1], cls))
+                if np.hypot(*(pts[i + 1] - pts[i])) > 0.3: _cs.append((pts[i], pts[i + 1], z[i], z[i + 1], road_w_client(cls, fl)))
 _ctree = STRtree([shapely.LineString([a_, b_]) for a_, b_, *_ in _cs])
 nsnap = nsnap_pts = 0
 for _t in tiles.values():
@@ -380,7 +484,7 @@ for _t in tiles.values():
                 if best is None or sc < best[0]: best = (sc, a_ + u * s_, u, lat, zq, cc)
             if best is None: continue
             _, q, u, lat, zq, cc = best; nv = np.array([-u[1], u[0]]) * (1 if lat >= 0 else -1)
-            off[k] = q + nv * (RWB_SNAP[cc] / 2 + {10: 5, 11: 2.4, 12: 1.7, 13: 2.6}[cls] / 2 + 1.0) - pts[k]; dz[k] = zq - z[k]; ok[k] = True
+            off[k] = q + nv * (cc / 2 + {10: 5, 11: 2.4, 12: 1.7, 13: 2.6}[cls] / 2 + 0.1) - pts[k]; dz[k] = zq - z[k]; ok[k] = True  # cc: 차도 화면 폭. 난간(차도 끝 벽)에 바로 붙게
         if not ok.any(): continue
         dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]); mi = np.where(ok)[0]
         for k in np.where(~ok)[0]:
@@ -746,18 +850,22 @@ def dedupe_add(lst, kind, nm, x, y, rad):
         if e[0] == nm and (e[1] - x) ** 2 + (e[2] - y) ** 2 < rad * rad: return False
     lst.append((nm, x, y)); return True
 seen = collections.defaultdict(list)
-# 운동장·코트(pitch/track): 면 kind 40 + 종목×4 + 표면. 종목 0 기타·다목적 1 축구 2 육상 트랙 3 테니스 4 농구·배구·배드민턴·족구 5 야구
+# 운동장·코트(pitch/track): 면 kind 40 + 종목×4 + 표면. 종목 0 기타·다목적 1 축구 2 육상 트랙 3 테니스 4 농구·배구·배드민턴·족구 5 야구 6 경마 주로
 # 표면 0 흙 1 초록 2 빨강 3 포장 — raw/pitch_surface.json(tools/pitch_surface.py, 항공사진 평균 색·OSM 태그)이 없으면 종목 기본값. 화면은 실제 모양·방향대로 종목별 선을 그린다
 _PS = ROOT / 'raw' / 'pitch_surface.json'; PITCH_SURF = json.loads(_PS.read_text(encoding='utf-8')) if _PS.exists() else {}
 SPORT_IDX = {'soccer': 1, 'futsal': 1, 'football': 1, 'american_football': 1, 'rugby': 1, 'running': 2, 'athletics': 2, 'tennis': 3,
-             'basketball': 4, 'volleyball': 4, 'badminton': 4, '족구': 4, 'handball': 4, 'baseball': 5, 'softball': 5}
-DEF_SURF = {0: 0, 1: 0, 2: 2, 3: 1, 4: 3, 5: 0}
+             'basketball': 4, 'volleyball': 4, 'badminton': 4, '족구': 4, 'handball': 4, 'baseball': 5, 'softball': 5, 'horse_racing': 6}
+DEF_SURF = {0: 0, 1: 0, 2: 2, 3: 1, 4: 3, 5: 0, 6: 0}
 npitch = collections.Counter()
 for g, r in zip(lu_geoms, lu_rows):
     k = LU.get((r['subtype'], r['class'])) or LU.get(r['class'])
     if r['class'] in ('pitch', 'track'):
-        sp = 2 if r['class'] == 'track' else SPORT_IDX.get(dict(r['source_tags'] or []).get('sport'), 0)
-        sf = (PITCH_SURF.get(r['id']) or [DEF_SURF[sp]])[0]; k = 40 + sp * 4 + sf; npitch[(sp, sf)] += 1
+        spt = dict(r['source_tags'] or []).get('sport')
+        sp = 6 if spt == 'horse_racing' else 2 if r['class'] == 'track' else SPORT_IDX.get(spt, 0)
+        sf = 0 if sp == 6 else (PITCH_SURF.get(r['id']) or [DEF_SURF[sp]])[0]; k = 40 + sp * 4 + sf; npitch[(sp, sf)] += 1
+        # 경마 주로(6, 모래): 데이터 모양 그대로. 구멍 없이 통째로 그린 안쪽 주로(렛츠런파크 안쪽 타원)는 바깥 14m 띠만 — 안쪽 공원 잔디를 덮지 않게
+        if sp == 6 and g is not None and g.geom_type == 'Polygon' and not g.interiors and g.area > 50000:
+            add_area(g.buffer(-14), 4); g = g.difference(g.buffer(-14))  # 안쪽(데이터에 면 없음)은 실제처럼 공원 — 회색 맨땅으로 남지 않게
     if k: add_area(g, k)
     nm = pick_name(r['names'])
     if not nm or g is None or g.geom_type not in ('Polygon', 'MultiPolygon'): continue
@@ -1139,7 +1247,8 @@ with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
 log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
 
 # ---------------------------------------------------------------- encode packs
-def enc_pts(buf, pts, ox, oy, z=None):
+def enc_pts(buf, pts, ox, oy, z=None):  # pts 에 셋째 열(점별 넓힘)이 있으면 같이 걸러 넷째 값으로 돌려준다
+    ex = pts[:, 2] if pts.shape[1] > 2 else None; pts = pts[:, :2]
     q = np.round((pts - (ox, oy)) * 10).astype(np.int64)
     d = np.diff(q, axis=0, prepend=[[0, 0]])
     if len(d) > 1:
@@ -1147,8 +1256,10 @@ def enc_pts(buf, pts, ox, oy, z=None):
         if not keep.all():
             q = q[keep]; d = np.diff(q, axis=0, prepend=[[0, 0]])
             if z is not None: z = np.asarray(z)[keep]
+            if ex is not None: ex = ex[keep]
     if np.abs(d).max() > 32767 or np.abs(q[0]).max() > 32767:
         return None
+    if ex is not None: return d.astype('<i2'), q, z, ex
     return (d.astype('<i2'), q) if z is None else (d.astype('<i2'), q, z)
 
 packs = collections.defaultdict(dict)
@@ -1168,14 +1279,18 @@ for pk, tl in packs.items():
         ox, oy = tx * TS, ty * TS
         b = bytearray()
         recs = []
-        for cls, fl, nm, pts, z in t.roads:
-            e = enc_pts(b, pts, ox, oy, z)
+        ext = getattr(t, 'ext', {})
+        for ri, (cls, fl, nm, pts, z) in enumerate(t.roads):
+            ex = ext.get(ri)
+            e = enc_pts(b, np.column_stack([pts, ex]) if ex is not None else pts, ox, oy, z)
             if e is None or len(e[0]) < 2: continue
             d, qq = e[0], e[1]
             if z is not None: z = e[2]
             if z is None: fl &= ~33  # 높이 없으면 높이 표시도 없앤다(parseTile 이 fl&33 으로 읽음)
+            if ex is not None: fl |= 64; ex = e[3]
             r = struct.pack('<BBIH', cls, fl, nid(nm), len(d)) + d.tobytes()
             if z is not None: r += np.round(np.asarray(z) * 10).astype('<i2').tobytes()
+            if ex is not None: r += np.clip(np.round(ex / 0.2), -127, 127).astype('i1').tobytes()  # 64: 점별 가운데 쪽 넓힘(왼쪽 +, 0.2m)
             recs.append(r)
         b += struct.pack('<I', len(recs)) + b''.join(recs)
         recs = []

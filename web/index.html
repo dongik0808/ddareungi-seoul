@@ -522,7 +522,8 @@ function parseTile(pack, tx, ty) {
     const cls = dv.getUint8(o), fl = dv.getUint8(o + 1), id = dv.getUint32(o + 2, true), np = dv.getUint16(o + 6, true); o += 8;
     const p = rp(np); let z = null;
     if (fl & 33) { z = new Float32Array(np); for (let k = 0; k < np; k++) { z[k] = dv.getInt16(o, true) / 10; o += 2; } } // 32: 높이 있음(고가·램프·터널·다리)
-    T.roads.push({ cls, fl, name: nm(id), p, z });
+    let e = null; if (fl & 64) { e = new Float32Array(np); for (let k = 0; k < np; k++) e[k] = dv.getInt8(o++) * 0.2; } // 64: 한강 다리 가운데 쪽 넓힘(왼쪽 +, build.py)
+    T.roads.push({ cls, fl, name: nm(id), p, z, e });
   }
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
@@ -579,10 +580,11 @@ scene.add(sun); scene.add(sun.target);
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const AREA_COL = { 1: '#8fb8d8', 2: '#9dbb86', 3: '#b9cf98', 4: '#a9cc8e', 5: '#d6d0c4', 6: '#dcc9c4', 7: '#cdc8cf', 8: '#93c08a', 9: '#cfd3a1',
   10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98' }; // 21 단지 녹지 22 주차장
-// 운동장·코트(면 kind 40 + 종목×4 + 표면, build.py SPORT_IDX): 표면 0 흙(마사토) 1 초록(인조잔디·잔디·초록 코트) 2 빨강(우레탄 트랙·클레이) 3 포장(하드 코트)
+// 운동장·코트(면 kind 40 + 종목×4 + 표면, build.py SPORT_IDX, 종목 6 경마 주로 = 64): 표면 0 흙(마사토) 1 초록(인조잔디·잔디·초록 코트) 2 빨강(우레탄 트랙·클레이) 3 포장(하드 코트)
 const PITCH_SURF_COL = ['#c9b089', '#4f9350', '#b5563f', '#5d7b8f'];
-for (let k = 40; k < 64; k++) AREA_COL[k] = PITCH_SURF_COL[(k - 40) % 4];
-const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, ...[2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1];
+for (let k = 40; k < 68; k++) AREA_COL[k] = PITCH_SURF_COL[(k - 40) % 4];
+AREA_COL[64] = '#cdb68c'; // 경마 모래 주로
+const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, ...[6, 2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1];
 const RW = { 1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3, 20: 3.2, 21: 3.2, 22: 2.6 };
 const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#606265', 6: '#696a6c', 7: '#6e6f70', 8: '#7a7976', 9: '#7f7e7b', 10: '#b5a898',
   11: '#bdae9f', 12: '#a69878', 13: '#b86a52', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
@@ -880,6 +882,11 @@ function orientedRect(r) {
   return { cx, cy, ux, uy, L, W, fill: best.A > 0 ? 0 : 0 };
 }
 function pitchLines(g, a, sp) {
+  if (sp === 6) { // 경마 주로: 데이터 테두리(바깥·안쪽 난간)에 흰 선
+    g.save(); g.lineWidth = 0.7; g.strokeStyle = 'rgba(255,255,255,.9)';
+    for (const r of a.rings) { g.beginPath(); g.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) g.lineTo(r[i], r[i + 1]); g.closePath(); g.stroke(); }
+    g.restore(); return;
+  }
   const o = orientedRect(a.rings[0]); if (!o || o.W < 6) return;
   g.save(); g.translate(o.cx, o.cy); g.transform(o.ux, o.uy, -o.uy, o.ux, 0, 0); // 지역 좌표: x = 긴 축, y = 짧은 축
   g.strokeStyle = 'rgba(255,255,255,.88)'; g.lineWidth = Math.max(0.45, o.W / 60);
@@ -894,13 +901,7 @@ function pitchLines(g, a, sp) {
     g.lineWidth = 0.3; g.strokeStyle = 'rgba(255,255,255,.55)';
     if (o.L / o.W < 2.8 && o.W > 25) {
       const st = (rr) => { const hl = Math.max(0, o.L / 2 - o.W / 2); g.beginPath(); g.moveTo(-hl, -rr); g.lineTo(hl, -rr); g.arc(hl, 0, rr, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, rr); g.arc(-hl, 0, rr, Math.PI / 2, Math.PI * 1.5); g.stroke(); };
-      if (o.L > 400) { // 경마장(렛츠런파크): 모래 주로(폭 약 30m) + 안쪽 공원 잔디, 바깥·안쪽 흰 난간
-        const iw = Math.min(30, o.W * 0.12), hl = Math.max(0, o.L / 2 - o.W / 2);
-        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.restore();
-        g.fillStyle = '#cdb68c'; g.beginPath(); g.moveTo(-hl, -o.W / 2); g.lineTo(hl, -o.W / 2); g.arc(hl, 0, o.W / 2, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, o.W / 2); g.arc(-hl, 0, o.W / 2, Math.PI / 2, Math.PI * 1.5); g.fill();
-        const ri = o.W / 2 - iw; g.fillStyle = '#a9cc8e'; g.beginPath(); g.moveTo(-hl, -ri); g.lineTo(hl, -ri); g.arc(hl, 0, ri, -Math.PI / 2, Math.PI / 2); g.lineTo(-hl, ri); g.arc(-hl, 0, ri, Math.PI / 2, Math.PI * 1.5); g.fill();
-        g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,255,255,.9)'; st(o.W / 2 - 1.5); st(ri); }
-      else for (let i = 0; i < 6; i++) st(o.W / 2 - 1 - i * 1.22);
+      for (let i = 0; i < 6; i++) st(o.W / 2 - 1 - i * 1.22);
     } else for (let i = 0; i < 6; i++) { const y = -W / 2 + (i + 0.5) * (W / 6); line(-L / 2, y, L / 2, y); }
   } else if (sp === 3) { // 테니스: 짧은 축 방향으로 나란히 여러 면(면당 폭 약 17m), 복식 23.77×10.97 · 단식 8.23 · 서비스 6.40
     const nW = Math.max(1, Math.round(W / 17)), nL = Math.max(1, Math.round(L / 34));
@@ -948,7 +949,7 @@ function drawGround(T) {
     for (const r of T.roads) {
       if (r.cls !== cls) continue;
       const tun = r.fl & 2;
-      g.strokeStyle = tun ? 'rgba(90,90,96,.35)' : RHEX[cls]; g.lineWidth = tun ? 2.5 : RW[cls] * ((r.fl & 4) && cls <= 5 ? 0.72 : 1);
+      g.strokeStyle = tun ? 'rgba(90,90,96,.35)' : RHEX[cls]; g.lineWidth = tun ? 2.5 : roadW(r);
       g.setLineDash(tun ? [10, 10] : []);
       if ((r.fl & 1) && r.z) { // 다리: 땅에서 2m 넘게 뜬 구간은 바닥에 칠하지 않는다(마포대교 자전거길이 수면에 붉은 줄로 한 번 더 찍혔다)
         g.beginPath(); const n = r.p.length / 2, lo = (i) => r.z[i] - H(T.ox + r.p[2 * i], T.oy + r.p[2 * i + 1]) < 2;
@@ -1004,7 +1005,7 @@ function drawGround(T) {
 const MAP_BG = '#f2efe9';
 const MAP_AREA = { 1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9', 9: '#eef0d9',
   10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc', 18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc' };
-for (let k = 40; k < 64; k++) MAP_AREA[k] = ['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(k - 40) % 4]; // 운동장(흙·초록·빨강·포장)
+for (let k = 40; k < 68; k++) MAP_AREA[k] = ['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(k - 40) % 4]; // 운동장(흙·초록·빨강·포장)
 // [채움, 테두리, 폭(m)] — 실제 폭보다 굵게(작은 배율에서도 길이 보이게)
 const MAP_ROAD = { 1: ['#f8a35b', '#d9823f', 22], 2: ['#fbbd6e', '#dc9a4b', 20], 3: ['#ffd98c', '#e0b35c', 18], 4: ['#fff6d6', '#dccb98', 14],
   5: ['#ffffff', '#d4cec4', 11], 6: ['#ffffff', '#d8d2c8', 8], 7: ['#ffffff', '#dad4ca', 7], 8: ['#ffffff', '#dcd6cc', 6], 9: ['#ffffff', '#dcd6cc', 5.5],
@@ -1069,16 +1070,16 @@ function terrainGeo(ox, oy) {
   return g;
 }
 
-function resample(p, z, step) {
-  const X = [], Y = [], Z = [], D = []; let cum = 0; const n = p.length / 2;
+function resample(p, z, step, e) {
+  const X = [], Y = [], Z = [], D = [], E = e ? [] : null; let cum = 0; const n = p.length / 2;
   for (let i = 0; i < n - 1; i++) {
     const ax = p[2 * i], ay = p[2 * i + 1], bx = p[2 * i + 2], by = p[2 * i + 3], L = Math.hypot(bx - ax, by - ay);
     if (L < 0.05) continue;
     const k = Math.max(1, Math.ceil(L / step));
-    for (let s = 0; s < k; s++) { const f = s / k; X.push(ax + (bx - ax) * f); Y.push(ay + (by - ay) * f); Z.push(z ? z[i] + (z[i + 1] - z[i]) * f : NaN); D.push(cum + L * f); }
+    for (let s = 0; s < k; s++) { const f = s / k; X.push(ax + (bx - ax) * f); Y.push(ay + (by - ay) * f); Z.push(z ? z[i] + (z[i + 1] - z[i]) * f : NaN); D.push(cum + L * f); if (E) E.push(e[i] + (e[i + 1] - e[i]) * f); }
     cum += L;
   }
-  X.push(p[2 * n - 2]); Y.push(p[2 * n - 1]); Z.push(z ? z[n - 1] : NaN); D.push(cum);
+  X.push(p[2 * n - 2]); Y.push(p[2 * n - 1]); Z.push(z ? z[n - 1] : NaN); D.push(cum); if (E) E.push(e[n - 1]);
   const m = X.length, NX = new Float32Array(m), NY = new Float32Array(m);
   for (let i = 0; i < m; i++) {
     let nx = 0, ny = 0, c = 0, ax = 0, ay = 0;
@@ -1087,23 +1088,29 @@ function resample(p, z, step) {
     const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     const dot = Math.max(0.55, nx * ax + ny * ay); NX[i] = nx / dot; NY[i] = ny / dot;
   }
-  return { X, Y, Z, D, NX, NY, m };
+  return { X, Y, Z, D, NX, NY, m, E };
 }
+// off: 가운데에서 띄울 거리(숫자 또는 점 번호 → 거리 함수: 한강 다리처럼 점마다 폭이 달라질 때)
 function emitStrip(B, R, off, wid, lift, col, dash, ox, oy) {
-  const half = wid / 2, [r, g, b] = col;
+  const half = wid / 2, [r, g, b] = col, of = typeof off === 'function' ? off : () => off;
   const vh = (i, o) => { const x = R.X[i] + R.NX[i] * o, y = R.Y[i] + R.NY[i] * o; return [x, (isNaN(R.Z[i]) ? H(ox + x, oy + y) : R.Z[i]) + lift, y]; };
   if (!dash) {
     const base = B.pos.length / 3;
-    for (let i = 0; i < R.m; i++) for (const sd of [1, -1]) { const [x, h, y] = vh(i, off + sd * half); B.pos.push(x, h, -y); B.col.push(r, g, b); }
+    for (let i = 0; i < R.m; i++) for (const sd of [1, -1]) { const [x, h, y] = vh(i, of(i) + sd * half); B.pos.push(x, h, -y); B.col.push(r, g, b); }
     for (let i = 0; i < R.m - 1; i++) { const a = base + 2 * i; B.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   } else {
     for (let i = 0; i < R.m - 1; i++) {
       if (((R.D[i] + R.D[i + 1]) / 2) % 10 > 4) continue;
       const base = B.pos.length / 3;
-      for (const ii of [i, i + 1]) for (const sd of [1, -1]) { const [x, h, y] = vh(ii, off + sd * half); B.pos.push(x, h, -y); B.col.push(r, g, b); }
+      for (const ii of [i, i + 1]) for (const sd of [1, -1]) { const [x, h, y] = vh(ii, of(ii) + sd * half); B.pos.push(x, h, -y); B.col.push(r, g, b); }
       B.idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
   }
+}
+function stripLR(B, R, eL, eR, lift, col, ox, oy) { // 왼쪽·오른쪽 가장자리를 점마다 따로 준 띠(넓힌 다리 상판)
+  const [r, g, b] = col, base = B.pos.length / 3;
+  for (let i = 0; i < R.m; i++) for (const o of [eL(i), eR(i)]) { const x = R.X[i] + R.NX[i] * o, y = R.Y[i] + R.NY[i] * o; B.pos.push(x, (isNaN(R.Z[i]) ? H(ox + x, oy + y) : R.Z[i]) + lift, -y); B.col.push(r, g, b); }
+  for (let i = 0; i < R.m - 1; i++) { const a = base + 2 * i; B.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
 }
 function toGeo(B, normals = true) {
   if (!B.idx.length) return null;
@@ -1122,7 +1129,8 @@ function toGeo(B, normals = true) {
 }
 // 길 폭: 종류별 RW, 일방 큰길은 72%. 잠수교는 지도 데이터에 폭 2.6m 선 하나뿐이라 공개 제원(폭 18m)으로
 const ROAD_W_NAME = { '잠수교': 18 };
-const roadW = (r) => ROAD_W_NAME[r.name] || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : 1);
+// 양방향 고속·간선(cls 1~2)을 한 줄로 그린 길(성산대교 서부간선로, 수원문산고속도로)은 두 방향 폭(×1.6)
+const roadW = (r) => ROAD_W_NAME[r.name] || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : r.cls <= 2 ? 1.6 : 1);
 const YELLOW = C('#e9b52c'), WHITE = C('#eeeeea'), BRIDGE_EDGE = C('#a9a69e');
 
 function buildRoads(t, grp) {
@@ -1138,7 +1146,11 @@ function buildRoads(t, grp) {
       const p = r.p;
       for (let i = 0; i < p.length / 2 - 1; i++) {
         const ax = ox + p[2 * i], ay = oy + p[2 * i + 1], bx = ox + p[2 * i + 2], by = oy + p[2 * i + 3];
-        const item = { t, ax, ay, bx, by, hw: w / 2, r, za: r.z ? r.z[i] : NaN, zb: r.z ? r.z[i + 1] : NaN };
+        let item = { t, ax, ay, bx, by, hw: w / 2, r, za: r.z ? r.z[i] : NaN, zb: r.z ? r.z[i + 1] : NaN };
+        if (r.e) { // 넓힌 상판: 가운데를 넓힌 쪽으로 e/2 옮기고 반폭을 |e|/2 늘린다
+          const ea = r.e[i], eb = r.e[i + 1], L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+          item = { ...item, ax: ax + nx * ea / 2, ay: ay + ny * ea / 2, bx: bx + nx * eb / 2, by: by + ny * eb / 2, hw: w / 2 + Math.max(Math.abs(ea), Math.abs(eb)) / 2 };
+        }
         const e = w / 2 + 3;
         hashAdd(roadHash, Math.min(ax, bx) - e, Math.min(ay, by) - e, Math.max(ax, bx) + e, Math.max(ay, by) + e, item, t.rkeys);
       }
@@ -1149,45 +1161,47 @@ function buildRoads(t, grp) {
       }
     }
     if (tunnel && !r.z) continue;
-    const R = resample(r.p, r.z, cls <= 5 ? 4 : 7);
+    const R = resample(r.p, r.z, cls <= 5 ? 4 : 7, r.e);
     if (R.m < 2) continue;
     const lift = (bridge ? 0.05 : 0) + RLIFT[cls];
-    emitStrip(B, R, 0, w, lift, RCOL[cls] || RCOL[9], false, ox, oy);
+    // 가장자리: 왼쪽 eL(i), 오른쪽 eR(i) (한강 다리는 가운데 쪽으로 넓힌 만큼, 나머지는 ±w/2)
+    const E = R.E, eL = E ? (i) => w / 2 + Math.max(0, E[i]) : () => w / 2, eR = E ? (i) => -w / 2 + Math.min(0, E[i]) : () => -w / 2;
+    if (E) stripLR(B, R, eL, eR, lift, RCOL[cls] || RCOL[9], ox, oy); else emitStrip(B, R, 0, w, lift, RCOL[cls] || RCOL[9], false, ox, oy);
     if (cls >= 20) { emitStrip(M, R, 0.72, 0.12, lift + 0.05, C('#9a9a9a'), false, ox, oy); emitStrip(M, R, -0.72, 0.12, lift + 0.05, C('#9a9a9a'), false, ox, oy); }
     const ml = lift + 0.04;
     if (cls <= 5 && cls >= 1 && !(r.fl & 16)) {
-      if (oneway) {
-        if (cls >= 2) emitStrip(M, R, w / 2 - 0.45, 0.16, ml, YELLOW, false, ox, oy);
-        else emitStrip(M, R, w / 2 - 0.45, 0.16, ml, WHITE, false, ox, oy);
-        emitStrip(M, R, -w / 2 + 0.4, 0.14, ml, WHITE, false, ox, oy);
-        const nl = Math.max(1, Math.round(w / 3.3));
-        for (let k = 1; k < nl; k++) emitStrip(M, R, w / 2 - k * (w / nl), 0.14, ml, WHITE, true, ox, oy);
-      } else if (cls >= 3) {
+      if (oneway) { // 넓힌 다리는 넓힌 폭 전체에 차선을 나눈다(마포대교 한 방향 5차로)
+        const wa = E ? E.reduce((a, v) => a + Math.abs(v), 0) / E.length + w : w, nl = Math.max(1, Math.round(wa / 3.3));
+        const sg = E && E.reduce((a, v) => a + v, 0) < 0 ? -1 : 1; // 가운데(반대 방향) 쪽: 보통 왼쪽
+        const inn = (i) => (sg > 0 ? eL(i) - 0.45 : eR(i) + 0.45), out = (i) => (sg > 0 ? eR(i) + 0.4 : eL(i) - 0.4), wid = (i) => eL(i) - eR(i);
+        emitStrip(M, R, inn, 0.16, ml, cls >= 2 ? YELLOW : WHITE, false, ox, oy);
+        emitStrip(M, R, out, 0.14, ml, WHITE, false, ox, oy);
+        for (let k = 1; k < nl; k++) emitStrip(M, R, (i) => (sg > 0 ? eL(i) - k * wid(i) / nl : eR(i) + k * wid(i) / nl), 0.14, ml, WHITE, true, ox, oy);
+      } else { // 양방향: 노란 겹중앙선 + 방향마다 3.3m 차로
         emitStrip(M, R, 0.13, 0.12, ml, YELLOW, false, ox, oy); emitStrip(M, R, -0.13, 0.12, ml, YELLOW, false, ox, oy);
-        if (w >= 9) { emitStrip(M, R, w / 4, 0.14, ml, WHITE, true, ox, oy); emitStrip(M, R, -w / 4, 0.14, ml, WHITE, true, ox, oy); }
-      } else if (cls === 1 || cls === 2) {
-        emitStrip(M, R, 0, 0.14, ml, WHITE, true, ox, oy);
+        const nl = Math.max(1, Math.round(w / 2 / 3.3));
+        for (let k = 1; k < nl; k++) for (const sd of [1, -1]) emitStrip(M, R, sd * k * w / 2 / nl, 0.14, ml, WHITE, true, ox, oy);
       }
     }
     if (tunnel) emitTunnel(TU, R, w, lift, ox, oy);
     if (bridge) {
-      for (const sd of [1, -1]) {
-        const base = BR.pos.length / 3;
+      for (const sd of [1, -1]) { // 난간(상판 위 1m) + 상판 옆면. 넓힌 다리는 가운데 쪽 난간이 중앙분리대(0.9m)
+        const base = BR.pos.length / 3, ed = sd > 0 ? eL : eR;
         for (let i = 0; i < R.m; i++) {
-          const x = R.X[i] + R.NX[i] * sd * w / 2, y = R.Y[i] + R.NY[i] * sd * w / 2, z = R.Z[i] + lift;
-          BR.pos.push(x, z + 1.0, -y, x, z - 1.4, -y);
+          const o = ed(i), x = R.X[i] + R.NX[i] * o, y = R.Y[i] + R.NY[i] * o, z = R.Z[i] + lift, mid = E && E[i] * sd > 0.3;
+          BR.pos.push(x, z + (mid ? 0.9 : 1.0), -y, x, z - 1.4, -y);
         }
         for (let i = 0; i < R.m - 1; i++) { const a = base + 2 * i; BR.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
       // underside
       const base = BR.pos.length / 3;
-      for (let i = 0; i < R.m; i++) for (const sd of [1, -1]) { const x = R.X[i] + R.NX[i] * sd * w / 2, y = R.Y[i] + R.NY[i] * sd * w / 2; BR.pos.push(x, R.Z[i] + lift - 1.4, -y); }
+      for (let i = 0; i < R.m; i++) for (const sd of [1, -1]) { const o = sd > 0 ? eL(i) : eR(i), x = R.X[i] + R.NX[i] * o, y = R.Y[i] + R.NY[i] * o; BR.pos.push(x, R.Z[i] + lift - 1.4, -y); }
       for (let i = 0; i < R.m - 1; i++) { const a = base + 2 * i; BR.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
       // piers
       let next = 20;
       for (let i = 0; i < R.m; i++) {
         if (R.D[i] < next) continue; next = R.D[i] + 45;
-        const x = R.X[i], y = R.Y[i], top = R.Z[i] + lift - 1.4, gnd = H(ox + x, oy + y) - 2;
+        const c = (eL(i) + eR(i)) / 2, x = R.X[i] + R.NX[i] * c, y = R.Y[i] + R.NY[i] * c, top = R.Z[i] + lift - 1.4, gnd = H(ox + x, oy + y) - 2;
         if (top - gnd < 4) continue;
         const s = Math.min(w / 2, 2.2), b = BR.pos.length / 3;
         const cs = [[-s, -0.8], [s, -0.8], [s, 0.8], [-s, 0.8]];
@@ -1211,7 +1225,7 @@ function buildRoads(t, grp) {
 }
 // 터널: 벽(도로 양옆 hw, 높이는 천장과 지면 중 낮은 쪽까지) + 천장(땅에 묻힌 곳만) + 천장 조명 띠.
 const TUN_H = 6.2;
-const tunnelHalf = (r) => (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : 1) / 2 + 1.1;
+const tunnelHalf = (r) => roadW(r) / 2 + 1.1;
 const matTunnel = new THREE.MeshLambertMaterial({ color: 0x9a968c, side: THREE.DoubleSide });
 const matTunnelLight = new THREE.MeshBasicMaterial({ color: 0xffe2a0, side: THREE.DoubleSide });
 function emitTunnel(TU, R, w, lift, ox, oy) {
@@ -1985,6 +1999,36 @@ function buildLotteWorld(mat) {
       scene.add(grp);
     }
   }
+  { // 아틀란티스 롤러코스터: 항공사진에 보이는 바깥 레일만(탑승장 돔 → 남동쪽 격자 오르막 → 섬 남쪽 U턴 → 푸른 지붕 가장자리로 돌아옴, 약 120m).
+    // 평면 위치는 사진을 딴 것, 높이(오르막 끝 20m)는 근사. 탑승장 25초 정차 → 체인 오르막 3.5m/s → 내리막은 위치 에너지대로 빨라졌다 느려지고 → 제동
+    const PX = (u, v) => [10734.2 + (u - 550) / 4.235, -6442.9 - (v - 550) / 4.235], g0 = H(10735, -6420);
+    const K = [[440, 380, 5], [470, 420, 7], [500, 460, 11], [530, 500, 16], [550, 530, 20], [565, 550, 20], [585, 548, 17], [598, 530, 12], [595, 505, 7], [578, 478, 3.5], [555, 450, 4], [530, 420, 7], [515, 395, 8], [500, 372, 6], [480, 355, 5], [455, 350, 5], [438, 362, 5]];
+    const curve = new THREE.CatmullRomCurve3(K.map(([u, v, h]) => { const [x, y] = PX(u, v); return new THREE.Vector3(x, g0 + h, -y); }), true, 'catmullrom', 0.5);
+    const L = curve.getLength(), N = Math.ceil(L / 1.2), blue = mat('#2f5fa8'), steel = mat('#c9cdd2'), white = mat('#eeeeea');
+    const side = (u, off, dy = 0) => { const p = curve.getPointAt(u), t = curve.getTangentAt(u), l = Math.hypot(t.x, t.z) || 1; return new THREE.Vector3(p.x - t.z / l * off, p.y + dy, p.z + t.x / l * off); };
+    const tube = (off, dy, r, m) => { const pts = []; for (let i = 0; i < N; i++) pts.push(side(i / N, off, dy)); const me = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), N * 2, r, 6, true), m); me.castShadow = true; scene.add(me); };
+    tube(0.55, 0, 0.1, steel); tube(-0.55, 0, 0.1, steel); tube(0, -0.45, 0.28, blue);
+    for (let d = 3; d < L; d += 6) { // 받침 기둥
+      const p = curve.getPointAt(d / L), gx = p.x, gy = -p.z, gz = H(gx, gy), h = p.y - 0.6 - gz; if (h < 1) continue;
+      const me = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, h, 6), white); me.position.set(gx, gz + h / 2, p.z); me.castShadow = true; scene.add(me);
+    }
+    const cars = [], cm = mat('#1f4f9a'), seat = mat('#d9a520');
+    for (let c = 0; c < 3; c++) { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 2.3), cm); b.position.y = 0.55; g.add(b); for (const z of [-0.5, 0.5]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.15), seat); sb.position.set(0, 1.1, z - 0.3); g.add(sb); } g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); scene.add(g); cars.push(g); }
+    let top = 0, sTop = 0; for (let i = 0; i <= 200; i++) { const y = curve.getPointAt(i / 200).y; if (y > top) { top = y; sTop = L * i / 200; } }
+    let s = 0, v = 0, wait = 10, last = null;
+    LM_ANIM.push((t) => {
+      const dt = last === null ? 0 : Math.min(0.1, t - last); last = t;
+      if (Math.hypot(bike.x - 10735, bike.y + 6420) > 3000) return;
+      if (wait > 0) { wait -= dt; v = 0; }
+      else {
+        const y = curve.getPointAt(s / L).y;
+        if (s < sTop) v = Math.min(3.5, v + 1.2 * dt); else v = Math.max(2.5, 0.93 * Math.sqrt(3.5 * 3.5 + 2 * 9.8 * Math.max(0, top - y)));
+        if (s > L - 14) v = Math.min(v, 1 + (L - s) * 0.6);
+        s += v * dt; if (s >= L) { s = 0; wait = 25; v = 0; }
+      }
+      cars.forEach((g, i) => { const a = ((s - i * 2.6) % L + L) % L, p = curve.getPointAt(a / L), q = curve.getPointAt(((a + 0.8) % L) / L); g.position.copy(p); g.lookAt(q); });
+    });
+  }
   { // 자이로스윙(항공사진 섬 남쪽 A형 틀): 두 A형 다리 위 축(약 18m)에 매달린 팔 끝 원형 좌석이 진자처럼 흔들리며 돈다. 운행 80초·쉼 40초. 크기는 근사
     const x = 10753.1, y = -6464.1, g0 = H(x, y) - 0.3, grp = new THREE.Group(); grp.position.set(x, g0, -y); grp.rotation.y = 31 * Math.PI / 180;
     const white = mat('#f2f2ef'), red = mat('#d6453d'), yel = mat('#e8b630'), AX = 18;
@@ -2014,7 +2058,7 @@ function buildLotteWorld(mat) {
 // 롯데월드 모노레일(지도 데이터 '월드모노레일', 실내관 고리 + 석촌호수 건너 매직아일랜드 고리 약 1.26km): 타일이 읽히면 레일 조각을 모아
 // 끝점(9m 안)끼리 이어 한 줄로 만들고, 4량 열차가 그 위를 돈다(초속 7m, 끝에 닿으면 처음으로). 열차 모양·색은 근사
 const MONO = {
-  names: new Set(['월드모노레일']), pieces: new Map(), path: null, L: 0, s: 0, grp: null,
+  names: new Set(['월드모노레일']), pieces: new Map(), path: null, L: 0, s: 21, run: 21, v: 0, wait: 0, grp: null,
   add(r, ox, oy) {
     const n = r.p.length / 2, P = []; for (let i = 0; i < n; i++) P.push([ox + r.p[2 * i], oy + r.p[2 * i + 1], r.z[i]]);
     const k = P[0].map((v) => v.toFixed(0)).join() + '|' + P[n - 1].map((v) => v.toFixed(0)).join();
@@ -2061,8 +2105,79 @@ const MONO = {
   update(dt) {
     if (!this.pieces.size) return; if (!this.path) this.build(); if (!this.path || this.L < 50) return;
     const near = Math.hypot(bike.x - this.path[0][0], bike.y - this.path[0][1]) < 3500; this.grp.visible = near; if (!near) return;
-    this.s += 7 * dt;
+    // 운행: 한 바퀴 돌고 노선 시작점(레일 두 조각이 만나는 곳, 승강장 자리는 근사)에서 40초 정차. 최고 7m/s, 가감속 0.5m/s²
+    if (this.wait > 0) { this.wait -= dt; this.v = 0; }
+    else {
+      const left = this.L - this.run, vmax = Math.min(7, Math.sqrt(Math.max(0, 2 * 0.5 * left)) + 0.3);
+      this.v = Math.min(vmax, (this.v || 0) + 0.5 * dt); const ds = Math.min(this.v * dt, left); this.s += ds; this.run += ds;
+      if (this.run >= this.L - 0.05) { this.run = 0; this.wait = 40; this.v = 0; }
+    }
     this.cars.forEach((g, i) => { const [x, y, z, h] = this.at(this.s - i * 7); g.position.set(x, z + 0.6, -y); g.rotation.y = h; });
+  },
+};
+// 렛츠런파크 서울(과천 경마장) 경주마: 지도 데이터 바깥 모래 주로(land_use track) 바깥 테두리에서 14m 안쪽 선(출발 직선 꼬리는 뺌, 1.96km)을 반시계로 돈다.
+// 실제 경마일(토·일 10:30~18:00, 기기 시각)엔 10분마다 경주: 1분 출발 전 걷기 → 12마리 한 바퀴 전력(약 16m/s) → 식히며 걷기.
+// 그 밖엔 말 4마리가 따로 훈련(속보·구보 4~9m/s). 3km 밖에선 멈춘다. 말·기수 모양은 단순한 저폴리
+const RACE = {
+  line: [3267.3,-13600.8,3306.3,-13601.9,3327.4,-13599.1,3357.5,-13589.7,3375.3,-13579.5,3413.5,-13548.5,3420.0,-13546.3,3431.8,-13547.4,3437.1,-13541.2,3495.3,-13169.0,3516.6,-13044.0,3520.9,-13014.3,3520.4,-12983.7,3513.8,-12953.9,3502.2,-12928.7,3485.3,-12903.6,3469.8,-12886.6,3449.2,-12871.3,3423.2,-12859.6,3386.1,-12850.2,3355.8,-12847.7,3348.9,-12841.2,3346.3,-12828.2,3341.2,-12824.7,3323.6,-12830.6,3295.0,-12845.5,3280.6,-12855.8,3253.1,-12881.5,3242.6,-12883.0,3230.6,-12879.4,3226.5,-12881.4,3224.1,-12886.1,3173.0,-13193.3,3139.4,-13425.2,3137.7,-13448.1,3139.6,-13469.8,3148.1,-13500.7,3158.2,-13523.9,3183.4,-13559.4,3192.1,-13599.5,3194.9,-13603.1,3200.0,-13604.7],
+  horses: null, grp: null, mode: null,
+  build() {
+    const P = []; for (let i = 0; i < this.line.length; i += 2) P.push([this.line[i], this.line[i + 1]]); P.push(P[0]);
+    const D = [0]; for (let i = 1; i < P.length; i++) D.push(D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    this.P = P; this.D = D; this.L = D[D.length - 1]; this.cx = P.reduce((a, p) => a + p[0], 0) / P.length; this.cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+    this.grp = new THREE.Group(); scene.add(this.grp); this.horses = [];
+    const coats = ['#5a3a22', '#6e4426', '#3a2a20', '#8a5a32', '#2b2220', '#9a8f86', '#704a2c', '#4a3020', '#7d5530', '#3d2b1f', '#a0703f', '#5c4030'];
+    const silks = ['#d63a3a', '#2f6fd0', '#f0c419', '#2e9e57', '#ffffff', '#222222', '#e57a1f', '#8a3fc0', '#e85d9e', '#1fb5c4', '#7a5230', '#b0d23a'];
+    for (let i = 0; i < 12; i++) {
+      const coat = new THREE.MeshLambertMaterial({ color: coats[i] }), silk = new THREE.MeshLambertMaterial({ color: silks[i] }), dark = new THREE.MeshLambertMaterial({ color: 0x1d1a18 });
+      const g = new THREE.Group(), add = (geo, m, x, y, z, rz = 0, par = g) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.z = rz; me.castShadow = true; par.add(me); return me; };
+      add(new THREE.BoxGeometry(2.0, 0.9, 0.62), coat, 0, 1.55, 0); // 몸통(앞이 +x)
+      add(new THREE.BoxGeometry(0.95, 0.36, 0.3), coat, 1.15, 2.0, 0, 0.85); add(new THREE.BoxGeometry(0.62, 0.3, 0.26), coat, 1.55, 2.28, 0, -0.45); // 목·머리
+      add(new THREE.BoxGeometry(0.55, 0.13, 0.13), dark, -1.2, 1.55, 0, 0.9); // 꼬리
+      const legs = [];
+      for (const [lx, lz] of [[0.75, 0.2], [0.75, -0.2], [-0.75, 0.2], [-0.75, -0.2]]) { const pv = new THREE.Group(); pv.position.set(lx, 1.2, lz); g.add(pv); add(new THREE.BoxGeometry(0.16, 1.2, 0.16), coat, 0, -0.6, 0, 0, pv); add(new THREE.BoxGeometry(0.18, 0.14, 0.18), dark, 0, -1.15, 0, 0, pv); legs.push(pv); }
+      const jk = new THREE.Group(); jk.position.set(0.15, 2.0, 0); g.add(jk); // 기수: 웅크린 몸통 + 헬멧
+      add(new THREE.BoxGeometry(0.5, 0.55, 0.4), silk, 0, 0.3, 0, -0.7, jk); add(new THREE.SphereGeometry(0.17, 8, 6), silk, 0.32, 0.62, 0, 0, jk);
+      this.grp.add(g); this.horses.push({ g, legs, jk, s: i * -4, lat: 0, v: 2, ph: Math.random() * 6, r: 0, ab: 0, on: true });
+    }
+  },
+  at(s) {
+    s = ((s % this.L) + this.L) % this.L; const D = this.D, P = this.P; let lo = 0, hi = D.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= s) lo = m; else hi = m; }
+    const a = P[lo], b = P[hi], f = (s - D[lo]) / Math.max(1e-6, D[hi] - D[lo]), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [a[0] + dx * f, a[1] + dy * f, dx / l, dy / l];
+  },
+  update(dt) {
+    if (!this.horses) this.build();
+    const near = Math.hypot(bike.x - this.cx, bike.y - this.cy) < 3000; this.grp.visible = near; if (!near) return;
+    const now = new Date(), wk = now.getDay(), hm = now.getHours() + now.getMinutes() / 60, raceDay = (wk === 0 || wk === 6) && hm >= 10.5 && hm < 18;
+    const H_ = this.horses, ph = (Date.now() / 1000) % 600;
+    if (raceDay) {
+      const lead = H_.reduce((a, h) => Math.max(a, h.s), -1e9);
+      if (this.mode !== 'race' && ph >= 60 && ph < 200) { // 출발: 무리 앞에서 게이트 순서대로 옆으로 선다
+        this.mode = 'race'; H_.forEach((h, i) => { h.s = lead; h.lat = -5 + i * 1.15; h.r = 0; h.ab = (Math.random() - 0.5) * 0.07; h.v = 0; h.on = true; });
+      } else if (this.mode === 'race' && (ph < 60 || ph >= 200) && H_.every((h) => h.r >= this.L)) this.mode = 'walk';
+      else if (this.mode !== 'race' && this.mode !== 'walk') { this.mode = 'walk'; H_.forEach((h, i) => { h.on = true; h.s = lead - (i % 4) * 3 - Math.floor(i / 4) * 2; h.lat = -2 + (i % 4) * 2; }); }
+      for (let i = 0; i < 12; i++) {
+        const h = H_[i]; let vt;
+        if (this.mode === 'race' && h.r < this.L) { vt = 16.2 * (1 + h.ab + 0.02 * Math.sin(ph * 0.31 + i * 1.7)); h.lat += (Math.max(-5, h.lat - 0.4) - h.lat) * dt * 0.08; }
+        else if (this.mode === 'race') vt = Math.max(2, h.v - 2.5 * dt); // 결승 뒤 서서히
+        else vt = 2 + Math.max(-0.8, Math.min(0.8, (lead - 8 - h.s) * 0.05)); // 걷기: 무리 뒤쪽은 조금 빨리
+        h.v += Math.max(-4 * dt, Math.min(4.5 * dt, vt - h.v)); h.s += h.v * dt; if (this.mode === 'race') h.r += h.v * dt;
+      }
+    } else {
+      if (this.mode !== 'train') { this.mode = 'train'; H_.forEach((h, i) => { h.on = i < 4; h.s = i * this.L / 4; h.lat = [1, 4, -2, 6][i % 4]; h.vt = [4.5, 8.5, 6, 9][i % 4]; h.v = h.vt; }); }
+      for (const h of H_) if (h.on) h.s += h.v * dt;
+    }
+    for (const h of H_) {
+      h.g.visible = h.on; if (!h.on) continue;
+      const [x, y, ux, uy] = this.at(h.s), px = x + uy * h.lat, py = y - ux * h.lat; // 바깥쪽(오른쪽)으로 lat
+      const f = 0.9 + h.v * 0.09; h.ph += f * 2 * Math.PI * dt;
+      const gallop = h.v > 6, A = gallop ? 0.75 : 0.35, off = gallop ? [0, 0.45, 1.6, 2.1] : [0, Math.PI, Math.PI / 2, Math.PI * 1.5];
+      h.legs.forEach((l, k) => { l.rotation.z = A * Math.sin(h.ph + off[k]); });
+      h.jk.rotation.z = gallop ? -0.25 : 0.25; h.jk.position.y = gallop ? 1.85 : 2.0;
+      h.g.position.set(px, H(px, py) + (gallop ? 0.12 * Math.abs(Math.sin(h.ph)) : 0.03 * Math.sin(2 * h.ph)), -py); h.g.rotation.y = Math.atan2(uy, ux);
+    }
   },
 };
 // 광화문광장 동상(남쪽 세종대로를 바라봄). 단순한 저폴리 모형: 화강암 받침 + 청동 인물
@@ -4690,7 +4805,7 @@ function loop(now) {
     }
     if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
-  MONO.update(dt); for (const f of LM_ANIM) f(now / 1000);
+  MONO.update(dt); RACE.update(Math.min(dt, 0.1)); for (const f of LM_ANIM) f(now / 1000);
   if (started) { updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
   placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
@@ -4804,7 +4919,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, MONO, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, MONO, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

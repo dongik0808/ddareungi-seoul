@@ -7,6 +7,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 TS, PACK = 1000, 8
+EXT = False  # True 면 길마다 6번째 값으로 점별 넓힘(없으면 None)
 _cache = {}
 
 
@@ -34,7 +35,9 @@ def tile_roads(tx, ty):
         pts = np.cumsum(d, axis=0) / 10 + [tx * TS, ty * TS]
         z = None
         if fl & 33: z = np.frombuffer(b, '<i2', np_, o) / 10; o += np_ * 2
-        out.append((cls, fl, N[nid - 1] if nid else '', pts, z))
+        e = None
+        if fl & 64: e = np.frombuffer(b, 'i1', np_, o) * 0.2; o += np_  # 점별 가운데 쪽 넓힘(왼쪽 +, m)
+        out.append((cls, fl, N[nid - 1] if nid else '', pts, z) + ((e,) if EXT else ()))
     return out
 
 
