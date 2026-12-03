@@ -1120,6 +1120,9 @@ function toGeo(B, normals = true) {
   g.computeBoundingSphere();
   return g;
 }
+// 길 폭: 종류별 RW, 일방 큰길은 72%. 잠수교는 지도 데이터에 폭 2.6m 선 하나뿐이라 공개 제원(폭 18m)으로
+const ROAD_W_NAME = { '잠수교': 18 };
+const roadW = (r) => ROAD_W_NAME[r.name] || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : 1);
 const YELLOW = C('#e9b52c'), WHITE = C('#eeeeea'), BRIDGE_EDGE = C('#a9a69e');
 
 function buildRoads(t, grp) {
@@ -1128,7 +1131,7 @@ function buildRoads(t, grp) {
   t.roadNames = new Map();
   for (const r of t.data.roads) {
     const tunnel = r.fl & 2, bridge = !!r.z && !tunnel, oneway = r.fl & 4, cls = r.cls;
-    let w = RW[cls] || 3; if (oneway && cls <= 5) w *= 0.72;
+    const w = roadW(r);
     // spatial index (in world coords)
     if ((!tunnel || r.z) && cls < 20) {
       const p = r.p;
@@ -2691,7 +2694,7 @@ function registerEdges(t) {
     const p = r.p, n = p.length / 2; if (n < 2) continue;
     const cum = new Float32Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
     const len = cum[n - 1]; if (len < 0.5) continue;
-    let w = RW[r.cls] || 3; const ow = !!(r.fl & 4); if (ow && r.cls <= 5) w *= 0.72;
+    const w = roadW(r), ow = !!(r.fl & 4);
     const e = { t, r, ox, oy, p, z: r.z, n, cum, len, cls: r.cls, w, ow, drive: r.cls <= 9 && !(r.fl & 16), walk: r.cls >= 5 && r.cls <= 13 && !(r.fl & 2) };
     e.a = nodeGet(ox + p[0], oy + p[1]); e.b = nodeGet(ox + p[2 * n - 2], oy + p[2 * n - 1]);
     e.a.ends.push({ e, end: 0 }); e.b.ends.push({ e, end: 1 });
@@ -2778,7 +2781,7 @@ function buildStreetLights(t, grp) {
   const P = [];
   for (const r of t.data.roads) {
     const gap = SL_GAP[r.cls]; if (!gap || (r.fl & 2) || (r.fl & 8)) continue;
-    let w = RW[r.cls] || 3; if ((r.fl & 4) && r.cls <= 5) w *= 0.72;
+    const w = roadW(r);
     const p = r.p, n = p.length / 2, both = r.cls <= 4; let acc = gap * 0.5, k = 0;
     for (let i = 0; i < n - 1; i++) {
       const ax = p[2 * i], ay = p[2 * i + 1], dx = p[2 * i + 2] - ax, dy = p[2 * i + 3] - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;

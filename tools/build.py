@@ -195,7 +195,7 @@ water_r = raster_mask([g for g, r in zip(_gw, _rw) if r['class'] != 'swimming_po
 wdist = ndimage.distance_transform_edt(water_r) * STEP
 del _gw, _rw
 BRIDGE_SLOPE = 0.045
-LOW_DECK = {'잠수교'}  # 물에 잠기는 낮은 다리(반포대교 아래층): 수면 위 여유 3m, 보도 붙이기 안 함
+LOW_DECK = {'잠수교'}  # 물에 잠기는 낮은 다리(반포대교 아래층): 수면 위 여유 3m, 보도 붙이기 안 함, 보행로(cls 10)
 def deck_profile(pts, z, cmin=4, cmax=14):
     ix = np.clip(np.round((pts[:, 0] - XMIN) / STEP).astype(int), 0, NX - 1)
     iy = np.clip(np.round((pts[:, 1] - YMIN) / STEP).astype(int), 0, NY - 1)
@@ -291,8 +291,9 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
                 pieces.append((np.asarray(sub.coords)[:, :2], fl, name_at(r['names'], m, nrules), a))
     else:
         pieces.append((np.asarray(g.coords)[:, :2], base, name_at(r['names'], 0.5, nrules), 0.0))
-    prof = ROADZ.get(si)
+    prof = ROADZ.get(si); cls0 = cls
     for pts, fl, name, fa in pieces:
+        cls = 10 if name in LOW_DECK else cls0  # 잠수교: 데이터는 자전거길이지만 차를 막은 보행 다리 → 보행로(화면이 폭 18m 로 그림)
         if cls >= 20 and (fl & 2):
             continue  # skip rail tunnels
         # z 가 있으면 flag 32. 고가·램프(지면보다 높음)는 1(상판·교각을 그림), 터널은 2 그대로
