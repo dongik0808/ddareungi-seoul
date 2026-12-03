@@ -257,8 +257,13 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
         if a.get('access_type') == 'denied' and w.get('heading') == 'backward' and not w.get('mode') and not w.get('vehicle') and not w.get('using') and not w.get('recognized'):
             oneway = 4
     base = oneway
-    # 128: 버스 전용 길(접근 규칙 bus designated, 구간 전체 — 연세로 대중교통전용지구). 화면 교통은 버스만 다닌다
-    if cls <= 9 and any(a.get('access_type') == 'designated' and (a.get('when') or {}).get('mode') == ['bus'] and a.get('between') is None for a in (r['access_restrictions'] or [])): base |= 128
+    # 128: 버스 전용 길 — 구간 전체 규칙에 버스 허용·지정이 있고 일반 차 허용은 없거나 관계자(recognized)만(연세로 대중교통전용지구, 남산공원길·남산남측순환로).
+    # 화면 교통은 버스만 다닌다
+    if cls <= 9:
+        _wh = [(a.get('access_type'), a.get('when') or {}) for a in (r['access_restrictions'] or []) if a.get('between') is None]
+        _bus = any(t in ('allowed', 'designated') and w.get('mode') == ['bus'] for t, w in _wh)
+        _car = any(t in ('allowed', 'designated') and set(w.get('mode') or []) & {'motor_vehicle', 'car', 'vehicle'} and not w.get('recognized') for t, w in _wh)
+        if _bus and not _car: base |= 128
     ranges = []
     for f in (r['road_flags'] or []):
         bit = 0
@@ -602,7 +607,7 @@ LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_S
 HQ_FACADE = [(11221.6, -22980.7, 1), (5688.6, -11360.4, 2), (5747.4, -11304.9, 2), (5659.6, -11426.3, 2), (-162.1, 493.7, 3), (7331.3, -6235.9, 4), (7356.4, -6328.7, 4), (7491.7, -6489.8, 5)]
 # GIS 높이가 사진과 다를 때(옛 기록): 현대차·기아 양재 동관(기아) — 사진상 서관과 같은 21층
 GIS_H_FIX = [(5747.4, -11304.9, 108.4)]
-LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (238.2, 3899.2, 10.0), (-313.7, 3579.5, 12.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 북악팔각정, 북악산로 숲속 빈 기록(항공사진에 건물 없음), 세빛섬 3동
+LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (238.2, 3899.2, 10.0), (-313.7, 3579.5, 12.0), (853.1, -1646.7, 6.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 북악팔각정, 북악산로 숲속 빈 기록(항공사진에 건물 없음), 남산 팔각정, 세빛섬 3동
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
 # 공원(land_use park) 안 높이·층수·용도를 모르는 작은 건물(400m² 미만)은 화장실·매점·관리소 같은 단층(4~5m) — 북악팔각정 공원 화장실이 빌라 3층으로 솟던 문제
@@ -722,7 +727,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if not (r['height'] and 0 < r['height'] <= 32): h = 18.0 if a >= 800 else 13.0 if a >= 300 else 9.0 if a >= 120 else 6.5
             if nm and nm.endswith('문') and a >= 150: h = max(h, 12.0)
             if r['class'] == 'roof' and not r['height']: h = 6.0
-        if not measured and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)  # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림)
+        # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림). Overture 높이만 있는 건물도(송신소 건물에 안테나 높이 60m 가 붙어 유리 빌딩처럼 솟았다 — 항공사진은 2층 건물)
+        if not (gj >= 0 and gis_fl[gj] > 0) and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)
         if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
         elif not measured and unknown and kind != 9 and a < 400 and len(park_tree.query(c, predicate='within')): h = 4.0 + rnd; npark_low += 1
         if h > 120 and kind not in (1, 9): kind = 8

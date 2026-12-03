@@ -1926,6 +1926,18 @@ function buildCityLandmarks(mat) {
       add(grp, new THREE.BoxGeometry(1.0, 2.3, 7.1), [face, face, plain, plain, plain, plain], sx * 5.95, 2.0, 0); // 표지석(긴 면 ±x 에 글씨)
     }
   });
+  // 팔모 지붕(한옥 팔각 정자): 회전 단면(처마 반지름 rE, 처마 높이 y0, 높이 ht)을 정팔각(꼭짓점이 모형 0·45·90°)으로 펴고 모서리 처마를 lift 만큼 들어 올린다
+  const palRoof = (grp, rE, y0, ht, lift, col) => {
+    const prof = [[0.001, 0.055], [0.926, 0], [1, 0.073], [0.824, 0.273], [0.603, 0.491], [0.368, 0.709], [0.162, 0.909], [0.001, 1]].map(([r, y]) => new THREE.Vector2(r * rE, y0 + y * ht));
+    const rg = new THREE.LatheGeometry(prof, 64), pa = rg.attributes.position, cs = Math.cos(Math.PI / 8);
+    for (let i = 0; i < pa.count; i++) {
+      const x = pa.getX(i), z = pa.getZ(i), y = pa.getY(i), r = Math.hypot(x, z); if (r < 0.05) continue;
+      const ph = Math.atan2(x, z), dev = Math.abs(((ph % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4) - Math.PI / 8), k = cs / Math.cos(dev);
+      const corner = (dev / (Math.PI / 8)) ** 3, up = corner * Math.max(0, (r / rE - 0.66) / 0.34) * lift;
+      pa.setX(i, x * k); pa.setZ(i, z * k); pa.setY(i, y + up);
+    }
+    rg.computeVertexNormals(); const me = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide })); grp.add(me); return me;
+  };
   // 북악팔각정(해발 342m, 한옥 형태 팔각 2층 정자 — 1층 휴게공간, 2층 전망 망원경): GIS 발자국(정팔각, 꼭짓점 0·45·90°, 외접 12m, 2층 17.15m)과
   // 항공사진의 짙은 회색 팔각 기와지붕(지름 약 25m) 그대로. 돌 기단 + 1층 유리 벽 + 2층 난간 마루 + 붉은 기둥 + 단청 띠 + 처마 끝이 들린 팔모 지붕 + 절병통
   place(236.5, 3897.5, 0, '북악팔각정', 'LMpalgak', 17, 0, [[0, 0, 12, 17]], (grp) => {
@@ -1938,18 +1950,20 @@ function buildCityLandmarks(mat) {
     oct(9.2, 9.2, 4.0, glassM, 7.8);            // 2층 유리 벽
     for (const [r, y0, hh] of [[10.6, 1.0, 4.2], [9.9, 5.8, 4.4]]) for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; add(grp, new THREE.CylinderGeometry(0.32, 0.32, hh, 8), red, r * Math.sin(t), y0 + hh / 2, r * Math.cos(t)); }
     oct(10.1, 10.1, 0.9, dan, 10.6);            // 단청 띠(창방·평방)
-    // 팔모 지붕: 회전 단면(처마 r 13.6 → 꼭대기)을 정팔각으로 펴고, 모서리 처마를 1m 들어 올린다
-    const prof = [[0.01, 11.2], [12.6, 10.9], [13.6, 11.3], [11.2, 12.4], [8.2, 13.6], [5.0, 14.8], [2.2, 15.9], [0.01, 16.4]].map(([r, y]) => new THREE.Vector2(r, y));
-    const rg = new THREE.LatheGeometry(prof, 64), pa = rg.attributes.position, cs = Math.cos(Math.PI / 8);
-    for (let i = 0; i < pa.count; i++) {
-      const x = pa.getX(i), z = pa.getZ(i), y = pa.getY(i), r = Math.hypot(x, z); if (r < 0.05) continue;
-      const ph = Math.atan2(x, z), dev = Math.abs(((ph % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4) - Math.PI / 8), k = cs / Math.cos(dev);
-      const corner = (dev / (Math.PI / 8)) ** 3, lift = corner * Math.max(0, (r - 9) / 4.6) * 1.0;
-      pa.setX(i, x * k); pa.setZ(i, z * k); pa.setY(i, y + lift);
-    }
-    rg.computeVertexNormals(); const roof = add(grp, rg, tile); roof.material = new THREE.MeshLambertMaterial({ color: 0x4a4f55, side: THREE.DoubleSide });
+    palRoof(grp, 13.6, 10.9, 5.5, 1.0, '#4a4f55');
     add(grp, new THREE.CylinderGeometry(0.5, 0.9, 1.0, 8), tile, 0, 16.7, 0); add(grp, new THREE.SphereGeometry(0.55, 10, 8), tile, 0, 17.4, 0); // 절병통
   });
+  // 남산 팔각정(남산 정상 광장, 한옥 팔각 정자): GIS 발자국 정팔각(외접 7.5m, 꼭짓점 -15·30·75°) — 돌 기단 + 붉은 기둥 8개(벽 없이 트인) + 단청 띠 + 팔모 지붕 + 절병통
+  place(853.3, -1647.7, 30, '남산 팔각정', 'LMnspal', 9, 0, [[0, 0, 6.5, 9]], (grp) => {
+    const red = mat('#8a3b2e'), dan = mat('#3f7563'), base = mat('#a9a69d'), wood = mat('#8a6a4a'), tile = mat('#4a4f55');
+    add(grp, new THREE.CylinderGeometry(7.6, 7.9, 2.4, 8), base, 0, -0.2, 0);      // 기단(비탈 덮게)
+    add(grp, new THREE.CylinderGeometry(6.6, 6.6, 0.2, 8), wood, 0, 1.1, 0);       // 마루
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; add(grp, new THREE.CylinderGeometry(0.22, 0.24, 3.2, 8), red, 5.7 * Math.sin(t), 2.8, 5.7 * Math.cos(t)); }
+    add(grp, new THREE.CylinderGeometry(5.9, 5.9, 0.7, 8), dan, 0, 4.7, 0);        // 창방 단청
+    palRoof(grp, 7.6, 4.9, 3.6, 0.6, '#4a4f55');
+    add(grp, new THREE.CylinderGeometry(0.3, 0.55, 0.6, 8), tile, 0, 8.7, 0); add(grp, new THREE.SphereGeometry(0.32, 10, 8), tile, 0, 9.1, 0);
+  });
+  buildNamsanCable(mat);
   // 고려대학교 본관(ref/고려대학교 광장): 회색 화강석 3층 고딕, 짙은 슬레이트 박공지붕, 양끝 앞으로 나온 박공 날개, 가운데 성곽 탑(약 29m)
   place(4798.7, 2551.8, 48.3, '고려대학교 본관', 'LMkumain', 29, 2500, [[-26, 0, 11, 20], [0, 0, 8, 29], [26, 0, 11, 20]], (grp) => {
     const stone = new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
@@ -1966,6 +1980,55 @@ function buildCityLandmarks(mat) {
   for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['서울대학교 정문', 'LMsnugate'], ['연세대학교 정문', 'LMyonseigate'], ['고려대학교 본관', 'LMkumain'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
     const L = LANDMARKS.find((q) => q.k === nm); if (L) SEARCH.push([n, 'landmark', Math.round(L.x), Math.round(L.y)]);
   }
+}
+// 남산 케이블카(1962, 한국삭도공업): 데이터의 노선(회현 승강장 → 지주 2개 → 남산 정상 승강장, 운행 3분, 48인승 2대)대로 왕복식 — 두 캐빈이 나란한 두 줄을 서로 반대로 오간다.
+// 승강장 줄 높이는 땅 + 18m(회현, GIS 5층 21m 건물 위층)·13m(정상, 4층), 지주는 줄이 땅에서 8m 넘게 떨어지도록 높인다(처짐 2%). 캐빈 색은 사진 확인 전이라 흰 몸통 + 짙은 창
+function buildNamsanCable(mat) {
+  const S = [[534.2, -1099.8, 18], [681.7, -1330.2, 0], [747.5, -1432.6, 0], [821.0, -1567.9, 13]].map(([x, y, h]) => ({ x, y, z: H(x, y) + (h || 18) }));
+  const SAG = 0.02, zAt = (a, b, u) => a.z + (b.z - a.z) * u - SAG * Math.hypot(b.x - a.x, b.y - a.y) * 4 * u * (1 - u);
+  for (let it = 0; it < 8; it++) for (let k = 0; k < 3; k++) { // 땅과 8m 안 되는 곳이 있으면 가운데 쪽 지주를 그만큼 올린다
+    const a = S[k], b = S[k + 1]; let need = 0;
+    for (let u = 0.05; u < 0.96; u += 0.05) need = Math.max(need, H(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u) + 8 - zAt(a, b, u));
+    if (need > 0) { if (k > 0) a.z += need; if (k < 2) b.z += need; }
+  }
+  const grp = new THREE.Group(); scene.add(grp);
+  const steel = mat('#7d8388'), rope = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
+  const dx = S[3].x - S[0].x, dy = S[3].y - S[0].y, dl = Math.hypot(dx, dy), nx = -dy / dl, ny = dx / dl, OFF = 3.2; // 두 줄 간격 6.4m
+  // 지주: 아래가 넓은 사각 강철 탑 + 위 가로대(두 줄 받침)
+  for (const k of [1, 2]) {
+    const p = S[k], g = H(p.x, p.y) - 0.5, h = p.z - g;
+    const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.6, h, 4, 1, true), steel); tw.position.set(p.x, g + h / 2, -p.y); tw.rotation.y = Math.atan2(nx, ny) + Math.PI / 4; grp.add(tw);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2 * OFF + 2, 0.8, 1.0), steel); bar.position.set(p.x, p.z + 0.4, -p.y); bar.rotation.y = Math.atan2(dy, dx) + Math.PI / 2; grp.add(bar);
+  }
+  // 줄(한 쪽에 한 줄씩) 3D 점 열 + 길이 누적
+  const lines = [OFF, -OFF].map((o) => {
+    const P = [];
+    for (let k = 0; k < 3; k++) for (let u = 0; u < 1; u += 0.05) P.push(new THREE.Vector3(S[k].x + (S[k + 1].x - S[k].x) * u + nx * o, zAt(S[k], S[k + 1], u), -(S[k].y + (S[k + 1].y - S[k].y) * u + ny * o)));
+    P.push(new THREE.Vector3(S[3].x + nx * o, S[3].z, -(S[3].y + ny * o)));
+    grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P), rope));
+    const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
+    return { P, cum, L: cum[cum.length - 1] };
+  });
+  const body = mat('#eeeeea'), win = mat('#33404a'), roof = mat('#9aa0a5');
+  const cabins = lines.map(() => {
+    const c = new THREE.Group();
+    const box = (w, h, d, m, y) => { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.y = y; me.castShadow = true; c.add(me); };
+    box(0.25, 3.2, 0.25, steel, -1.6); box(1.6, 0.5, 0.8, steel, 0);             // 행거 + 도르래 차
+    box(4.4, 0.9, 2.6, body, -4.1); box(4.5, 1.1, 2.7, win, -5.1); box(4.4, 0.9, 2.6, body, -6.1); box(4.6, 0.25, 2.8, roof, -3.55); // 48인승 캐빈(4.4×2.6m)
+    grp.add(c); return c;
+  });
+  window.__nscable = { S, cabins }; // 개발 확인용
+  const CYC = 400, RUN = 170, DW = 30; // 한 방향 170초(약 3분) + 승강장 30초
+  LM_ANIM.push((t) => {
+    if (Math.hypot(bike.x - 680, bike.y + 1330) > 6000) return;
+    const c = t % CYC, half = c < RUN + DW ? 0 : 1, cc = c - half * (RUN + DW), tau = Math.min(1, cc / RUN), u = tau - Math.sin(2 * Math.PI * tau) / (2 * Math.PI);
+    const up = half === 0 ? u : 1 - u; // 캐빈 0: 회현 → 정상, 캐빈 1 은 반대
+    cabins.forEach((cb, i) => {
+      const ln = lines[i], s = (i === 0 ? up : 1 - up) * ln.L; let j = 1; while (j < ln.cum.length - 1 && ln.cum[j] < s) j++;
+      const a = ln.P[j - 1], b = ln.P[j], f = (s - ln.cum[j - 1]) / Math.max(1e-6, ln.cum[j] - ln.cum[j - 1]);
+      cb.position.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f); cb.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+    });
+  });
 }
 // 롯데월드(ref/롯데월드전경 사진 + 항공사진 aerial_ref 기준): 어드벤처 실내관(GIS 위락시설 발자국, 벽 34m — 흰 벽에 자주색 세로줄, 민트 지붕에
 // 'LOTTE WORLD' 글씨 둘, 가운데 타원 유리 돔 220×75m·꼭대기 50m)과 매직아일랜드(매직캐슬 흰 성 + 파란 고깔 지붕, 자이로드롭 70m).
@@ -3280,8 +3343,8 @@ const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _pv = new THREE.Ve
 function updateTraffic(dt) {
   const lvl = settings.traffic | 0, now = performance.now();
   if (frame % 60 === 0 || !TRAF.carEdges) {
-    const es = TRAF.carEdges = nearbyEdges((e) => e.drive && e.cls <= 7 && e.len > 8);
-    es.cumW = new Float64Array(es.length); let acc = 0; es.forEach((e, i) => { acc += e.len * (CLS_W[e.cls] || 0.5); es.cumW[i] = acc; });
+    const es = TRAF.carEdges = nearbyEdges((e) => e.drive && (e.cls <= 7 || e.busOnly) && e.len > 8); // 버스 전용 서비스 길(남산공원길 등)도 버스가 다닌다
+    es.cumW = new Float64Array(es.length); let acc = 0; es.forEach((e, i) => { acc += e.len * (e.busOnly ? 0.4 : CLS_W[e.cls] || 0.5); es.cumW[i] = acc; });
     TRAF.pedEdges = nearbyEdges((e) => e.walk && e.cls >= 5 && e.cls !== 13 && e.len > 6 && !e.z);
   }
   if (frame % 15 === 0) updateSignalLamps(now);
