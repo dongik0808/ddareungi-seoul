@@ -195,12 +195,13 @@ water_r = raster_mask([g for g, r in zip(_gw, _rw) if r['class'] != 'swimming_po
 wdist = ndimage.distance_transform_edt(water_r) * STEP
 del _gw, _rw
 BRIDGE_SLOPE = 0.045
-def deck_profile(pts, z):
+LOW_DECK = {'잠수교'}  # 물에 잠기는 낮은 다리(반포대교 아래층): 수면 위 여유 3m, 보도 붙이기 안 함
+def deck_profile(pts, z, cmin=4, cmax=14):
     ix = np.clip(np.round((pts[:, 0] - XMIN) / STEP).astype(int), 0, NX - 1)
     iy = np.clip(np.round((pts[:, 1] - YMIN) / STEP).astype(int), 0, NY - 1)
     d = wdist[iy, ix]
     if not (d > 0).any(): return z
-    need = np.where(d > 0, H(pts[:, 0], pts[:, 1]) + np.clip(4 + d * 0.06, 4, 14), -1e9)
+    need = np.where(d > 0, H(pts[:, 0], pts[:, 1]) + np.clip(cmin + d * 0.06, cmin, cmax), -1e9)
     dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
     env = (need[None, :] - BRIDGE_SLOPE * np.abs(dd[:, None] - dd[None, :])).max(axis=1)
     # 땅 위에 있는 끝점은 원래 높이에 묶는다(다른 길과 만나는 교차로에서 상판만 4m 떠 있던 문제, 금천교).
@@ -298,7 +299,7 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
         z = None; subs = None
         if prof is not None:
             P2, zz, off, tf = road_z.piece_z(prof, g.length, fa, pts)
-            if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz)
+            if (fl & 1) and not tf.any(): zz = deck_profile(P2, zz, *((3, 3) if name in LOW_DECK else ()))
             hh = H(P2[:, 0], P2[:, 1])
             if tf.any() and not tf.all() and not (fl & 2):
                 # 터널 진입로처럼 일부만 땅 아래(깎은 길)면 땅 위·아래 구간으로 나눈다(경계 점은 양쪽이 같이 씀)
@@ -319,7 +320,7 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
             dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
             L = dd[-1] if dd[-1] > 0 else 1
             h0 = float(H(pts[0, 0], pts[0, 1])); h1 = float(H(pts[-1, 0], pts[-1, 1]))
-            z = deck_profile(pts, h0 + (h1 - h0) * dd / L); fl |= 32
+            z = deck_profile(pts, h0 + (h1 - h0) * dd / L, *((3, 3) if name in LOW_DECK else ())); fl |= 32
         for pts, z, fl in (subs or [(pts, z, fl)]):
             if name and cls < 20 and not (fl & 2):
                 L = float(np.hypot(*np.diff(pts, axis=0).T).sum())
@@ -342,6 +343,48 @@ for (name, pk), (L, x, y, hd, cls) in road_name_best.items():
     search.append([name, 'road', round(x), round(y), round(hd, 2), cls])
 log('road pieces', nroad)
 del geoms, rows
+
+# ---------------------------------------------------------------- 다리 위 보도·자전거길을 차도 상판 끝에 붙이기
+# OSM 은 다리 보도·자전거길(cls 10~13)을 차도와 따로 그어 차도 중심에서 5~15m 떨어져 있고, 높이도 따로 계산돼 ±3~12m 어긋났다
+# (마포대교 옆 '샛길' 같은 좁은 다리, 원효대교 보도가 차도보다 8m 위). 22m 안에 나란한(20° 안) 다리 차도가 있으면 그 차도 끝(반폭 + 보도 반폭 + 1m)으로
+# 옮기고 높이를 차도에 맞춘다. 높이 차가 가장 작은 차도를 고른다(잠수교 보도가 위층 반포대교로 붙지 않게). 맞는 차도가 없는 점은 30m 에 걸쳐 서서히 원래대로
+RWB_SNAP = {1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6}
+_cs = []
+for _t in tiles.values():
+    for cls, fl, nm, pts, z in _t.roads:
+        if cls <= 9 and (fl & 1) and z is not None:
+            for i in range(len(pts) - 1):
+                if np.hypot(*(pts[i + 1] - pts[i])) > 0.3: _cs.append((pts[i], pts[i + 1], z[i], z[i + 1], cls))
+_ctree = STRtree([shapely.LineString([a_, b_]) for a_, b_, *_ in _cs])
+nsnap = nsnap_pts = 0
+for _t in tiles.values():
+    for ri, (cls, fl, nm, pts, z) in enumerate(_t.roads):
+        if not (10 <= cls <= 13) or not (fl & 1) or z is None or len(pts) < 2 or nm in LOW_DECK: continue
+        n = len(pts); off = np.zeros((n, 2)); dz = np.zeros(n); ok = np.zeros(n, bool)
+        for k in range(n):
+            d = pts[min(k + 1, n - 1)] - pts[max(k - 1, 0)]; dl = np.hypot(*d)
+            if dl < 1e-6: continue
+            d = d / dl; best = None
+            for j in _ctree.query(shapely.Point(pts[k]).buffer(22)):
+                a_, b_, za, zb, cc = _cs[j]; ab = b_ - a_; L = np.hypot(*ab); u = ab / L
+                if abs(u @ d) < 0.94: continue
+                v = pts[k] - a_; s_ = v @ u
+                if s_ < -2 or s_ > L + 2: continue
+                s_ = min(max(s_, 0), L); lat = u[0] * v[1] - u[1] * v[0]; zq = za + (zb - za) * s_ / L
+                if abs(lat) > 22 or abs(z[k] - zq) > 14: continue
+                sc = abs(lat) + 1.5 * abs(z[k] - zq)
+                if best is None or sc < best[0]: best = (sc, a_ + u * s_, u, lat, zq, cc)
+            if best is None: continue
+            _, q, u, lat, zq, cc = best; nv = np.array([-u[1], u[0]]) * (1 if lat >= 0 else -1)
+            off[k] = q + nv * (RWB_SNAP[cc] / 2 + {10: 5, 11: 2.4, 12: 1.7, 13: 2.6}[cls] / 2 + 1.0) - pts[k]; dz[k] = zq - z[k]; ok[k] = True
+        if not ok.any(): continue
+        dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]); mi = np.where(ok)[0]
+        for k in np.where(~ok)[0]:
+            j = mi[np.argmin(np.abs(dd[mi] - dd[k]))]; f = max(0.0, 1 - abs(dd[j] - dd[k]) / 30)
+            off[k] = off[j] * f; dz[k] = dz[j] * f
+        _t.roads[ri] = (cls, fl, nm, pts + off, z + dz); nsnap += 1; nsnap_pts += int(ok.sum())
+log('bridge sidewalks snapped to deck edge', nsnap, 'points', nsnap_pts)
+del _cs, _ctree
 
 # ---------------------------------------------------------------- land use (needed for building heuristics)
 lu_geoms, lu_rows = load('land_use', ['id', 'geometry', 'subtype', 'class', 'names', 'source_tags'])
