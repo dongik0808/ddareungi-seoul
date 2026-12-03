@@ -111,8 +111,11 @@ def raster_mask(gs):
             if len(c) >= 3: dr.polygon([tuple(v) for v in c], fill=255)
     return np.asarray(im) > 0
 _nat = []
+# Overture land_cover 에는 세계 지도용 저해상도 판(zoom 0~7, 4개, 최대 1,780만㎢)이 같이 들어 있다. 안양·의왕 일대를 통째로 '숲'으로 덮어
+# 도시 빈 땅(8~10차선 대로 중앙 등)에 숲 나무가 확률적으로 심겼다(인덕원 흥안대로). 상세 판(zoom 8~15)은 가장 커도 575㎢ → 2,000㎢ 넘는 것은 버린다
+LC_MAX_AREA = 2e9
 _g, _r = load('land_cover', ['geometry', 'subtype'])
-_nat += [g for g, r in zip(_g, _r) if r['subtype'] in ('forest', 'shrub', 'barren', 'grass', 'wetland')]
+_nat += [g for g, r in zip(_g, _r) if r['subtype'] in ('forest', 'shrub', 'barren', 'grass', 'wetland') and g is not None and g.area < LC_MAX_AREA]
 _g, _r = load('land', ['geometry', 'subtype'])
 _nat += [g for g, r in zip(_g, _r) if r['subtype'] in ('forest', 'shrub', 'rock', 'grass')]
 _g, _r = load('land_use', ['geometry', 'class'])
@@ -712,9 +715,12 @@ def add_area(g, kind):
 # 11 education 12 medical 13 military 14 golf 15 plaza 16 railway 17 bare 18 sand 19 construction 20 scrub 21 단지 녹지 22 주차장
 g_lc, r_lc = load('land_cover', ['geometry', 'subtype'])
 LC = {'forest': 2, 'shrub': 20, 'grass': 3, 'crop': 9, 'barren': 17, 'wetland': 3}
+nlc_low = 0
 for g, r in zip(g_lc, r_lc):
     k = LC.get(r['subtype'])
+    if k and g is not None and g.area >= LC_MAX_AREA: nlc_low += 1; continue
     if k: add_area(g, k)
+log('land_cover low-zoom polygons skipped', nlc_low)
 log('land_cover done')
 g_l, r_l = load('land', ['geometry', 'subtype', 'class', 'names'])
 LAND = {'forest': 2, 'grass': 3, 'rock': 17, 'sand': 18, 'shrub': 20, 'wetland': 3}
