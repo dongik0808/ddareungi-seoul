@@ -1907,6 +1907,23 @@ function buildCityLandmarks(mat) {
     beam(0, 12.5, 4.2, 12.5, 0.8, 1.0); beam(0, 17, 4.2, 17, 0.8, 1.0);
     beam(1.5, 0, 11, 14); beam(11, 14, 24, 0);
   });
+  // 연세대학교 정문(ref/연세대학교 정문 + 지도 데이터 '연세대 정문' 문 선·양끝 벽 + 항공사진 그림자): 백양로 입구 12m 양옆에 화강암 표지석(7×1×2.3m),
+  // 길고 넓은 두 면에 금빛 교표 + '연세대학교 YONSEI UNIVERSITY'. 사진 속 흰 돌 수위실은 항공사진으로 자리를 확정 못 해 뺐다
+  place(-3639.6, -671.3, -13.1, '연세대학교 정문', 'LMyonseigate', 3, 2500, [[-5.95, 0, 1.2, 2.6], [5.95, 0, 1.2, 2.6]], (grp) => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 336; const g = c.getContext('2d');
+    g.fillStyle = '#b9b8b3'; g.fillRect(0, 0, 1024, 336);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(90,90,88,.18)' : 'rgba(240,240,236,.2)'; g.fillRect(Math.random() * 1024, Math.random() * 336, 2, 2); } // 화강암 알갱이
+    g.fillStyle = '#b08a3e'; g.beginPath(); g.arc(190, 150, 78, 0, 7); g.fill(); g.strokeStyle = '#7d5f25'; g.lineWidth = 5; g.beginPath(); g.arc(190, 150, 64, 0, 7); g.stroke();
+    g.fillStyle = '#7d5f25'; g.font = 'bold 40px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('延世', 190, 152);
+    g.fillStyle = '#2f3134'; g.textAlign = 'left'; g.font = 'bold 112px "Noto Serif KR", serif'; g.fillText('연세대학교', 310, 140);
+    g.font = '600 44px "Noto Serif", serif'; g.fillText('YONSEI UNIVERSITY', 330, 232);
+    const face = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }); face.map.colorSpace = THREE.SRGBColorSpace; face.map.anisotropy = 4;
+    const plain = mat('#b4b3ae'), base = mat('#9d9c97');
+    for (const sx of [-1, 1]) {
+      add(grp, new THREE.BoxGeometry(1.6, 0.35, 8.0), base, sx * 5.95, 0.675, 0); // 받침
+      add(grp, new THREE.BoxGeometry(1.0, 2.3, 7.1), [face, face, plain, plain, plain, plain], sx * 5.95, 2.0, 0); // 표지석(긴 면 ±x 에 글씨)
+    }
+  });
   // 고려대학교 본관(ref/고려대학교 광장): 회색 화강석 3층 고딕, 짙은 슬레이트 박공지붕, 양끝 앞으로 나온 박공 날개, 가운데 성곽 탑(약 29m)
   place(4798.7, 2551.8, 48.3, '고려대학교 본관', 'LMkumain', 29, 2500, [[-26, 0, 11, 20], [0, 0, 8, 29], [26, 0, 11, 20]], (grp) => {
     const stone = new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
@@ -1920,7 +1937,7 @@ function buildCityLandmarks(mat) {
     for (const sd of [-1, 1]) { block(13, 24, 13.5, sd * 31, -1.5); gable(24, 13, 13.5, 8, sd * 31, -1.5, 0); } // 양끝 날개(앞으로 박공)
     block(13, 13, 26, 0, -2); for (let i = 0; i < 6; i++) for (const [x, z] of [[-6.3 + i * 2.5, -8.6], [-6.3 + i * 2.5, 4.6], [-6.3, -8.4 + i * 2.6], [6.3, -8.4 + i * 2.6]]) add(grp, new THREE.BoxGeometry(1.2, 1.4, 1.2), cap, x, 26.7, z); // 탑 + 성가퀴
   });
-  for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['서울대학교 정문', 'LMsnugate'], ['고려대학교 본관', 'LMkumain'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
+  for (const [n, nm] of [['롯데월드 어드벤처', 'LMlotteworld'], ['서울대학교 정문', 'LMsnugate'], ['연세대학교 정문', 'LMyonseigate'], ['고려대학교 본관', 'LMkumain'], ['롯데월드', 'LMlotteworld'], ['매직아일랜드', 'LMmagiccastle'], ['롯데월드타워', 'LMlotte'], ['잠실 롯데타워', 'LMlotte'], ['63빌딩', 'LM63'], ['63스퀘어', 'LM63'], ['국회의사당', 'LMassembly'], ['동대문디자인플라자', 'LMddp'], ['DDP', 'LMddp']]) {
     const L = LANDMARKS.find((q) => q.k === nm); if (L) SEARCH.push([n, 'landmark', Math.round(L.x), Math.round(L.y)]);
   }
 }
@@ -2904,7 +2921,7 @@ function registerEdges(t) {
     const cum = new Float32Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
     const len = cum[n - 1]; if (len < 0.5) continue;
     const w = roadW(r), ow = !!(r.fl & 4);
-    const e = { t, r, ox, oy, p, z: r.z, n, cum, len, cls: r.cls, w, ow, drive: r.cls <= 9 && !(r.fl & 16), walk: r.cls >= 5 && r.cls <= 13 && !(r.fl & 2) };
+    const e = { t, r, ox, oy, p, z: r.z, n, cum, len, cls: r.cls, w, ow, drive: r.cls <= 9 && !(r.fl & 16), busOnly: !!(r.fl & 128), walk: r.cls >= 5 && r.cls <= 13 && !(r.fl & 2) };
     e.a = nodeGet(ox + p[0], oy + p[1]); e.b = nodeGet(ox + p[2 * n - 2], oy + p[2 * n - 1]);
     e.a.ends.push({ e, end: 0 }); e.b.ends.push({ e, end: 1 });
     t.nodeKeys.add(e.a.k); t.nodeKeys.add(e.b.k); t.edges.push(e);
@@ -3134,7 +3151,7 @@ function spawnCar(minD) {
   const es = TRAF.carEdges; if (!es || !es.length) return;
   for (let tries = 0; tries < 10; tries++) {
     const e = pickEdge(es), dir = e.ow || Math.random() < 0.5 ? 1 : -1, s = Math.random() * e.len;
-    const bus = e.cls >= 3 && e.cls <= 4 && Math.random() < 0.14;
+    const bus = e.busOnly || (e.cls >= 3 && e.cls <= 4 && Math.random() < 0.14);
     const c = { e, dir, s, lane: (Math.random() * 4) | 0, v: 0, bus, len: bus ? 11 : 4.3, wid: bus ? 2.5 : 1.8 };
     c.vmax = (VCLS[e.cls] || 6) * (0.8 + Math.random() * 0.3) * (bus ? 0.8 : 1);
     const P = edgePos(e, s, dir, laneOff(e, c.lane)), d = Math.hypot(P.x - bike.x, P.y - bike.y);
@@ -3145,13 +3162,13 @@ function spawnCar(minD) {
     TRAF.cars.push(c); return;
   }
 }
-function nextEdge(e, dir, walk) {
+function nextEdge(e, dir, walk, bus) { // bus: 버스면 버스 전용 길(fl 128, 연세로)에도 들어간다
   const node = dir > 0 ? e.b : e.a; if (!node) return null;
   const [ix, iy] = awayDir(e, dir > 0 ? 1 : 0); // pointing back where we came from
   let tot = 0; const opts = [];
   for (const x of node.ends) {
     if (x.e === e || x.e.dead) continue;
-    if (walk ? !x.e.walk : (!x.e.drive || !canLeave(x))) continue;
+    if (walk ? !x.e.walk : (!x.e.drive || !canLeave(x) || (x.e.busOnly && !bus))) continue;
     const [ux, uy] = awayDir(x.e, x.end), straight = -(ux * ix + uy * iy); // 1 = straight on
     if (straight < -0.5) continue; // no sharp reversals
     const wgt = (0.35 + Math.max(0, straight)) * (walk ? 1 : (x.e.cls <= e.cls ? 1.6 : 0.6));
@@ -3195,7 +3212,7 @@ function updateCars(dt, now) {
     c.v += clamp(vt - c.v, -9 * dt, 2.6 * dt); if (c.v < 0) c.v = 0;
     c.s += c.v * dt;
     while (c.s >= c.e.len) {
-      const nx = nextEdge(c.e, c.dir, false);
+      const nx = nextEdge(c.e, c.dir, false, c.bus);
       if (!nx) { if (!c.e.ow) { c.dir = -c.dir; c.s = 0; } else c.dead = true; break; }
       c.s -= c.e.len; c.e = nx.e; c.dir = nx.end === 0 ? 1 : -1;
     }

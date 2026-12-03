@@ -257,6 +257,8 @@ for si, (g, r) in enumerate(zip(geoms, rows)):
         if a.get('access_type') == 'denied' and w.get('heading') == 'backward' and not w.get('mode') and not w.get('vehicle') and not w.get('using') and not w.get('recognized'):
             oneway = 4
     base = oneway
+    # 128: 버스 전용 길(접근 규칙 bus designated, 구간 전체 — 연세로 대중교통전용지구). 화면 교통은 버스만 다닌다
+    if cls <= 9 and any(a.get('access_type') == 'designated' and (a.get('when') or {}).get('mode') == ['bus'] and a.get('between') is None for a in (r['access_restrictions'] or [])): base |= 128
     ranges = []
     for f in (r['road_flags'] or []):
         bit = 0
