@@ -876,9 +876,17 @@ for g, r in zip(g_i, r_i):
     for cl in _tb:
         if math.hypot(cl[0] - p.x, cl[1] - p.y) < 70: cl[2].append((p.x, p.y)); cl[3] = cl[3] or pick_name(r['names']); break
     else: _tb.append([p.x, p.y, [(p.x, p.y)], pick_name(r['names'])])
-ntoll, _pl = 0, []
+ntoll, _pl, ntoll_park = 0, [], 0
+def _booth_cls(x, y):  # 부스가 놓인 길(12m 안 가장 가까운 차도)의 등급, 없으면 99
+    j = car_tree.nearest(shapely.Point(x, y)); l, cls = _car[j]
+    return cls if l.distance(shapely.Point(x, y)) < 12 else 99
 for cx, cy, pp, tnm in _tb:
     cx, cy = float(np.mean([q[0] for q in pp])), float(np.mean([q[1] for q in pp]))
+    # OSM 은 주차장·캠퍼스 입구 정산 부스도 toll_booth 로 찍는다(서울대 정문 안, 경기장·공원 주차장). 부스가 보조간선(4) 이상 위에 있거나,
+    # 집산도로(5) 위라도 70m 안에 고속·도시고속(1·2)이 있으면(나들목 요금소) 요금소로 본다. 항공사진으로 확인(관악·광명역·탄천·강일·시흥)
+    mc = min(_booth_cls(x, y) for x, y in pp)
+    if mc > 5 or (mc == 5 and not any(_car[j][1] <= 2 and _car[j][0].distance(shapely.Point(cx, cy)) < 70 for j in car_tree.query(shapely.Point(cx, cy).buffer(70)))):
+        ntoll_park += 1; continue
     near = []
     for j in car_tree.query(shapely.Point(cx, cy).buffer(70)):
         l, cls = _car[j]
@@ -914,7 +922,7 @@ while merged:
 for cx, cy, th, lo, hi, tnm in _pl:
     nx_, ny_ = -math.sin(th), math.cos(th); mx, my = cx + nx_ * (lo + hi) / 2, cy + ny_ * (lo + hi) / 2
     tiles[tkey(mx, my)].pts.append((20, f'{hi - lo:.0f}|{tnm or ""}', mx, my, int((math.degrees(th) % 180) * 100))); ntoll += 1
-log('toll plazas', ntoll, 'from booths', sum(len(c[2]) for c in _tb))
+log('toll plazas', ntoll, 'from booths', sum(len(c[2]) for c in _tb), 'parking booths skipped', ntoll_park)
 for g, r in zip(g_i, r_i):
     c = r['class']
     if c not in ('bicycle_rental', 'subway_station', 'railway_station'): continue

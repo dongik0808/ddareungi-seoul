@@ -19,6 +19,8 @@ import numpy as np, shapely, shapely.ops
 from shapely.strtree import STRtree
 
 K = 0.06          # 고가 램프 경사
+K_PED = 0.45      # 보행 육교 계단 경사
+PED = ('footway', 'path', 'steps', 'pedestrian', 'bridleway')
 LV = 6.5          # 층 높이(m)
 TUN_CLEAR = 7.5   # 터널 지붕 위 흙 두께 포함 깊이(m)
 TUN_K = 0.07      # 터널 입구 경사
@@ -62,6 +64,8 @@ def compute(load, H, log):
     geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'rail_flags', 'level_rules'])
     HW = np.array([(r['class'] in ('motorway', 'trunk')) for r in rows])
     GR = np.where(HW, G_HW, np.array([G_RD if r['class'] in ('primary', 'secondary') else G_MINOR for r in rows]))
+    # 고가 램프 경사: 보행 육교(footway·path·steps·pedestrian)는 계단이라 K_PED. 차도 경사(6%)로 두면 30m 육교가 앞뒤 100m 경사로를 단 좁은 고가가 됐다(서울대 정문 관악산나들길 육교)
+    KS = np.array([K_PED if r['class'] in PED else K for r in rows])
     # ---- 조각 만들기
     P_seg, P_a, P_b, P_L, P_lev, P_br, P_tun, P_na, P_nb = [], [], [], [], [], [], [], [], []
     seg_len = {}
@@ -162,13 +166,13 @@ def compute(load, H, log):
         elif ground_cont(v):
             # 이어지는 땅 위 길이 다음 교차로 전에 다 내려올 수 있는 높이까지만(모자라면 고가 쪽이 미리 내려온다).
             # 예전엔 고가 높이(층×6.5m)를 그대로 넘겨 48m 뒤 교차로에서 23m 단차가 났다(안양천)
-            i = next(j for j in es if T[j] == 0); w = v; Lav = 0.0
+            i = next(j for j in es if T[j] == 0); w = v; Lav = 0.0; kk = KS[P_seg[i]]
             while Lav < 1000:
                 Lav += P_L[i]; w = P_nb[i] if P_na[i] == w else P_na[i]
                 nx = [j for j in inc[w] if j != i]
                 if len(nx) != 1 or T[nx[0]] > 0 or P_tun[nx[0]]: break
                 i = nx[0]
-            O[v] = min(pos[0], K * Lav)
+            O[v] = min(pos[0], kk * Lav)
     # 고가 조각 양 끝 높이 차이는 램프 경사(K)로 오를 수 있는 만큼만. 낮은 끝에서부터 퍼뜨려 높은 쪽을 깎는다
     # (땅 교차로에서 시작하는 43m 고가 조각 반대쪽이 15m 로 잡혀 13m 절벽이 났다 — 반포대로, 제2경인 끝 10m 단차)
     hq = [(O[v], v) for v in range(NN) if any(T[i] > 0 for i in inc[v])]; heapq.heapify(hq)
@@ -177,7 +181,7 @@ def compute(load, H, log):
         if o > O[v] + 1e-9: continue
         for i in inc[v]:
             if T[i] <= 0: continue
-            w = P_nb[i] if P_na[i] == v else P_na[i]; lim = O[v] + K * P_L[i]
+            w = P_nb[i] if P_na[i] == v else P_na[i]; lim = O[v] + KS[P_seg[i]] * P_L[i]
             if lim < O[w] - 1e-6: O[w] = lim; heapq.heappush(hq, (lim, w))
     q = collections.deque(v for v in range(NN) if O[v] > 0)
     while q:
@@ -185,7 +189,7 @@ def compute(load, H, log):
         for i in inc[v]:
             if T[i] > 0 or P_tun[i]: continue
             w = P_nb[i] if P_na[i] == v else P_na[i]
-            rem = O[v] - K * P_L[i]
+            rem = O[v] - KS[P_seg[i]] * P_L[i]
             es = inc[w]
             if rem > 0.3 and len(es) == 2 and all(T[j] == 0 and not P_tun[j] for j in es) and rem > O[w] + 0.05:
                 O[w] = rem; q.append(w)
@@ -328,14 +332,14 @@ def compute(load, H, log):
                 clear = np.minimum(TUN_CLEAR, np.minimum(c0, c1))
                 z[m] = np.minimum(zl, hg[m] - clear); off[m] = z[m] - hg[m]; tflag[m] = True; treal[m] = True
                 continue
-            oa, ob = O[P_na[i]], O[P_nb[i]]
+            oa, ob = O[P_na[i]], O[P_nb[i]]; Kp = KS[s]
             if T[i] > 0:
                 # 끝의 높이(oa·ob)에서 자기 층 높이(T)까지 경사 K 로 오르내린다(끝이 T 보다 높아도 이어지게)
-                o = np.minimum(np.maximum(T[i], np.maximum(oa - K * sl, ob - K * (Li - sl))), np.minimum(oa + K * sl, ob + K * (Li - sl)))
+                o = np.minimum(np.maximum(T[i], np.maximum(oa - Kp * sl, ob - Kp * (Li - sl))), np.minimum(oa + Kp * sl, ob + Kp * (Li - sl)))
                 ha, hb = hg[m][0], hg[m][-1]
                 z[m] = np.maximum(ha + (hb - ha) * sl / Li + o, hg[m] + np.minimum(o, 4.5))
             elif oa > 0 or ob > 0:
-                o = np.maximum(0, np.maximum(oa - K * sl, ob - K * (Li - sl)))
+                o = np.maximum(0, np.maximum(oa - Kp * sl, ob - Kp * (Li - sl)))
                 z[m] = hg[m] + o
             elif i not in APR:
                 continue
