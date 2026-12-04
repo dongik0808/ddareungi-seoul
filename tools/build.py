@@ -745,7 +745,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             lab = nm.strip()
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
         if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
-        elif in_apt[i] and a < 45 and h <= 4.5 and not lab: SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y))
+        elif in_apt[i] and not lab and ((a < 45 and h <= 4.5) or (nm and '경비' in nm and a < 150)): SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y, bool(nm and '경비' in nm)))
         if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
         if lab and not numeric:
@@ -919,6 +919,7 @@ _gi, _ri = load('infra', ['geometry', 'class', 'source_tags'])
 park_lots = [g for g, r in zip(_gi, _ri) if r['class'] == 'parking' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 60
              and dict(r['source_tags'] or []).get('parking') not in ('underground', 'multi-storey', 'rooftop')]
 PARK_ENT = [(g, dict(r['source_tags'] or [])) for g, r in zip(_gi, _ri) if r['class'] == 'parking_entrance' and g is not None and g.geom_type == 'Point']
+OSM_GATE = [g for g, r in zip(_gi, _ri) if r['class'] in ('gate', 'lift_gate') and g is not None and g.geom_type == 'Point']  # OSM 문·차단기 점(정문 위치 보정)
 del _gi, _ri
 lot_tree = STRtree(park_lots)  # 칠하기는 단지 지상주차 대수를 안 뒤(지상 0대 단지 안 면은 지하 범위로 보고 뺀다)
 RWB = {1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3}
@@ -930,6 +931,9 @@ rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
 # K-apt 지상·지하 주차대수(raw/kapt ← tools/fetch_kapt.py)로 단지마다 지상주차 비율. 단지 지번 → GIS 필지 건물 무게중심 → 그 점을 품은 단지 경계
 APT_GROUND = {}  # 단지 경계 번호 → (지상 비율, 지상 주차대수)
 APT_KNAME = {}  # 단지 경계 번호 → K-apt 단지 이름(외벽 단지명 도색)
+_nrm = lambda s_: re.sub(r'\(.*?\)|아파트|\s', '', s_ or '')
+APT_BY_NORM = collections.defaultdict(list); nkname = 0
+for _i, _n in enumerate(apt_names): APT_BY_NORM[_nrm(_n)].append(_i)
 APT_YEAR = {}  # 단지 경계 번호 → K-apt 사용승인 연도(정문 모양에 씀)
 _kd = ROOT / 'raw' / 'kapt'
 if (_kd / 'list.json').exists() and GIS_PATH.exists():
@@ -949,7 +953,10 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
             umd = (it.get('as3') or '').strip()
             m = re.search(re.escape(umd) + r'\s+(\d+(?:-\d+)?)', B_.get('kaptAddr') or '') if umd else None
             xy = jbxy.get(((B_.get('bjdCode') or sgg)[:5], umd, m.group(1))) if m else None
-            if not xy: continue
+            if not xy:  # 재건축 뒤 지번이 GIS 필지에 아직 없으면(고덕 아르테온 상일동 519) 이름이 같은 단지 경계 하나에
+                cand_ = APT_BY_NORM.get(_nrm(B_.get('kaptName')), [])
+                if len(cand_) != 1: continue
+                xy = [tuple(apt_polys[cand_[0]].representative_point().coords[0])]; nkname += 1
             # 필지 안 건물 무게중심 전부로 단지 경계를 고른다(첫 건물이 단지 밖 상가면 못 붙던 문제 — 은마). 가장 많이 든 경계 하나
             _q = apt_tree.query(shapely.points(xy[:80]), predicate='within')[1]
             hit = [collections.Counter(_q.tolist()).most_common(1)[0][0]] if len(_q) else []
@@ -959,6 +966,7 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
                 if ud.isdigit(): APT_YEAR[int(ai)] = int(ud)
                 if pg + pu > 0: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
     del jbxy
+    log('kapt linked by name (no GIS lot)', nkname)
     log('kapt parking linked to complexes', len(APT_GROUND), 'mostly ground', sum(1 for v in APT_GROUND.values() if v[0] >= 0.5))
 lot_ok = np.ones(len(park_lots), bool)
 for k_, g_ in enumerate(park_lots):
@@ -1012,11 +1020,14 @@ log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park
 # ---------------------------------------------------------------- 단지 울타리·정문
 # 단지 경계 1m 안쪽을 따라 울타리(선 kind 2, wdm 0 철제 펜스 · 1 생울타리). 길(보도 포함)·건물과 겹치는 곳은 비운다.
 # 차가 다니는 길(cls ≤ 9)이 경계를 지나는 곳에 정문(점 kind 19, 이름 '모양|폭|단지 이름', 값 = 방향×100).
-# 모양은 준공연도(단지 안 GIS 공동주택 사용승인 중앙값): 2008년 이후 1 ㄷ자 문주(큰길 쪽 정문 하나) + 2 쪽문 기둥, 그 전 0 경비실·차단기
+# 모양은 준공연도(단지 안 GIS 공동주택 사용승인 중앙값): 2008년 이후 1 문주(큰길 쪽 정문 하나, 양옆 이름 기둥) + 2 쪽문 기둥, 그 전 0 경비실·차단기
 _car = [(shapely.LineString(pts), cls) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and not (fl & 3) and len(pts) >= 2]
+_carnm = [nm or '' for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and not (fl & 3) and len(pts) >= 2]
+PUBNM = re.compile(r'(로|길)$')
 car_tree = STRtree([l for l, _ in _car])
 _gyt = STRtree(gis_g) if GIS_PATH.exists() else None
-nfence, lfence, ngate = 0, 0.0, collections.Counter(); APT_YR_ALL = {}; ALL_GATES = []
+nfence, lfence, ngate = 0, 0.0, collections.Counter(); APT_YR_ALL = {}; ALL_GATES = []; ngate_osm = 0
+osm_gate_tree = STRtree(OSM_GATE) if OSM_GATE else None
 for ai, cpoly in enumerate(apt_polys):
     yr = APT_YEAR.get(ai, 0)
     if not yr and _gyt is not None and apt_blds.get(ai):
@@ -1044,29 +1055,69 @@ for ai, cpoly in enumerate(apt_polys):
             if tk[i] != tk[st] or i == len(pts) - 1:
                 tiles[tk[st]].lines.append((2, 10 * int(modern), pts[st:i + 1])); st = i
         nfence += 1; lfence += ln.length
-    # 정문: 차 길이 경계를 지나는 점(25m 안 겹치면 하나만), 큰길 쪽(등급 낮은 길)이 정문
+    # 정문(항공사진 대조로 다시 짬, 2026-12-04): 단지 경계는 큰길 위까지 그려진 곳이 많아 '차 길이 경계를 지나는 점'만으로는
+    # 큰길 한가운데(반포자이 신반포로)·경계를 따라 달리는 길 위에 정문이 섰다. ① 실제 담장선 = 경계에서 큰길(cls≤5)·주로 밖에 있는 길·
+    # 경계를 따라 달리는 길의 차로+보도 폭을 잘라낸 것 ② 그 선을 지나 단지 안으로 12m 넘게 들어가는 길만 진입로 ③ 정문은 담장선 2.5m 안
+    # ④ OSM 문·차단기 점이 경계 25m 안 진입로 위에 있으면 그 자리 ⑤ 정문(문주)은 붙은 바깥 길이 가장 큰 곳
+    P_ = shapely.make_valid(cpoly); PB_ = P_.boundary
+    near_ = car_tree.query(P_.buffer(5))
+    def _along(l):
+        li = l.intersection(P_.buffer(3))
+        return li.length >= 1 and li.intersection(PB_.buffer(6)).length > 0.5 * li.length
+    thr_ = set()  # 도로명(…로·…길)이 붙고 단지를 들어갔다 나가는 길 = 단지를 가르는 공공도로(고덕 아르테온 고덕로80길). 같은 이름 조각은 이어서 본다
+    byn_ = collections.defaultdict(list)
+    for q in near_:
+        if _car[q][1] <= 7 and PUBNM.search(_carnm[q]): byn_[_carnm[q]].append(int(q))
+    for nm_, qs_ in byn_.items():
+        ins = shapely.line_merge(shapely.union_all([_car[q][0] for q in qs_])).intersection(P_)
+        for c in getattr(ins, 'geoms', [ins]):
+            if c.geom_type == 'LineString' and c.length > 30 and PB_.distance(shapely.Point(c.coords[0])) < 1 and PB_.distance(shapely.Point(c.coords[-1])) < 1:
+                thr_.update(q for q in qs_ if _car[q][0].distance(c) < 1)
+    outer_ = [q for q in near_ if _car[q][1] <= 5 or _car[q][0].intersection(P_).length < 0.5 * _car[q][0].length or _along(_car[q][0]) or int(q) in thr_]
+    Q_ = P_.difference(shapely.union_all([_car[q][0].buffer(RWB[_car[q][1]] / 2 + 2.5, cap_style='flat') for q in outer_])) if outer_ else P_
+    Q_ = Q_.buffer(-0.5).buffer(0.5)
+    if Q_.is_empty: continue
+    QB_ = Q_.boundary; outer_s = set(int(q) for q in outer_); cands = []
+    for q in car_tree.query(QB_, predicate='intersects'):
+        if int(q) in outer_s: continue
+        l, cls = _car[q]
+        if cls <= 5: continue
+        ins = l.intersection(Q_); it = l.intersection(QB_)
+        for pt in [w for w in getattr(it, 'geoms', [it]) if w.geom_type == 'Point']:
+            comp = [c for c in getattr(ins, 'geoms', [ins]) if c.geom_type == 'LineString' and c.distance(pt) < 0.5]
+            if not comp: continue
+            c = max(comp, key=lambda c: c.length)
+            if c.length < 10 or float(shapely.distance(shapely.points(np.asarray(shapely.segmentize(c, 4).coords)[:, :2]), QB_).max()) < 12: continue
+            cout = min([_car[o][1] for o in outer_ if _car[o][0].distance(pt) < RWB[_car[o][1]] / 2 + 12], default=9)
+            f0 = c.project(pt); g_ = c.interpolate(f0 + (2.5 if f0 < c.length / 2 else -2.5)); f = c.project(g_)
+            a_ = c.interpolate(max(0, f - 2)); b_ = c.interpolate(min(c.length, f + 2))
+            cands.append([g_.x, g_.y, math.degrees(math.atan2(b_.y - a_.y, b_.x - a_.x)) % 180, cls, cout, 1])
+    for o in osm_gate_tree.query(PB_.buffer(25)) if OSM_GATE else []:
+        og = OSM_GATE[o]
+        if not P_.buffer(10).contains(og): continue
+        js = [q for q in car_tree.query(og.buffer(4)) if _car[q][0].distance(og) < 4 and int(q) not in outer_s and _car[q][1] > 5]
+        if not js: continue
+        l, cls = _car[js[0]]; f = l.project(og); a_ = l.interpolate(max(0, f - 2)); b_ = l.interpolate(min(l.length, f + 2))
+        nr = [c for c in cands if math.hypot(c[0] - og.x, c[1] - og.y) < 30]
+        for c in nr: cands.remove(c)
+        cands.append([og.x, og.y, math.degrees(math.atan2(b_.y - a_.y, b_.x - a_.x)) % 180, cls, min([c[4] for c in nr], default=9), 0]); ngate_osm += 1
     gates = []
-    ob = shapely.make_valid(cpoly).boundary
-    for j in car_tree.query(ob, predicate='intersects'):
-        l, cls = _car[j]; it = l.intersection(ob)
-        for pt in ([it] if it.geom_type == 'Point' else [q for q in getattr(it, 'geoms', []) if q.geom_type == 'Point']):
-            if any(math.hypot(pt.x - g_[0], pt.y - g_[1]) < 25 for g_ in gates): continue
-            f = l.project(pt); a_ = l.interpolate(max(0, f - 2)); b_ = l.interpolate(min(l.length, f + 2))
-            gates.append((pt.x, pt.y, math.degrees(math.atan2(b_.y - a_.y, b_.x - a_.x)) % 180, cls))
-    if not gates or len(gates) > 8: continue
-    gates.sort(key=lambda g_: g_[3])
-    for k, (gx, gy, ang, cls) in enumerate(gates[:4]):
+    for c in sorted(cands, key=lambda c: (c[5], c[4])):
+        if all(math.hypot(c[0] - d[0], c[1] - d[1]) >= 25 for d in gates): gates.append(c)
+    gates.sort(key=lambda c: (c[4], c[5]))
+    for k, (gx, gy, ang, cls, cout, _) in enumerate(gates[:6]):
         sty = (1 if k == 0 else 2) if modern else 0
         tiles[tkey(gx, gy)].pts.append((19, f'{sty}|{RWB.get(cls, 5):.1f}|{apt_names[ai]}', gx, gy, int(ang * 100)))
         ngate[sty] += 1; ALL_GATES.append((gx, gy, tkey(gx, gy), len(tiles[tkey(gx, gy)].pts) - 1))
-log('apt fences', nfence, 'km', round(lfence / 1000), 'gates', dict(ngate))
+log('apt fences', nfence, 'km', round(lfence / 1000), 'gates', dict(ngate), 'snapped to OSM gate points', ngate_osm)
 # 경비실: 단지 정문(위 출입구 점)에서 22m 안의 작은 단층 건물 → 이름 'G'(화면이 사방 유리창 띠 + 처마 지붕)
 if ALL_GATES and SMALL_REC:
     _gt = scipy.spatial.cKDTree(np.asarray([g_[:2] for g_ in ALL_GATES])); nguard = 0; gmark = set()
-    for tk, bi_, x_, y_ in SMALL_REC:
+    for tk, bi_, x_, y_, named in SMALL_REC:
         d_, j_ = _gt.query([x_, y_])
-        if d_ < 22:
-            h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]; tiles[tk].blds[bi_] = (h_, kb_, 'G', ext_); nguard += 1; gmark.add(int(j_))
+        if d_ < 22 or named:  # 이름이 '경비실·경비소'인 건물은 거리와 상관없이
+            h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]; tiles[tk].blds[bi_] = (h_, kb_, 'G', ext_); nguard += 1
+            if d_ < 22: gmark.add(int(j_))
     for j_ in gmark:  # 진짜 경비실이 옆에 있는 정문은 화면이 대신 그리던 부스를 빼게 '|g'
         _, _, tk, pi_ = ALL_GATES[j_]; q_ = tiles[tk].pts[pi_]; tiles[tk].pts[pi_] = (q_[0], q_[1] + '|g') + tuple(q_[2:])
     log('guard houses', nguard, 'of small', len(SMALL_REC))
