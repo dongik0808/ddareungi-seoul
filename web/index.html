@@ -1396,6 +1396,7 @@ function buildBuildings(t, grp) {
       hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top: rt }, t.bkeys);
       continue;
     }
+    if (b.name && b.name.startsWith('R|')) { rampRoof(B, pts, t, +b.name.slice(2) || 4, gmin); continue; } // 지하주차장 경사로 지붕(실제 데이터): 차가 드나드니 충돌 해시에 안 넣는다
     let apt = null;
     if (b.kind === 1 && b.name && b.name.startsWith('A|')) { const q = b.name.split('|'); apt = { era: +q[1] || 0, dg: q[2] || '', lb: q[3] || '' }; }
     const ap = apt && APAL[apt.era];
@@ -1442,6 +1443,41 @@ function buildBuildings(t, grp) {
   }
 }
 // 아파트 옥상·양끝 벽: 난간(전 동 1.1m) + 새 단지(연대 3) 양끝 크라운 벽(4.5m, 브랜드 글자 자리), 양끝 벽 위쪽에 도색 — 위에서부터 단지 글자(브랜드·이름) · 동번호(큰 숫자)
+// 지하주차장 경사로 지붕(build: Overture roof 중 지하로 내려가는 길·주차장 입구 위): 가장 높은 땅 + 높이(데이터, 없으면 4m)에 지붕판(위·아래 면),
+// 차 길이 지나는 변(드나드는 입구)은 비우고 나머지 변은 아래 1.1m 콘크리트 + 위 유리 벽
+function rampRoof(B, pts, t, hh, gmin) {
+  const ox = t.tx * TS, oy = t.ty * TS, n = pts.length, zx = 0.05;
+  const quad = (q, nr, col) => { const k = B.pos.length / 3; B.pos.push(...q); for (let v = 0; v < 4; v++) { B.nor.push(...nr); B.col.push(...col); B.win.push(0, 9, zx); } B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  const gz = pts.map(([x, y]) => H(ox + x, oy + y)), g0 = Math.max(...gz), ROOF = [0.66, 0.73, 0.74], CON = [0.70, 0.69, 0.66], GLS = [0.36, 0.46, 0.52];
+  const segX = (a, b, c, d) => { const cr = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return cr(a, b, c) * cr(a, b, d) < 0 && cr(c, d, a) * cr(c, d, b) < 0; };
+  const roads = t.data.roads.filter((r) => r.cls <= 9), open = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    for (const r of roads) { for (let k = 2; k < r.p.length && !open[i]; k += 2) if (segX(a, b, [r.p[k - 2], r.p[k - 1]], [r.p[k], r.p[k + 1]])) open[i] = true; if (open[i]) break; }
+  }
+  // 지붕 높이: 입구(길이 드나드는 변)에서 hh, 경사로가 내려가는 먼 끝으로 갈수록 낮아져 hh 의 45%(입구 변이 둘 이상이거나 없으면 평평하게)
+  const ents = []; for (let i = 0; i < n; i++) if (open[i]) ents.push([(pts[i][0] + pts[(i + 1) % n][0]) / 2, (pts[i][1] + pts[(i + 1) % n][1]) / 2]);
+  const dE = pts.map(([x, y]) => ents.length === 1 ? Math.hypot(x - ents[0][0], y - ents[0][1]) : 0), dM = Math.max(1, ...dE);
+  const top = pts.map((_, i) => g0 + hh * (1 - 0.55 * dE[i] / dM));
+  for (let i = 0; i < n; i++) {
+    const i2 = (i + 1) % n, a = pts[i], b = pts[i2], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L >= 0.3) quad([a[0], top[i] - 0.05, -a[1], b[0], top[i2] - 0.05, -b[1], b[0], top[i2] + 0.2, -b[1], a[0], top[i] + 0.2, -a[1]], [dy / L, 0, dx / L], ROOF); // 지붕판 두께 면
+    if (open[i] || L < 0.3) continue;
+    const nr = [dy / L, 0, dx / L], ga = gz[i], gb = gz[i2], m = 1.1;
+    quad([a[0], ga - 0.4, -a[1], b[0], gb - 0.4, -b[1], b[0], gb + m, -b[1], a[0], ga + m, -a[1]], nr, CON);
+    quad([a[0], ga + m, -a[1], b[0], gb + m, -b[1], b[0], top[i2] - 0.05, -b[1], a[0], top[i] - 0.05, -a[1]], nr, GLS);
+    quad([b[0], gb - 0.4, -b[1], a[0], ga - 0.4, -a[1], a[0], top[i] - 0.05, -a[1], b[0], top[i2] - 0.05, -b[1]], nr.map((v) => -v), CON); // 안쪽 면
+  }
+  let tris; try { tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch (e) { tris = []; }
+  for (const [dz, up] of [[0.2, 1], [-0.05, -1]]) {
+    const k0 = B.pos.length / 3;
+    pts.forEach(([x, y], i) => { B.pos.push(x, top[i] + dz, -y); B.nor.push(0, up, 0); B.col.push(...ROOF.map((v) => v * (up > 0 ? 1 : 0.75))); B.win.push(0, 9, zx); });
+    for (const [a, b2, c] of tris) {
+      const cr = (pts[b2][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b2][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
+      if ((cr >= 0) === (up > 0)) B.idx.push(k0 + a, k0 + b2, k0 + c); else B.idx.push(k0 + a, k0 + c, k0 + b2);
+    }
+  }
+}
 // 경비실(build: 단지 정문 22m 안 작은 단층): 사방 유리창 띠(바닥 1.0~2.2m, 모서리 0.35m 남김) + 0.6m 내민 처마 지붕판
 function guardHouse(B, pts, gavg, top, zx) {
   const quad = (q, n, col) => { const k = B.pos.length / 3; B.pos.push(...q); for (let v = 0; v < 4; v++) { B.nor.push(...n); B.col.push(...col); B.win.push(0, 9, zx); } B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };

@@ -629,7 +629,7 @@ for t in tiles.values():
             while j + 1 < len(P) and low[j + 1]: j += 1
             if j > i: _brl.append(shapely.LineString(P[i:j + 1]))
             i = j + 1
-big_road_tree = STRtree(_brl); nroof = ncover = 0
+big_road_tree = STRtree(_brl); nroof = ncover = 0; ROOF_L = []
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
 # 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외
 HERIT = []
@@ -661,7 +661,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     if r['is_underground'] or (r['min_height'] or 0) > 3 or (nm and UNDER.search(nm)):
         nskip += 1; continue
     rnd = h32(r['id']) / 2 ** 32
-    if r['class'] == 'roof' and not any(herit_of(pp, nm, r) for pp in polys): nroof += 1; continue  # 궁궐 행각(회랑)은 살린다
+    if r['class'] == 'roof' and not any(herit_of(pp, nm, r) for pp in polys):  # 궁궐 행각(회랑)은 살린다
+        nroof += 1; ROOF_L.extend((pp, r['height']) for pp in polys if 15 < pp.area < 900); continue  # 지하주차장 경사로 지붕 후보(아래에서 고른다)
     for p in polys:
         a = p.area
         if a < 12: continue
@@ -1143,8 +1144,31 @@ def apt_label(nm):
 # 방향은 그 길에서 입구 쪽보다 높이가 낮은 쪽. 화면이 경사로 위 지붕(캐노피)을 세운다
 _tun = [(shapely.LineString(pts[:, :2]), pts, z, cls) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and (fl & 2) and z is not None and len(pts) >= 2]
 _tun_tree = STRtree([q[0] for q in _tun]) if _tun else None; npent = 0
+# 지하주차장 경사로 지붕(Overture building class roof, 벽 없는 지붕): 지하로 내려가는 차 길(터널 표시)을 3m 넘게 덮거나,
+# 지하주차장 입구 점 12m 안에서 차 길(cls≤9)이 지나는 것. 건물 이름 'R|높이' → 화면 rampRoof(): 지붕판 + 길이 드나드는 변 말고 옆벽(아래 콘크리트·위 유리)
+_pe_tree = STRtree([g for g, _ in PARK_ENT]) if PARK_ENT else None
+_car9 = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and len(pts) >= 2]; _car9_tree = STRtree(_car9)
+RAMP_R = []; nrr = collections.Counter()
+for p, hh in ROOF_L:
+    pb = p.buffer(1.0)
+    by_tun = _tun_tree is not None and any(_tun[j][0].intersection(pb).length > 3 for j in _tun_tree.query(pb))
+    # 길쭉한 지붕(긴 변/짧은 변 ≥ 1.6) 안을 차 길이 긴 축 따라(긴 변의 절반 넘게) 지나면 경사로 지붕 — 항공사진 대조: 단지 안 이런 지붕은 유리·곡선 경사로 지붕이고,
+    # 길이 짧은 축으로 가로지르는 긴 지붕은 육교 같은 다른 것(전농동). 단지 밖은 주차장 입구 25m 안일 때만(주유소·드라이브스루 지붕과 헷갈리지 않게)
+    mr_ = np.asarray(shapely.minimum_rotated_rectangle(p).exterior.coords); s1_, s2_ = np.hypot(*(mr_[1] - mr_[0])), np.hypot(*(mr_[2] - mr_[1])); lng_ = max(s1_, s2_)
+    run_ = sum(_car9[j].intersection(pb).length for j in _car9_tree.query(pb))
+    along_ = lng_ / max(0.1, min(s1_, s2_)) >= 1.6 and run_ >= 0.5 * lng_
+    in_apt_ = len(apt_tree.query(p.centroid, predicate='within')) > 0
+    near_pe = _pe_tree is not None and len(_pe_tree.query(p.buffer(25))) > 0
+    by_pe = not by_tun and along_ and (in_apt_ or near_pe)
+    if not (by_tun or by_pe): continue
+    h_ = float(hh) if hh and 2.5 < hh < 9 else 4.0
+    ext_ = np.asarray(shapely.orient_polygons(p).exterior.coords if hasattr(shapely, 'orient_polygons') else p.exterior.coords)[:-1, :2]
+    c_ = p.representative_point(); tiles[tkey(c_.x, c_.y)].blds.append((h_, 7, f'R|{h_:.1f}', ext_)); RAMP_R.append(p); nrr['tunnel' if by_tun else 'complex' if in_apt_ else 'entrance'] += 1
+log('ramp roofs (real data)', dict(nrr), 'of roof-class', len(ROOF_L))
+_rr_tree = STRtree(RAMP_R) if RAMP_R else None
 for g, tg in PARK_ENT:
     if _tun_tree is None or tg.get('parking') in ('surface', 'multi-storey', 'rooftop'): continue
+    if _rr_tree is not None and len(_rr_tree.query(g.buffer(15))): continue  # 실제 지붕 데이터가 있으면 대신 그리던 캐노피는 안 세운다
     best = None
     for j in _tun_tree.query(g.buffer(15)):
         d = _tun[j][0].distance(g)
