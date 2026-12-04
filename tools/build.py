@@ -629,7 +629,8 @@ for t in tiles.values():
             while j + 1 < len(P) and low[j + 1]: j += 1
             if j > i: _brl.append(shapely.LineString(P[i:j + 1]))
             i = j + 1
-big_road_tree = STRtree(_brl); nroof = ncover = 0; ROOF_L = []
+big_road_tree = STRtree(_brl); nroof = ncover = 0; ROOF_L = []; nhole = nstad = 0
+STADIUM_NM = re.compile(r'(경기장|야구장|운동장|스타디움)$')
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
 # 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외
 HERIT = []
@@ -747,6 +748,14 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
         if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
         elif in_apt[i] and not lab and ((a < 45 and h <= 4.5) or (nm and '경비' in nm and a < 150)): SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y, bool(nm and '경비' in nm)))
+        # 안뜰(구멍): 60m² 넘는 안쪽 고리는 바로 뒤 이름 '' 레코드로(화면이 앞 건물의 구멍으로 붙인다). 예전엔 바깥 고리만 써서
+        # 잠실야구장·상암월드컵경기장 그라운드가 지붕으로 덮였다. 경기장(class stadium·grandstand, 이름 …경기장·야구장)이고 구멍이 바닥의 15% 넘으면
+        # 이름 'S' → 화면이 바깥 꼭대기에서 그라운드 쪽으로 내려가는 관중석 그릇
+        hl_ = [q for q in p.interiors if shapely.Polygon(q).area >= 60 and len(q.coords) <= 1500]
+        if hl_:
+            if (r['class'] in ('stadium', 'grandstand') or (nm and STADIUM_NM.search(nm))) and sum(shapely.Polygon(q).area for q in hl_) > 0.15 * shapely.Polygon(p.exterior).area:
+                hh_, kb_, lb_, ex_ = tiles[tk].blds[-1]; tiles[tk].blds[-1] = (hh_, kb_, 'S', ex_); nstad += 1
+            for q in hl_: tiles[tk].blds.append((h, 0, '', np.asarray(q.coords)[:-1, :2])); nhole += 1
         if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
         if lab and not numeric:
@@ -813,6 +822,7 @@ if PALACES:
                 if tk[i] != tk[st] or i == len(pts) - 1: tiles[tk[st]].lines.append((3, 45, pts[st:i + 1])); st = i
             nwall += ln.length
     log('palace walls m', round(nwall), 'palaces', len(PALACES))
+log('building courtyards (holes)', nhole, 'stadium bowls', nstad)
 log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low, 'apt small facilities', napt_small)
 del geoms, rows, cent
 
@@ -1191,6 +1201,8 @@ for g in PLAYG:
     yr = APT_YR_ALL.get(int(hit[0]), 0) if len(hit) else 0
     kk = 24 if (yr and yr < 1995) else 23; add_area(g, kk); npg[kk] += 1
 log('playgrounds', dict(npg))
+# 사진(ref/) 기준 상징 단지 외벽: 연대 자리에 스타일 번호(4~). 이름(K-apt·단지 경계, 공백 뺀)에 들어 있으면
+ICONIC = [('나인원한남', 4), ('원베일리', 5)]
 nera = collections.Counter(); ndong = 0
 for tk, bi_, ai, gj, onm in APT_REC:
     h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]
@@ -1202,6 +1214,11 @@ for tk, bi_, ai, gj, onm in APT_REC:
         m = DONG_RE.match(sname.strip()) if sname and sname != 'None' else None
         if m: dg = m.group(1); break
     lb = apt_label(APT_KNAME.get(ai) or (apt_names[ai] if ai >= 0 else '')) if ai >= 0 else ''
+    nm_all = ((APT_KNAME.get(ai) or '') + (apt_names[ai] if ai >= 0 else '')).replace(' ', '')
+    sty_ = next((v for k_, v in ICONIC if k_ in nm_all), 0)
+    if sty_:
+        era = sty_
+        if sty_ == 4: lb = ''  # 나인원 한남: 벽에 단지 이름 없이 동번호만(사진)
     tiles[tk].blds[bi_] = (h_, kb_, f'A|{era}|{dg}|{lb}', ext_)
     nera[era] += 1; ndong += bool(dg)
 log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong)
@@ -1497,9 +1514,14 @@ for pk, tl in packs.items():
             recs.append(r)
         b += struct.pack('<I', len(recs)) + b''.join(recs)
         recs = []
+        last_ok = False
         for h, kind, lab, ext in t.blds:
+            if lab == '' and not last_ok: continue  # 앞 건물이 빠졌으면 그 구멍도 뺀다(다른 건물에 붙지 않게)
             e = enc_pts(b, ext, ox, oy)
-            if e is None or len(e[0]) < 3: continue
+            if e is None or len(e[0]) < 3:
+                if lab != '': last_ok = False
+                continue
+            if lab != '': last_ok = True
             recs.append(struct.pack('<HBIH', min(65535, int(h * 10)), kind, nid(lab), len(e[0])) + e[0].tobytes())
         b += struct.pack('<I', len(recs)) + b''.join(recs)
         recs = []

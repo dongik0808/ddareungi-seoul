@@ -528,7 +528,9 @@ function parseTile(pack, tx, ty) {
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
     const h = dv.getUint16(o, true) / 10, kb = dv.getUint8(o + 2), id = dv.getUint32(o + 3, true), np = dv.getUint16(o + 7, true); o += 9;
-    T.blds.push({ h, kind: kb & 0x0f, shop: (kb >> 4) & 7, est: !!(kb & 0x80), name: nm(id), p: rp(np) });
+    const bn = nm(id), bp = rp(np);
+    if (bn === '') { const pb = T.blds[T.blds.length - 1]; if (pb) (pb.holes || (pb.holes = [])).push(bp); continue; } // 안뜰 구멍(build: 바로 앞 건물의 안쪽 고리)
+    T.blds.push({ h, kind: kb & 0x0f, shop: (kb >> 4) & 7, est: !!(kb & 0x80), name: bn, p: bp });
   }
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
@@ -609,6 +611,8 @@ const APAL = {
   1: { w: ['#e9e1cf', '#e4dcc8', '#e7ddd0', '#ded9cc', '#e8e2d2'].map(C), r: ['#9aa09c', '#a0948a'].map(C), t: ['#2f4a78', '#7a3a2c', '#2f5e44', '#3a3f46'].map(C) },
   2: { w: ['#eceae3', '#e6e4dd', '#e9e5da', '#e2e2de'].map(C), r: ['#9a9fa2', '#8f9a92'].map(C), t: ['#2f4a78', '#3a3f46', '#5a3a2c'].map(C) },
   3: { w: ['#f1f0ec', '#e6e7e6', '#dfe1e0', '#e9e5dd'].map(C), r: ['#8d9396', '#7f878b'].map(C), t: ['#33373c', '#3d4247'].map(C) },
+  4: { w: [C('#e6e1d6')], r: [C('#86a062')], t: [C('#55524d')] }, // 나인원 한남(ref 사진): 밝은 석재 벽, 옥상 정원
+  5: { w: [C('#e9eaea')], r: [C('#8d9396')], t: [C('#2f3640')] }, // 반포 원베일리(ref 사진): 흰 판 + 짙은 남색 유리
 };
 const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 // 아파트 양 끝 벽(긴 축 양끝, 축에 거의 수직인 변 중 가장 긴 것): 동번호 도색·옥상 크라운 자리. pts 는 반시계
@@ -688,7 +692,18 @@ const FACADE_GLSL = `
     } else if (typ < 3.5) { // 아파트: 가게 자리(shop)가 연대 — 1 ~1989 · 2 1990~2004 · 3 2005~ · 0 모름
       float fy = fract(y / 2.9), fx = fract(u / 7.2);
       float pier = step(0.92, fx), win = step(0.32, fy) * step(fy, 0.86) * (1.0 - pier) * step(3.2, y);
-      if (shop > 2.5) {
+      if (shop > 4.5) { // 반포 원베일리(ref 사진): 약 24m 마다 짙은 남색 유리 커튼월 띠(가는 멀리언·층 줄)와 흰 판 + 격자 창 띠가 번갈아
+        float zone = step(fract(u / 24.0 + seed), 0.56), fy = fract(y / 3.0), fx = fract(u / 1.5), bx = fract(u / 3.0);
+        vec3 navy = mix(vec3(0.13, 0.18, 0.28), vec3(0.30, 0.38, 0.50), clamp(y / 160.0 + 0.15 * sin(u * 0.05 + seed * 6.0), 0.0, 1.0));
+        vec3 cw = mix(navy, vec3(0.55, 0.6, 0.66), max(step(0.94, fx), step(0.95, fy)) * 0.6 * fl);
+        float win = step(0.28, fy) * step(fy, 0.86) * step(0.14, bx) * step(bx, 0.86) * step(3.0, y);
+        vec3 wp_ = mix(base, GL * 1.15, win * 0.82);
+        c = mix(wp_, cw, zone); wm = mix(win, 1.0 - max(step(0.94, fx), step(0.95, fy)), zone); wc = vec2(floor(u / 3.0), floor(y / 3.0)); wp = 0.5; wcol = vec3(1.0, 0.86, 0.66);
+      } else if (shop > 3.5) { // 나인원 한남(ref 사진): 밝은 석재 벽, 3m 칸마다 세로로 긴 창(셋째 칸은 넓은 유리), 층 3.4m, 1층 높은 기단
+        float fy = fract(y / 3.4), bx = fract(u / 3.0), wide = step(fract(floor(u / 3.0) / 3.0 + seed), 0.34);
+        float hw = mix(0.2, 0.36, wide), win = step(0.2, fy) * step(fy, 0.9) * step(0.5 - hw, bx) * step(bx, 0.5 + hw) * step(3.6, y);
+        c = mix(base, GL * 1.05, win * 0.85); c = mix(c, base * 0.86, step(y, 1.2)); wm = win; wc = vec2(floor(u / 3.0), floor(y / 3.4)); wp = 0.4;
+      } else if (shop > 2.5) {
         // 새 단지: 2층까지 석재 저층부(짙은 베이지 + 큰 창), 위는 큰 창 + 유리 난간, 약 29m 마다 짙은 세로 강조 띠(코어·측벽 쪽)
         float pod = 1.0 - step(6.0, y), acc = step(fract(u / 28.8 + seed), 0.22);
         win = step(0.16, fy) * step(fy, 0.92) * (1.0 - pier) * step(6.0, y);
@@ -911,7 +926,7 @@ function pip(poly, x, y) {
 function bldAt(x, y) {
   for (const s of LM_SOLID) { const dx = x - s.x, dy = y - s.y; if (dx * dx + dy * dy < s.r2) return s; }
   const a = bldHash.get(hk(Math.floor(x / CELL), Math.floor(y / CELL))); if (!a) return null;
-  for (const b of a) if (x >= b.minx && x <= b.maxx && y >= b.miny && y <= b.maxy && pip(b.poly, x, y)) return b;
+  for (const b of a) if (x >= b.minx && x <= b.maxx && y >= b.miny && y <= b.maxy && pip(b.poly, x, y) && !(b.holes && b.holes.some((h) => pip(h, x, y)))) return b;
   return null;
 }
 function tileAt(x, y) { return tiles.get(Math.floor(x / TS) + '_' + Math.floor(y / TS)); }
@@ -1389,7 +1404,7 @@ function buildBuildings(t, grp) {
     if (area < 0) pts.reverse();
     let gmin = 1e9, gsum = 0, minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (const [x, y] of pts) { const h = H(ox + x, oy + y); gmin = Math.min(gmin, h); gsum += h; minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
-    const gavg = gsum / n, base = gmin - 2.5, top = Math.max(gavg + b.h, gmin + 2.5);
+    const gavg = gsum / n, base = gmin - 2.5, top = Math.max(gavg + b.h, gmin + 2.5), top0 = top;
     if (b.kind === 9) { // 전통 건축(문화재): 돌 기단 + 붉은 벽 + 기와지붕
       const rt = buildHanok(B, pts, b, base, gavg, bi);
       const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
@@ -1403,14 +1418,17 @@ function buildBuildings(t, grp) {
     const pal = ap || (b.kind === 10 ? LMFAC_PAL[b.shop] || BPAL[8] : b.kind === 7 && b.h >= 6 ? BPAL[b.h < 16 ? 2 : 3] : BPAL[b.kind] || BPAL[0]), rr = hash01(t.tx * 7919 + bi, t.ty * 104729 + bi);
     const hc = ap && apt.lb ? strHash(apt.lb + apt.era) : rr; // 같은 단지(같은 도색 글자)는 같은 색
     const wc = pal.w[Math.floor(hc * pal.w.length)], rc = pal.r[Math.floor((ap ? hc * 7.3 % 1 : hash01(bi, t.tx + t.ty * 31)) * pal.r.length)];
-    const shade = 0.97 + rr * 0.06;
-    const zx = (b.est ? 100 : 0) + (5 + Math.floor(rr * 90)) / 100, typ = (b.kind === 7 || b.kind === 0) ? (b.h < 6 ? 0 : b.h < 16 ? 4 : 5) : FACADE[b.kind] ?? 1, wtype = typ + (apt ? apt.era : b.shop || 0) * 10 + zx, rtype = zx;
+    const shade = 0.97 + rr * 0.06; // 아래 typ: 경기장('S')은 0(창·가게 간판 없이)
+    const zx = (b.est ? 100 : 0) + (5 + Math.floor(rr * 90)) / 100, typ = b.name === 'S' ? 0 : (b.kind === 7 || b.kind === 0) ? (b.h < 6 ? 0 : b.h < 16 ? 4 : 5) : FACADE[b.kind] ?? 1, wtype = typ + (apt ? apt.era : b.shop || 0) * 10 + zx, rtype = zx;
     const tall = b.h > 20;
+    // 안뜰 구멍: 시계 방향으로 돌려 같은 벽 코드로 안쪽(구멍 쪽)을 보게. 경기장('S')은 구멍 테두리가 그라운드 높이(관중석 그릇)
+    const holes = (b.holes || []).map((hp) => { const q = []; for (let i = 0; i < hp.length; i += 2) q.push([hp[i], hp[i + 1]]); let ar = 0; for (let i = 0, j = q.length - 1; i < q.length; j = i++) ar += q[j][0] * q[i][1] - q[i][0] * q[j][1]; if (ar > 0) q.reverse(); return q; }).filter((q) => q.length >= 3);
+    const bowl = b.name === 'S' && holes.length, inTop = gavg + Math.max(2.2, Math.min(4.5, b.h * 0.15));
     let u = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
+    for (const ring of [pts, ...holes]) for (let i = 0; i < ring.length; i++) {
+      const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length];
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
-      const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
+      const nx = dy / L, nz = dx / L, k = B.pos.length / 3, top = ring !== pts && bowl ? inTop : top0;
       B.pos.push(ax, base, -ay, bx, base, -by, bx, top, -by, ax, top, -ay);
       for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(wc[0] * shade, wc[1] * shade, wc[2] * shade); }
       const wt = typ === 3 && tall && L < 14 ? wtype + 4 : wtype; // 아파트 좁은 옆벽은 창 없이
@@ -1418,19 +1436,42 @@ function buildBuildings(t, grp) {
       B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       u += L;
     }
-    const contour = pts.map(([x, y]) => new V2(x, y));
-    let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { tris = []; }
-    const k0 = B.pos.length / 3;
-    for (const [x, y] of pts) { B.pos.push(x, top, -y); B.nor.push(0, 1, 0); B.col.push(...rc); B.win.push(0, 0, rtype); }
+    const contour = pts.map(([x, y]) => new V2(x, y)), allP = pts.concat(...holes);
+    let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, holes.map((q) => q.map(([x, y]) => new V2(x, y)))); } catch (e) { tris = []; }
+    const k0 = B.pos.length / 3, SEAT = [0.42, 0.47, 0.55];
+    const bigS = bowl && b.h >= 35, seatTop = bigS ? gavg + Math.max(12, b.h * 0.55) : top; // 지붕 있는 큰 경기장(상암·올림픽 주경기장 높이 = 지붕): 관중석은 낮게, 위에 지붕 고리
+    allP.forEach(([x, y], i) => { const hz = bowl ? (i >= pts.length ? inTop : seatTop) : top; B.pos.push(x, hz, -y); B.nor.push(0, 1, 0); B.col.push(...(bowl ? SEAT : rc)); B.win.push(0, 0, rtype); });
     for (const [a, b2, c] of tris) {
-      const cr = (pts[b2][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b2][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
+      const cr = (allP[b2][0] - allP[a][0]) * (allP[c][1] - allP[a][1]) - (allP[b2][1] - allP[a][1]) * (allP[c][0] - allP[a][0]);
       if (cr >= 0) B.idx.push(k0 + a, k0 + b2, k0 + c); else B.idx.push(k0 + a, k0 + c, k0 + b2);
     }
-    roofBoxes(B, pts, b, top, wc, rc, zx, bi);
+    if (bowl) { // 관중석 그릇은 기운 면이라 법선을 면마다 다시(위 0,1,0 이면 그늘이 없다): 평평한 면 법선 → 꼭짓점 공유라 근사로 구멍 중심 쪽으로 기울인다
+      let cx = 0, cy = 0, nh = 0; for (const q of holes) for (const [x, y] of q) { cx += x; cy += y; nh++; } cx /= nh; cy /= nh;
+      const slope = (seatTop - inTop) / Math.max(10, Math.sqrt(Math.abs(area) / 2) * 0.35);
+      for (let i = 0; i < allP.length; i++) { const dx = cx - allP[i][0], dy = cy - allP[i][1], d = Math.hypot(dx, dy) || 1, l = Math.hypot(slope, 1); B.nor[(k0 + i) * 3] = dx / d * slope / l; B.nor[(k0 + i) * 3 + 1] = 1 / l; B.nor[(k0 + i) * 3 + 2] = -dy / d * slope / l; }
+    }
+    if (bigS) { // 지붕 고리: 바깥 top → 구멍 가장자리 top-3 로 살짝 내려가는 흰 막(위·아래 면) + 구멍 가장자리 처마 띠
+      const RF = [0.92, 0.92, 0.9];
+      for (const [dz, up] of [[0, 1], [-0.4, -1]]) {
+        const k1 = B.pos.length / 3;
+        allP.forEach(([x, y], i) => { B.pos.push(x, (i >= pts.length ? top - 3 : top) + dz, -y); B.nor.push(0, up, 0); B.col.push(...RF.map((v) => v * (up > 0 ? 1 : 0.72))); B.win.push(0, 9, zx); });
+        for (const [a, b2, c] of tris) {
+          const cr = (allP[b2][0] - allP[a][0]) * (allP[c][1] - allP[a][1]) - (allP[b2][1] - allP[a][1]) * (allP[c][0] - allP[a][0]);
+          if ((cr >= 0) === (up > 0)) B.idx.push(k1 + a, k1 + b2, k1 + c); else B.idx.push(k1 + a, k1 + c, k1 + b2);
+        }
+      }
+      for (const q of holes) for (let i = 0; i < q.length; i++) {
+        const [ax, ay] = q[i], [bx, by] = q[(i + 1) % q.length], L = Math.hypot(bx - ax, by - ay); if (L < 0.01) continue;
+        const k = B.pos.length / 3; B.pos.push(ax, top - 5, -ay, bx, top - 5, -by, bx, top - 3, -by, ax, top - 3, -ay);
+        for (let v = 0; v < 4; v++) { B.nor.push((by - ay) / L, 0, (bx - ax) / L); B.col.push(...RF); B.win.push(0, 9, zx); } B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      }
+    }
+    if (!bowl) roofBoxes(B, pts, b, top, wc, rc, zx, bi);
     if (apt && b.h > 14) aptCrownPaint(B, PT, pts, b, apt, top, wc, zx, hc);
     if (b.name === 'G') guardHouse(B, pts, gavg, top, zx);
     const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
-    hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top }, t.bkeys);
+    const hpoly = holes.length ? holes.map((q) => { const f = new Float32Array(q.length * 2); q.forEach(([x, y], i) => { f[2 * i] = ox + x; f[2 * i + 1] = oy + y; }); return f; }) : null;
+    hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, holes: hpoly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top }, t.bkeys);
   }
   const g = toGeo(B);
   if (g) { const m = new THREE.Mesh(g, matBld); m.castShadow = true; m.receiveShadow = true; grp.add(m); }
@@ -1515,7 +1556,7 @@ function aptCrownPaint(B, PT, pts, b, apt, top, wc, zx, hc) {
     }
   };
   for (let i = 0; i < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length]; wall(ax, ay, bx, by, top - 0.1, top + 1.1, 0.96); }
-  const { ends } = aptEnds(pts), newE = apt.era === 3 && b.h > 30, crown = newE ? 4.5 : 0;
+  const { ends } = aptEnds(pts), newE = (apt.era === 3 || apt.era === 5) && b.h > 30, crown = newE ? 4.5 : 0;
   const tc = (APAL[apt.era] || APAL[2]).t, tcol = tc[Math.floor(hc * 13.7 % 1 * tc.length)];
   for (const e of ends) {
     if (newE) wall(e.ax, e.ay, e.bx, e.by, top + 1.0, top + crown, 1.0);
@@ -2087,7 +2128,7 @@ function buildCityLandmarks(mat) {
   place(-2634.8, -11106.7, 0, '서울대학교 정문', 'LMsnugate', 24, 2500, [[0, 0, 1.5, 24], [12, 0, 3, 14]], (grp) => {
     const m = mat('#e4e2dc'), beam = (x0, h0, x1, h1, w = 1.1, d = 1.4) => { const L = Math.hypot(x1 - x0, h1 - h0), b = add(grp, new THREE.BoxGeometry(L, w, d), m, (x0 + x1) / 2, (h0 + h1) / 2, 0); b.rotation.z = Math.atan2(h1 - h0, x1 - x0); };
     add(grp, new THREE.BoxGeometry(1.5, 24, 1.5), m, 0, 12, 0);
-    beam(0, 12.5, 4.2, 12.5, 0.8, 1.0); beam(0, 17, 4.2, 17, 0.8, 1.0);
+    beam(0, 12.5, -4.2, 12.5, 0.8, 1.0); beam(0, 17, -4.2, 17, 0.8, 1.0); // 'ㅑ' 가로대는 'ㅅ' 반대쪽(-x)으로 — 같은 쪽이면 '셔'로 읽혔다
     beam(1.5, 0, 11, 14); beam(11, 14, 24, 0);
   });
   // 연세대학교 정문(ref/연세대학교 정문 + 지도 데이터 '연세대 정문' 문 선·양끝 벽 + 항공사진 그림자): 백양로 입구 12m 양옆에 화강암 표지석(7×1×2.3m),
