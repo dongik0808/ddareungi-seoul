@@ -546,7 +546,7 @@ def gis_height(use, fl, hg):
 if GIS_PATH.exists():
     _G = pq.read_table(GIS_PATH)
     gis_g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj_xy)
-    gis_fl = _G['floors'].to_numpy(); gis_h = _G['height'].to_numpy(); gis_use = _G['use'].to_numpy(zero_copy_only=False); gis_yr = _G['year'].to_numpy()
+    gis_fl = _G['floors'].to_numpy(); gis_h = _G['height'].to_numpy(); gis_use = _G['use'].to_numpy(zero_copy_only=False); gis_yr = _G['year'].to_numpy(); gis_dong = _G['dong'].to_numpy(zero_copy_only=False)
     del _G
     _bad = ~shapely.is_valid(gis_g); gis_g[_bad] = shapely.make_valid(gis_g[_bad])
     _gv = geoms.copy(); _bad = ~shapely.is_valid(_gv); _gv[_bad] = shapely.make_valid(_gv[_bad])
@@ -611,6 +611,7 @@ LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
 # 공원(land_use park) 안 높이·층수·용도를 모르는 작은 건물(400m² 미만)은 화장실·매점·관리소 같은 단층(4~5m) — 북악팔각정 공원 화장실이 빌라 3층으로 솟던 문제
+APT_REC = []; napt_small = 0; SMALL_REC = []  # 단지 안 45m² 미만 단층 → 정문 옆이면 경비실  # 아파트 동(kind 1) 기록: (타일, blds 번호, 단지 번호, GIS 번호, Overture 이름) — 단지 정보가 모인 뒤 이름 칸에 동 번호·연대·브랜드를 쓴다
 PARKP = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'park' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon')]; park_tree = STRtree(PARKP); npark_low = 0
 nb = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
@@ -731,6 +732,10 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if not (gj >= 0 and gis_fl[gj] > 0) and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)
         if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
         elif not measured and unknown and kind != 9 and a < 400 and len(park_tree.query(c, predicate='within')): h = 4.0 + rnd; npark_low += 1
+        # 아파트 단지 안 정보 없는 작은 건물(220m² 미만): 경비실·분리수거장·전기실(60m² 미만, 단층 3m)·관리사무소·노인정·어린이집(1~2층).
+        # 예전엔 빌라 추정(2~4층)이라 단지 안에 작은 주택이 솟아 있었다
+        elif not measured and unknown and kind != 9 and in_apt[i] and a < 220:
+            h = 3.0 if a < 60 else 4.2 if a < 120 else 7.4; kind = 7 if a < 60 else 5; napt_small += 1
         if h > 120 and kind not in (1, 9): kind = 8
         for lx, ly, st in HQ_FACADE:  # 사진(ref/) 기준 외벽: kind 10 + 스타일(1층 가게 비트 자리)
             if math.hypot(c.x - lx, c.y - ly) < 15: kind = 10; shop_of[i] = st; break
@@ -739,6 +744,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
             lab = nm.strip()
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
+        if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
+        elif in_apt[i] and a < 45 and h <= 4.5 and not lab: SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y))
         if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
         if lab and not numeric:
@@ -775,6 +782,7 @@ if GIS_PATH.exists():
         c = p.centroid
         if hq: kind = 10 | (hq << 4)
         tiles[tkey(c.x, c.y)].blds.append((h, kind, '', ext)); ngis_add += 1; nb += 1
+        if kind == 1: APT_REC.append((tkey(c.x, c.y), len(tiles[tkey(c.x, c.y)].blds) - 1, int(_apt[k]), int(j), None))
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
 log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road)
@@ -804,7 +812,7 @@ if PALACES:
                 if tk[i] != tk[st] or i == len(pts) - 1: tiles[tk[st]].lines.append((3, 45, pts[st:i + 1])); st = i
             nwall += ln.length
     log('palace walls m', round(nwall), 'palaces', len(PALACES))
-log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low, 'apt small facilities', napt_small)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
@@ -863,7 +871,7 @@ def dedupe_add(lst, kind, nm, x, y, rad):
     lst.append((nm, x, y)); return True
 seen = collections.defaultdict(list)
 # 군부대(military) 면은 숲(land forest) 과 겹친 곳을 빼고 칠한다 — 북악산 포대처럼 산속 부대는 항공사진상 거의 숲인데 회색 맨땅 면이 숲을 덮었다
-forest_tree = STRtree(FOREST_L); nmil_forest = 0
+forest_tree = STRtree(FOREST_L); nmil_forest = 0; PLAYG = []
 # 운동장·코트(pitch/track): 면 kind 40 + 종목×4 + 표면. 종목 0 기타·다목적 1 축구 2 육상 트랙 3 테니스 4 농구·배구·배드민턴·족구 5 야구 6 경마 주로
 # 표면 0 흙 1 초록 2 빨강 3 포장 — raw/pitch_surface.json(tools/pitch_surface.py, 항공사진 평균 색·OSM 태그)이 없으면 종목 기본값. 화면은 실제 모양·방향대로 종목별 선을 그린다
 _PS = ROOT / 'raw' / 'pitch_surface.json'; PITCH_SURF = json.loads(_PS.read_text(encoding='utf-8')) if _PS.exists() else {}
@@ -873,6 +881,7 @@ DEF_SURF = {0: 0, 1: 0, 2: 2, 3: 1, 4: 3, 5: 0, 6: 0}
 npitch = collections.Counter()
 for g, r in zip(lu_geoms, lu_rows):
     k = LU.get((r['subtype'], r['class'])) or LU.get(r['class'])
+    if r['class'] == 'playground' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon'): PLAYG.append(g); k = None  # 단지 준공연도를 안 뒤 바닥(고무·모래)으로
     if r['class'] in ('pitch', 'track'):
         spt = dict(r['source_tags'] or []).get('sport')
         sp = 6 if spt == 'horse_racing' else 2 if r['class'] == 'track' else SPORT_IDX.get(spt, 0)
@@ -905,11 +914,13 @@ log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area l
 # ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
 # 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.
 # 주차장은 Overture infrastructure 의 parking 면(단지 밖 포함)을 회색으로.
-_gi, _ri = load('infra', ['geometry', 'class'])
-park_lots = [g for g, r in zip(_gi, _ri) if r['class'] == 'parking' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 60]
+_gi, _ri = load('infra', ['geometry', 'class', 'source_tags'])
+# 주차장 면: OSM parking=underground·multi-storey·rooftop 은 땅 위 주차장이 아니다(지하주차장 범위가 단지 잔디 위에 회색 판으로 칠해졌다)
+park_lots = [g for g, r in zip(_gi, _ri) if r['class'] == 'parking' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 60
+             and dict(r['source_tags'] or []).get('parking') not in ('underground', 'multi-storey', 'rooftop')]
+PARK_ENT = [(g, dict(r['source_tags'] or [])) for g, r in zip(_gi, _ri) if r['class'] == 'parking_entrance' and g is not None and g.geom_type == 'Point']
 del _gi, _ri
-for g in park_lots: add_area(g, 22)
-lot_tree = STRtree(park_lots)
+lot_tree = STRtree(park_lots)  # 칠하기는 단지 지상주차 대수를 안 뒤(지상 0대 단지 안 면은 지하 범위로 보고 뺀다)
 RWB = {1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3}
 rl, rw = [], []
 for t in tiles.values():
@@ -918,6 +929,7 @@ for t in tiles.values():
 rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
 # K-apt 지상·지하 주차대수(raw/kapt ← tools/fetch_kapt.py)로 단지마다 지상주차 비율. 단지 지번 → GIS 필지 건물 무게중심 → 그 점을 품은 단지 경계
 APT_GROUND = {}  # 단지 경계 번호 → (지상 비율, 지상 주차대수)
+APT_KNAME = {}  # 단지 경계 번호 → K-apt 단지 이름(외벽 단지명 도색)
 APT_YEAR = {}  # 단지 경계 번호 → K-apt 사용승인 연도(정문 모양에 씀)
 _kd = ROOT / 'raw' / 'kapt'
 if (_kd / 'list.json').exists() and GIS_PATH.exists():
@@ -926,7 +938,7 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
     jbxy = {}
     for (pnu, ld), (x, y) in zip(zip(_P['pnu'].to_pylist(), _P['ldong'].to_pylist()), _cc):
         if pnu and len(pnu) == 19 and pnu[10] == '1':
-            bon, bu = int(pnu[11:15]), int(pnu[15:19]); jbxy.setdefault((pnu[:5], ld, f'{bon}' if bu == 0 else f'{bon}-{bu}'), (x, y))
+            bon, bu = int(pnu[11:15]), int(pnu[15:19]); jbxy.setdefault((pnu[:5], ld, f'{bon}' if bu == 0 else f'{bon}-{bu}'), []).append((x, y))
     del _P, _cc
     for sgg, items in json.loads((_kd / 'list.json').read_text(encoding='utf-8')).items():
         for it in items:
@@ -938,14 +950,23 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
             m = re.search(re.escape(umd) + r'\s+(\d+(?:-\d+)?)', B_.get('kaptAddr') or '') if umd else None
             xy = jbxy.get(((B_.get('bjdCode') or sgg)[:5], umd, m.group(1))) if m else None
             if not xy: continue
-            hit = apt_tree.query(shapely.Point(xy), predicate='within')
+            # 필지 안 건물 무게중심 전부로 단지 경계를 고른다(첫 건물이 단지 밖 상가면 못 붙던 문제 — 은마). 가장 많이 든 경계 하나
+            _q = apt_tree.query(shapely.points(xy[:80]), predicate='within')[1]
+            hit = [collections.Counter(_q.tolist()).most_common(1)[0][0]] if len(_q) else []
             ud = str(B_.get('kaptUsedate') or '')[:4]
             for ai in hit:
+                if B_.get('kaptName'): APT_KNAME[int(ai)] = B_['kaptName']
                 if ud.isdigit(): APT_YEAR[int(ai)] = int(ud)
                 if pg + pu > 0: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
     del jbxy
     log('kapt parking linked to complexes', len(APT_GROUND), 'mostly ground', sum(1 for v in APT_GROUND.values() if v[0] >= 0.5))
-ngreen, agreen, nlot = 0, 0.0, 0
+lot_ok = np.ones(len(park_lots), bool)
+for k_, g_ in enumerate(park_lots):
+    _h = apt_tree.query(g_.representative_point(), predicate='within')
+    if len(_h) and APT_GROUND.get(int(_h[0]), (1, 1))[1] == 0: lot_ok[k_] = False
+for k_ in np.where(lot_ok)[0]: add_area(park_lots[k_], 22)
+log('parking lots painted', int(lot_ok.sum()), 'skipped in all-underground complexes', int((~lot_ok).sum()))
+ngreen, agreen, nlot, nrow = 0, 0.0, 0, 0
 for ai, cpoly in enumerate(apt_polys):
     inner = cpoly.buffer(-2.5)
     if inner.is_empty: continue
@@ -953,11 +974,12 @@ for ai, cpoly in enumerate(apt_polys):
     if apt_blds.get(ai): cut.append(shapely.union_all(apt_blds[ai]).buffer(5.0, join_style='mitre'))  # 동 둘레 통로·화단 턱
     ri = road_tree.query(inner)
     if len(ri): cut.append(shapely.union_all(shapely.buffer(rl[ri], rw[ri], cap_style='flat')))
-    li = lot_tree.query(inner)
+    li = [j for j in lot_tree.query(inner) if lot_ok[j]]
     if len(li): cut.append(shapely.union_all([park_lots[j] for j in li]).buffer(0.8))
     gr = inner.difference(shapely.union_all(cut)) if cut else inner
     gr = gr.buffer(-0.6).buffer(0.6)  # 실오라기 같은 틈 정리
     if gr.is_empty: continue
+    gr0 = gr
     gnd = APT_GROUND.get(ai)
     if gnd and gnd[0] >= 0.3 and len(ri):
         # 지상주차가 많은 단지(2000년대 초반까지 흔함): 단지 안 길 양옆을 지상주차 칸(폭 5.5m)으로. 칸 면적은 대당 12.5㎡ 로 지상 대수만큼까지
@@ -967,9 +989,25 @@ for ai, cpoly in enumerate(apt_polys):
             lots = shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5 * min(1, need / lots.area * 1.3), cap_style='flat')).intersection(gr)
         if not lots.is_empty and lots.area > 30:
             add_area(lots, 22); gr = gr.difference(lots).buffer(-0.6).buffer(0.6); nlot += 1
+            # 주차 줄(선 kind 4, 값 = 칸 채움 비율×1000): 길 양옆 칸 가운데 선. 칸 깊이 5m 가 되는 띠만, 대수 = 지상 주차대수(칸 2.5m)
+            fw = min(1.0, need / max(1.0, shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5, cap_style='flat')).intersection(gr0).area) * 1.3)
+            if fw * 5.5 >= 4.8:
+                rows = []
+                for j in ri:
+                    for sd in (1, -1):
+                        try: oc = shapely.offset_curve(rl[j], sd * (rw[j] + 2.75 * fw))
+                        except Exception: continue
+                        cl_ = oc.intersection(lots.buffer(-0.4))
+                        for ln in getattr(cl_, 'geoms', [cl_]):
+                            if ln.geom_type == 'LineString' and ln.length > 6: rows.append(ln)
+                slots = sum(ln.length for ln in rows) / 2.5
+                occ = min(1.0, gnd[1] / max(1.0, slots))
+                for ln in rows:
+                    pts = np.asarray(ln.coords)[:, :2]; tk0 = tkey(*pts[len(pts) // 2])
+                    tiles[tk0].lines.append((4, int(occ * 1000), pts)); nrow += 1
             if gr.is_empty: continue
     add_area(gr, 21); ngreen += 1; agreen += gr.area
-log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot)
+log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot, 'parking rows', nrow)
 
 # ---------------------------------------------------------------- 단지 울타리·정문
 # 단지 경계 1m 안쪽을 따라 울타리(선 kind 2, wdm 0 철제 펜스 · 1 생울타리). 길(보도 포함)·건물과 겹치는 곳은 비운다.
@@ -978,7 +1016,7 @@ log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park
 _car = [(shapely.LineString(pts), cls) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and not (fl & 3) and len(pts) >= 2]
 car_tree = STRtree([l for l, _ in _car])
 _gyt = STRtree(gis_g) if GIS_PATH.exists() else None
-nfence, lfence, ngate = 0, 0.0, collections.Counter()
+nfence, lfence, ngate = 0, 0.0, collections.Counter(); APT_YR_ALL = {}; ALL_GATES = []
 for ai, cpoly in enumerate(apt_polys):
     yr = APT_YEAR.get(ai, 0)
     if not yr and _gyt is not None and apt_blds.get(ai):
@@ -990,7 +1028,7 @@ for ai, cpoly in enumerate(apt_polys):
             yk = [int(gis_yr[k]) for k in _k if gis_use[k] == '공동주택' and gis_yr[k] and 1950 < gis_yr[k] < 2100]
             if yk: ys.append(max(yk))
         if ys: yr = int(np.median(ys))
-    modern = yr >= 2008
+    modern = yr >= 2008; APT_YR_ALL[ai] = yr
     ring = shapely.make_valid(cpoly).buffer(-1.0).boundary
     if ring.is_empty: continue
     cut = []
@@ -1020,8 +1058,78 @@ for ai, cpoly in enumerate(apt_polys):
     for k, (gx, gy, ang, cls) in enumerate(gates[:4]):
         sty = (1 if k == 0 else 2) if modern else 0
         tiles[tkey(gx, gy)].pts.append((19, f'{sty}|{RWB.get(cls, 5):.1f}|{apt_names[ai]}', gx, gy, int(ang * 100)))
-        ngate[sty] += 1
+        ngate[sty] += 1; ALL_GATES.append((gx, gy, tkey(gx, gy), len(tiles[tkey(gx, gy)].pts) - 1))
 log('apt fences', nfence, 'km', round(lfence / 1000), 'gates', dict(ngate))
+# 경비실: 단지 정문(위 출입구 점)에서 22m 안의 작은 단층 건물 → 이름 'G'(화면이 사방 유리창 띠 + 처마 지붕)
+if ALL_GATES and SMALL_REC:
+    _gt = scipy.spatial.cKDTree(np.asarray([g_[:2] for g_ in ALL_GATES])); nguard = 0; gmark = set()
+    for tk, bi_, x_, y_ in SMALL_REC:
+        d_, j_ = _gt.query([x_, y_])
+        if d_ < 22:
+            h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]; tiles[tk].blds[bi_] = (h_, kb_, 'G', ext_); nguard += 1; gmark.add(int(j_))
+    for j_ in gmark:  # 진짜 경비실이 옆에 있는 정문은 화면이 대신 그리던 부스를 빼게 '|g'
+        _, _, tk, pi_ = ALL_GATES[j_]; q_ = tiles[tk].pts[pi_]; tiles[tk].pts[pi_] = (q_[0], q_[1] + '|g') + tuple(q_[2:])
+    log('guard houses', nguard, 'of small', len(SMALL_REC))
+
+# ---------------------------------------------------------------- 아파트 동 외벽 정보(이름 칸 'A|연대|동번호|도색 글자')
+# 연대: 1 1989년까지(옛 판상형, 크림·베이지) 2 1990~2004 3 2005년부터(새 단지: 석재 저층부·옥상 크라운) 0 모름 — 단지 준공연도, 없으면 그 동 GIS 사용승인.
+# 동번호: GIS 동명('101동'·'제101동') → 없으면 Overture 이름 숫자. 도색 글자: 단지 이름의 브랜드 영문 표기(래미안 → RAEMIAN), 브랜드가 없으면 짧은 단지 이름(6자까지)
+BRANDS = [('디에이치', 'THE H'), ('아크로', 'ACRO'), ('푸르지오써밋', 'PRUGIO SUMMIT'), ('푸르지오', 'PRUGIO'), ('래미안', 'RAEMIAN'), ('힐스테이트', 'HILLSTATE'),
+          ('아이파크', 'IPARK'), ('e편한세상', 'e편한세상'), ('e-편한세상', 'e편한세상'), ('이편한세상', 'e편한세상'), ('롯데캐슬', 'LOTTE CASTLE'), ('더샵', 'the #'),
+          ('SK뷰', 'SK VIEW'), ('SK VIEW', 'SK VIEW'), ('에스케이뷰', 'SK VIEW'), ('센트레빌', 'CENTREVILLE'), ('호반써밋', 'HOBAN SUMMIT'), ('꿈에그린', '꿈에그린'),
+          ('위브', "WE'VE"), ('데시앙', 'DESIAN'), ('하늘채', '하늘채'), ('스위첸', 'SWITZEN'), ('더휴', 'THE HUE'), ('포레나', 'FORENA'), ('자이', 'Xi')]
+DONG_RE = re.compile(r'^제?\s*(\d{1,4}|[A-Z]|[가-하])\s*동?$')
+def apt_label(nm):
+    if not nm: return ''
+    for k, v in BRANDS:
+        if k in nm: return v
+    s = re.sub(r'\(.*?\)', '', nm)
+    s = re.sub(r'(아파트|주상복합|APT)', '', s)
+    s = re.sub(r'\s*(제?\d+|[A-Z])\s*(차|단지|블럭|블록|BL)\s*$', '', s).strip()
+    s = re.sub(r'\s+', '', s)  # K-apt 이름은 '고덕 그라시움 아파트'처럼 띄어 쓴 것이 많다: 벽 글씨는 붙여 쓴다
+    return s if 1 < len(s) <= 7 else ''
+# 지하주차장 입구(infra parking_entrance 점 → 점 kind 21, 이름 '경사로 폭', 값 = 내려가는 방향×100): 15m 안에 지하로 내려가는 길(터널 표시, cls ≤ 9)이 있을 때만.
+# 방향은 그 길에서 입구 쪽보다 높이가 낮은 쪽. 화면이 경사로 위 지붕(캐노피)을 세운다
+_tun = [(shapely.LineString(pts[:, :2]), pts, z, cls) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 9 and (fl & 2) and z is not None and len(pts) >= 2]
+_tun_tree = STRtree([q[0] for q in _tun]) if _tun else None; npent = 0
+for g, tg in PARK_ENT:
+    if _tun_tree is None or tg.get('parking') in ('surface', 'multi-storey', 'rooftop'): continue
+    best = None
+    for j in _tun_tree.query(g.buffer(15)):
+        d = _tun[j][0].distance(g)
+        if d < 15 and (best is None or d < best[0]): best = (d, j)
+    if not best: continue
+    ln, pts, z, cls = _tun[best[1]]; f = ln.project(g)
+    def zat(ff):
+        q = ln.interpolate(ff); seg = np.hypot(*np.diff(pts[:, :2], axis=0).T); cum = np.concatenate([[0], np.cumsum(seg)])
+        return float(np.interp(ff, cum, z)) - float(H(q.x, q.y))
+    fa, fb = max(0, f - 8), min(ln.length, f + 8)
+    a_, b_ = ln.interpolate(fa), ln.interpolate(fb)
+    if zat(fb) > zat(fa): a_, b_ = b_, a_  # a_ → b_ 가 내려가는 방향
+    p0 = ln.interpolate(f); ang = math.degrees(math.atan2(b_.y - a_.y, b_.x - a_.x)) % 360
+    tiles[tkey(p0.x, p0.y)].pts.append((21, f'{RWB.get(cls, 5):.1f}', p0.x, p0.y, int(ang * 100))); npent += 1
+log('parking entrance canopies', npent, 'of', len(PARK_ENT))
+# 놀이터(land_use playground): 1995년 전 단지 안은 모래(면 24), 그 밖(새 단지·공원)은 고무 포장(23). 화면이 기구를 놓는다
+npg = collections.Counter()
+for g in PLAYG:
+    hit = apt_tree.query(g.representative_point(), predicate='within')
+    yr = APT_YR_ALL.get(int(hit[0]), 0) if len(hit) else 0
+    kk = 24 if (yr and yr < 1995) else 23; add_area(g, kk); npg[kk] += 1
+log('playgrounds', dict(npg))
+nera = collections.Counter(); ndong = 0
+for tk, bi_, ai, gj, onm in APT_REC:
+    h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]
+    yr = APT_YR_ALL.get(ai, 0) if ai >= 0 else 0
+    if not yr and gj >= 0 and 1950 < gis_yr[gj] < 2100: yr = int(gis_yr[gj])
+    era = 0 if not yr else 1 if yr < 1990 else 2 if yr < 2005 else 3
+    dg = ''
+    for sname in ((str(gis_dong[gj]) if gj >= 0 else None), onm):
+        m = DONG_RE.match(sname.strip()) if sname and sname != 'None' else None
+        if m: dg = m.group(1); break
+    lb = apt_label(APT_KNAME.get(ai) or (apt_names[ai] if ai >= 0 else '')) if ai >= 0 else ''
+    tiles[tk].blds[bi_] = (h_, kb_, f'A|{era}|{dg}|{lb}', ext_)
+    nera[era] += 1; ndong += bool(dg)
+log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong)
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
@@ -1372,9 +1480,9 @@ img = Image.new('RGB', (OW, OH), BG)
 dr = ImageDraw.Draw(img)
 COL = {k: hx(v) for k, v in {1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9',
        9: '#eef0d9', 10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc',
-       18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc'}.items()}
+       18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc', 23: '#cfe8cf', 24: '#efe3c4'}.items()}
 for _k in range(40, 64): COL[_k] = hx(['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(_k - 40) % 4])  # 운동장: 흙·초록·빨강·포장
-ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8] + [40 + s * 4 + f for s in (2, 0, 5, 1, 3, 4) for f in range(4)] + [1]
+ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24] + [40 + s * 4 + f for s in (2, 0, 5, 1, 3, 4) for f in range(4)] + [1]
 def P(xy):
     return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
 for kind in ORDER:
