@@ -1,0 +1,35 @@
+{
+  "_doc": [
+    "상징 건물 외벽 표. 단지(아파트)는 match 가 K-apt 단지명·단지 경계 이름(공백 뺀)에 들어 있으면, 건물은 match_building 이 건물 이름에 들어 있으면 이 스타일.",
+    "build.py 는 이름 칸에 key 만 적고(아파트 'A|연대|동|글자|key', 그 밖 'F|key|이름'), 화면은 이 파일을 텍스처로 올려 셰이더 한 가지가 읽는다. 새 건물 = 줄 하나 추가.",
+    "key 는 바꾸지 말 것(배포된 지도 데이터가 key 로 가리킨다). 순서는 상관없다.",
+    "값: wall 벽(멀리서 보이는 평균색 — 유리 탑은 유리 평균색) · roof 옥상 · text 벽 글씨 · glass 유리 · glassGrad 위로 갈수록 밝아지는 정도 · frame 프레임(핀·띠) 색",
+    "bay 가로 칸(m) · floor 층 높이(m) · win 칸 안 창 [x0, x1, y0, y1](0~1, 통유리는 [0,1,0,1]) · winFrom 창 시작 높이(m)",
+    "fin 칸 끝 세로 핀 비율 · slab 층 위 가로 띠 비율 · mull 유리 멀리언 간격(m, 0 없음) · stripe [주기 m, 비율] 세로 프레임 띠 · band [몇 층마다, 비율] 가로 프레임 띠",
+    "zone [주기 m, 비율] 통유리 구역(나머지는 칸 창) · wide [몇 칸마다, 늘릴 폭] 넓은 창 · podium [높이 m, 어둡게 배율] · lit 밤 창 켜짐 비율 · frameFade 멀수록 프레임 흐리게(0~1)",
+    "paint.label 단지명·브랜드 도색, paint.dong 동번호 도색, crown 새 단지 옥상 크라운. src 는 근거(ref 사진·항공사진)."
+  ],
+  "styles": [
+    { "key": "ninehannam", "name": "나인원 한남", "match": ["나인원한남"], "src": "ref/나인원 한남.webp",
+      "wall": "#e6e1d6", "roof": "#86a062", "text": "#55524d", "paint": { "label": false, "dong": true }, "crown": false,
+      "glass": "#2e3e50", "glassGrad": 0.2, "frame": "#e6e1d6", "bay": 3.0, "floor": 3.4, "win": [0.3, 0.7, 0.2, 0.9], "winFrom": 3.6,
+      "wide": [3, 0.16], "podium": [1.2, 0.86], "lit": 0.4 },
+    { "key": "onebailey", "name": "반포 원베일리", "match": ["원베일리"], "src": "ref/반포 원베일리.jpg",
+      "wall": "#e9eaea", "roof": "#8d9396", "text": "#2f3640", "paint": { "label": true, "dong": true }, "crown": true,
+      "glass": "#212e47", "glassGrad": 1.3, "frame": "#8c99a8", "bay": 3.0, "floor": 3.0, "win": [0.14, 0.86, 0.28, 0.86], "winFrom": 3.0,
+      "zone": [24, 0.56], "mull": 1.5, "frameFade": 1, "lit": 0.5 },
+    { "key": "acroforest", "name": "아크로서울포레스트", "match": ["아크로서울포레스트"], "src": "항공사진(기울어 보이는 옆면: 흰 세로 프레임 + 짙은 유리)",
+      "wall": "#9aa4ab", "roof": "#b9bcbc", "text": "#33373c", "paint": { "label": false, "dong": false }, "crown": false,
+      "glass": "#293645", "glassGrad": 1.2, "frame": "#ebeded", "bay": 1.5, "floor": 3.2, "win": [0, 1, 0, 1], "fin": 0.28, "slab": 0.1, "frameFade": 1, "lit": 0.5 },
+    { "key": "galleriaforet", "name": "갤러리아포레", "match": ["갤러리아포레"], "src": "항공사진(짙은 회녹색 유리 탑)",
+      "wall": "#9aa8a6", "roof": "#4f5b58", "text": "#33373c", "paint": { "label": false, "dong": false }, "crown": false,
+      "glass": "#5f6a69", "glassGrad": 0.85, "frame": "#adb8b8", "bay": 1.6, "floor": 3.2, "win": [0, 1, 0, 1], "fin": 0.05, "slab": 0.1, "frameFade": 1, "lit": 0.5 },
+    { "key": "trimage", "name": "트리마제", "match": ["트리마제"], "src": "항공사진(짙은 유리 + 모서리 흰 프레임)",
+      "wall": "#5c6a75", "roof": "#8f9496", "text": "#33373c", "paint": { "label": false, "dong": false }, "crown": false,
+      "glass": "#243040", "glassGrad": 1.3, "frame": "#e6e8e8", "bay": 3.0, "floor": 3.1, "win": [0, 1, 0, 1], "mull": 1.5,
+      "stripe": [10, 0.14], "band": [3, 0.07], "lit": 0.5 },
+    { "key": "hannamthehill", "name": "한남더힐", "match": ["한남더힐"], "src": "항공사진(저층 석재 벽, 옅은 청록 금속 지붕)",
+      "wall": "#ded5c4", "roof": "#9cc2c0", "text": "#55524d", "paint": { "label": false, "dong": false }, "crown": false,
+      "glass": "#33475c", "glassGrad": 0.2, "frame": "#c3bbac", "bay": 3.6, "floor": 3.3, "win": [0.1, 0.9, 0.22, 0.88], "winFrom": 1.0, "slab": 0.1, "lit": 0.45 }
+  ]
+}

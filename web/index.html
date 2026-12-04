@@ -611,12 +611,6 @@ const APAL = {
   1: { w: ['#e9e1cf', '#e4dcc8', '#e7ddd0', '#ded9cc', '#e8e2d2'].map(C), r: ['#9aa09c', '#a0948a'].map(C), t: ['#2f4a78', '#7a3a2c', '#2f5e44', '#3a3f46'].map(C) },
   2: { w: ['#eceae3', '#e6e4dd', '#e9e5da', '#e2e2de'].map(C), r: ['#9a9fa2', '#8f9a92'].map(C), t: ['#2f4a78', '#3a3f46', '#5a3a2c'].map(C) },
   3: { w: ['#f1f0ec', '#e6e7e6', '#dfe1e0', '#e9e5dd'].map(C), r: ['#8d9396', '#7f878b'].map(C), t: ['#33373c', '#3d4247'].map(C) },
-  4: { w: [C('#e6e1d6')], r: [C('#86a062')], t: [C('#55524d')] }, // 나인원 한남(ref 사진): 밝은 석재 벽, 옥상 정원
-  5: { w: [C('#e9eaea')], r: [C('#8d9396')], t: [C('#2f3640')] }, // 반포 원베일리(ref 사진): 흰 판 + 짙은 남색 유리
-  6: { w: [C('#9aa4ab')], r: [C('#b9bcbc')], t: [C('#33373c')] }, // 아크로서울포레스트(항공사진): 흰 세로 프레임 + 짙은 유리, 밝은 회색 옥상
-  7: { w: [C('#9aa8a6')], r: [C('#4f5b58')], t: [C('#33373c')] }, // 갤러리아포레(항공사진): 짙은 회녹색 유리 곡면 탑
-  8: { w: [C('#5c6a75')], r: [C('#8f9496')], t: [C('#33373c')] }, // 트리마제(항공사진): 짙은 유리 + 모서리 흰 프레임
-  9: { w: [C('#ded5c4')], r: [C('#9cc2c0')], t: [C('#55524d')] }, // 한남더힐(항공사진): 밝은 석재 벽, 옅은 청록 금속 지붕
 };
 const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 // 아파트 양 끝 벽(긴 축 양끝, 축에 거의 수직인 변 중 가장 긴 것): 동번호 도색·옥상 크라운 자리. pts 는 반시계
@@ -669,20 +663,53 @@ function paintText(P, text, bold, cx, cy, z0, hh, rx, ry, nx, ny, col, maxW) {
 }
 
 // ------------------------------------------------------------------ materials
+// 상징 건물 외벽 표(web/facades.json, boot 에서 loadFacades): 스타일마다 vec4 8개를 한 줄로 텍스처(uFac)에 — 셰이더 '표 기반 외벽' 가지가 읽는다.
+// 건물은 이름 칸 끝 key 로 가리키고(아파트 'A|연대|동|글자|key', 그 밖 'F|key|이름'), 외벽 코드는 1000 + 줄 번호 + 난수. 새 건물은 JSON 줄만 추가하면 된다
+const FAC = { list: [], byKey: new Map() };
+const uFac = { value: new THREE.DataTexture(new Float32Array(32), 8, 1, THREE.RGBAFormat, THREE.FloatType) };
+function loadFacades(j) {
+  const st = (j && j.styles) || [], H_ = (h, d) => { const c = new THREE.Color(h || d); return [c.r, c.g, c.b]; }, data = new Float32Array(Math.max(1, st.length) * 32);
+  st.forEach((f, i) => {
+    const o = i * 32, put = (k, a) => data.set(a, o + k * 4);
+    put(0, [...H_(f.glass, '#2b3a4a'), f.glassGrad ?? 0.5]); put(1, [...H_(f.frame, f.wall || '#dddddd'), f.fin || 0]);
+    put(2, [f.bay || 3, f.floor || 3, f.slab || 0, f.mull || 0]); put(3, f.win || [0, 1, 0, 1]);
+    put(4, [...(f.stripe || [0, 0]), ...(f.band || [0, 0])]); put(5, [...(f.zone || [0, 0]), ...(f.podium || [0, 1])]);
+    put(6, [...(f.wide || [0, 0]), f.lit ?? 0.45, f.winFrom || 0]); put(7, [f.frameFade || 0, 0, 0, 0]);
+    FAC.list.push(f); FAC.byKey.set(f.key, { i, f, pal: { w: [C(f.wall || '#dddddd')], r: [C(f.roof || '#8d9396')], t: [C(f.text || '#33373c')] } });
+  });
+  const tex = new THREE.DataTexture(data, 8, Math.max(1, st.length), THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; uFac.value = tex;
+}
 // 건물 외벽 무늬. winfo = (벽 따라 잰 거리 u, 평균 지면 위 높이 y, 코드). 코드 = 외벽 종류 + 10×1층 가게 업종 + 100×높이추정 + 건물별 난수(소수부).
 // 외벽 종류: 0 무늬 없음(옥상 구조물·지붕) 1 일반 창 2 유리 커튼월(초고층) 3 아파트 4 빌라·주택 5 상가·업무 6 학교·공공 7 아파트 옆벽 8 공장·창고
 const FACADE_GLSL = `
   float zc = vWin.z + 0.0005, zi = floor(zc), seed = floor(fract(zc) * 100.0 + 0.5) / 100.0;
+  float sid = -1.0; if (zi > 999.5) { sid = zi - 1000.0; zi = 0.0; } // 1000+ = 표 기반 외벽(web/facades.json 줄 번호)
   float est = step(99.5, zi); zi -= est * 100.0;
   float shop = floor(zi / 10.0 + 0.01), typ = zi - shop * 10.0;
   if (uEst > 0.5 && est > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.8, 0.83), 0.55);
-  if (typ > 0.5) {
+  if (typ > 0.5 || sid > -0.5) {
     float near = 1.0 - smoothstep(220.0, 800.0, vDep), fl = 1.0 - smoothstep(35.0, 130.0, vDep);
     float u = vWin.x, y = vWin.y;
     vec3 base = diffuseColor.rgb, c = base, GL = vec3(0.17, 0.23, 0.30);
     // 밤 창문 불빛: wm 창 영역, wc 창 칸 번호(칸마다 켜짐 여부를 난수로), wp 켜진 비율, wcol 불빛 색
     float wm = 0.0, wp = 0.35; vec2 wc = vec2(0.0); vec3 wcol = vec3(1.0, 0.76, 0.45);
-    if (typ < 1.5) {
+    if (sid > -0.5) { // 표 기반 외벽: 줄 sid 의 vec4 8개(loadFacades 참고) — 칸 창·통유리 구역·세로 핀·가로 띠·세로 프레임 띠·몇 층마다 띠·넓은 창·기단
+      int sr = int(sid + 0.5);
+      vec4 F0 = texelFetch(uFac, ivec2(0, sr), 0), F1 = texelFetch(uFac, ivec2(1, sr), 0), F2 = texelFetch(uFac, ivec2(2, sr), 0), F3 = texelFetch(uFac, ivec2(3, sr), 0);
+      vec4 F4 = texelFetch(uFac, ivec2(4, sr), 0), F5 = texelFetch(uFac, ivec2(5, sr), 0), F6 = texelFetch(uFac, ivec2(6, sr), 0), F7 = texelFetch(uFac, ivec2(7, sr), 0);
+      float bw = max(0.5, F2.x), fh = max(2.0, F2.y), bx = fract(u / bw), fy = fract(y / fh), bi = floor(u / bw), x0 = F3.x, x1 = F3.y;
+      if (F6.x > 0.5 && mod(bi + floor(seed * 7.0), F6.x) < 0.5) { x0 -= F6.y; x1 += F6.y; }
+      float zone = F5.x > 0.0 ? step(fract(u / F5.x + seed), F5.y) : 0.0;
+      float win = max(step(x0, bx) * step(bx, x1) * step(F3.z, fy) * step(fy, F3.w) * step(F6.w, y) * (1.0 - zone), zone);
+      float mq = F2.w > 0.0 ? max(step(0.94, fract(u / F2.w)), step(0.95, fy)) * win : 0.0; // 유리 멀리언(가는 줄)
+      vec3 g = F0.rgb * (1.0 + F0.w * clamp(y / 180.0 + 0.12 * sin(u * 0.05 + seed * 6.0), 0.0, 1.0));
+      c = mix(base, g, win); c = mix(c, mix(g, F1.rgb, 0.5), mq * 0.6 * fl);
+      float stripe = F4.x > 0.0 ? step(fract(u / F4.x + seed), F4.y) : 0.0, band = F4.z > 0.0 ? step(1.0 - F4.w, fract(y / (fh * F4.z))) : 0.0;
+      float fr = max(max(step(1.0 - F1.w, bx), step(1.0 - F2.z, fy)) * (1.0 - zone) * step(0.001, F1.w + F2.z), max(stripe, band));
+      c = mix(c, F1.rgb, fr * mix(1.0, 0.55 + 0.45 * fl, F7.x)); win *= (1.0 - fr) * (1.0 - mq);
+      if (F5.z > 0.0) c = mix(c, c * F5.w, step(y, F5.z));
+      wm = win; wc = vec2(floor(u / max(bw, 3.0)), floor(y / fh)); wp = F6.z; wcol = vec3(1.0, 0.88, 0.7);
+    } else if (typ < 1.5) {
       float fy = fract(y / 3.0), fx = fract(u / 3.4);
       wm = step(0.36, fy) * step(fy, 0.8) * step(0.2, fx) * step(fx, 0.8) * step(2.2, y); wc = vec2(floor(u / 3.4), floor(y / 3.0));
       c = mix(c, GL, wm * 0.68);
@@ -696,35 +723,7 @@ const FACADE_GLSL = `
     } else if (typ < 3.5) { // 아파트: 가게 자리(shop)가 연대 — 1 ~1989 · 2 1990~2004 · 3 2005~ · 0 모름
       float fy = fract(y / 2.9), fx = fract(u / 7.2);
       float pier = step(0.92, fx), win = step(0.32, fy) * step(fy, 0.86) * (1.0 - pier) * step(3.2, y);
-      if (shop > 8.5) { // 한남더힐(항공사진): 저층 석재 벽, 층 3.3m, 3.6m 칸 큰 창(테라스 유리), 2층 위 띠
-        float fy = fract(y / 3.3), bx = fract(u / 3.6), win = step(0.22, fy) * step(fy, 0.88) * step(0.1, bx) * step(bx, 0.9) * step(1.0, y);
-        c = mix(base, GL * 1.2, win * 0.75); c = mix(c, base * 0.88, step(0.9, fy)); wm = win; wc = vec2(floor(u / 3.6), floor(y / 3.3)); wp = 0.45;
-      } else if (shop > 7.5) { // 트리마제(항공사진): 짙은 유리 커튼월, 약 10m 마다 흰 세로 프레임 띠, 3층마다 가는 흰 줄
-        float fx = fract(u / 1.5), fy = fract(y / 3.1), fr = step(fract(u / 10.0 + seed), 0.14), hb = step(0.93, fract(y / 9.3));
-        vec3 g = mix(vec3(0.14, 0.19, 0.25), vec3(0.32, 0.40, 0.48), clamp(y / 180.0 + 0.12 * sin(u * 0.06 + seed * 5.0), 0.0, 1.0));
-        c = mix(g, vec3(0.5, 0.56, 0.6), max(step(0.95, fx), step(0.96, fy)) * 0.5 * fl); c = mix(c, vec3(0.9, 0.91, 0.91), max(fr, hb)); // 멀면 base(유리 평균색)로
-        wm = (1.0 - fr) * (1.0 - step(0.95, fx)); wc = vec2(floor(u / 3.0), floor(y / 3.1)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
-      } else if (shop > 6.5) { // 갤러리아포레(항공사진): 짙은 회녹색 유리 곡면, 층마다 은회색 띠
-        float fx = fract(u / 1.6), fy = fract(y / 3.2);
-        vec3 g = mix(base * 0.62, base * 1.15, clamp(y / 200.0 + 0.15 * sin(u * 0.04 + seed * 4.0), 0.0, 1.0));
-        c = mix(g, vec3(0.68, 0.72, 0.72), max(step(0.9, fy) * 0.8, step(0.95, fx) * 0.4 * fl));
-        wm = 1.0 - step(0.9, fy); wc = vec2(floor(u / 3.2), floor(y / 3.2)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
-      } else if (shop > 5.5) { // 아크로서울포레스트(항공사진): 1.5m 마다 흰 세로 프레임(핀) 사이 짙은 유리, 층마다 흰 줄
-        float fx = fract(u / 1.5), fy = fract(y / 3.2), fin = step(0.72, fx), slab = step(0.9, fy);
-        vec3 g = mix(vec3(0.16, 0.21, 0.27), vec3(0.36, 0.44, 0.52), clamp(y / 200.0, 0.0, 1.0));
-        c = mix(g, vec3(0.92, 0.93, 0.93), max(fin, slab) * (0.55 + 0.45 * fl)); // 멀면 base(핀·유리 평균색)로 wm = (1.0 - fin) * (1.0 - slab); wc = vec2(floor(u / 3.0), floor(y / 3.2)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
-      } else if (shop > 4.5) { // 반포 원베일리(ref 사진): 약 24m 마다 짙은 남색 유리 커튼월 띠(가는 멀리언·층 줄)와 흰 판 + 격자 창 띠가 번갈아
-        float zone = step(fract(u / 24.0 + seed), 0.56), fy = fract(y / 3.0), fx = fract(u / 1.5), bx = fract(u / 3.0);
-        vec3 navy = mix(vec3(0.13, 0.18, 0.28), vec3(0.30, 0.38, 0.50), clamp(y / 160.0 + 0.15 * sin(u * 0.05 + seed * 6.0), 0.0, 1.0));
-        vec3 cw = mix(navy, vec3(0.55, 0.6, 0.66), max(step(0.94, fx), step(0.95, fy)) * 0.6 * fl);
-        float win = step(0.28, fy) * step(fy, 0.86) * step(0.14, bx) * step(bx, 0.86) * step(3.0, y);
-        vec3 wp_ = mix(base, GL * 1.15, win * 0.82);
-        c = mix(wp_, cw, zone); wm = mix(win, 1.0 - max(step(0.94, fx), step(0.95, fy)), zone); wc = vec2(floor(u / 3.0), floor(y / 3.0)); wp = 0.5; wcol = vec3(1.0, 0.86, 0.66);
-      } else if (shop > 3.5) { // 나인원 한남(ref 사진): 밝은 석재 벽, 3m 칸마다 세로로 긴 창(셋째 칸은 넓은 유리), 층 3.4m, 1층 높은 기단
-        float fy = fract(y / 3.4), bx = fract(u / 3.0), wide = step(fract(floor(u / 3.0) / 3.0 + seed), 0.34);
-        float hw = mix(0.2, 0.36, wide), win = step(0.2, fy) * step(fy, 0.9) * step(0.5 - hw, bx) * step(bx, 0.5 + hw) * step(3.6, y);
-        c = mix(base, GL * 1.05, win * 0.85); c = mix(c, base * 0.86, step(y, 1.2)); wm = win; wc = vec2(floor(u / 3.0), floor(y / 3.4)); wp = 0.4;
-      } else if (shop > 2.5) {
+      if (shop > 2.5) {
         // 새 단지: 2층까지 석재 저층부(짙은 베이지 + 큰 창), 위는 큰 창 + 유리 난간, 약 29m 마다 짙은 세로 강조 띠(코어·측벽 쪽)
         float pod = 1.0 - step(6.0, y), acc = step(fract(u / 28.8 + seed), 0.22);
         win = step(0.16, fy) * step(fy, 0.92) * (1.0 - pier) * step(6.0, y);
@@ -821,7 +820,7 @@ const winShader = (sh) => {
 };
 const matBld = new THREE.MeshLambertMaterial({ vertexColors: true });
 const uEst = { value: 0 }, uNight = { value: 0 }; // uNight: 0 낮 ~ 1 밤(applyTOD)
-matBld.onBeforeCompile = (sh) => { sh.uniforms.uEst = uEst; sh.uniforms.uNight = uNight; winShader(sh); sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWin;', 'varying vec3 vWin;\nuniform float uEst;\nuniform float uNight;'); };
+matBld.onBeforeCompile = (sh) => { sh.uniforms.uEst = uEst; sh.uniforms.uNight = uNight; sh.uniforms.uFac = uFac; winShader(sh); sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWin;', 'varying vec3 vWin;\nuniform float uEst;\nuniform float uNight;\nuniform highp sampler2D uFac;'); };
 const matRoad = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
 const matMark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
 const matBridge = new THREE.MeshLambertMaterial({ color: 0xb9b6ae, side: THREE.DoubleSide });
@@ -1434,13 +1433,14 @@ function buildBuildings(t, grp) {
     }
     if (b.name && b.name.startsWith('R|')) { rampRoof(B, pts, t, +b.name.slice(2) || 4, gmin); continue; } // 지하주차장 경사로 지붕(실제 데이터): 차가 드나드니 충돌 해시에 안 넣는다
     let apt = null;
-    if (b.kind === 1 && b.name && b.name.startsWith('A|')) { const q = b.name.split('|'); apt = { era: +q[1] || 0, dg: q[2] || '', lb: q[3] || '' }; }
-    const ap = apt && APAL[apt.era];
+    if (b.kind === 1 && b.name && b.name.startsWith('A|')) { const q = b.name.split('|'); apt = { era: +q[1] || 0, dg: q[2] || '', lb: q[3] || '', fs: FAC.byKey.get(q[4]) }; }
+    const fs = apt ? apt.fs : b.name && b.name.startsWith('F|') ? FAC.byKey.get(b.name.split('|')[1]) : null; // 표 기반 외벽(web/facades.json)
+    const ap = fs ? fs.pal : apt && APAL[apt.era];
     const pal = ap || (b.kind === 10 ? LMFAC_PAL[b.shop] || BPAL[8] : b.kind === 7 && b.h >= 6 ? BPAL[b.h < 16 ? 2 : 3] : BPAL[b.kind] || BPAL[0]), rr = hash01(t.tx * 7919 + bi, t.ty * 104729 + bi);
     const hc = ap && apt.lb ? strHash(apt.lb + apt.era) : rr; // 같은 단지(같은 도색 글자)는 같은 색
     const wc = pal.w[Math.floor(hc * pal.w.length)], rc = pal.r[Math.floor((ap ? hc * 7.3 % 1 : hash01(bi, t.tx + t.ty * 31)) * pal.r.length)];
     const shade = 0.97 + rr * 0.06; // 아래 typ: 경기장('S')은 0(창·가게 간판 없이)
-    const zx = (b.est ? 100 : 0) + (5 + Math.floor(rr * 90)) / 100, typ = b.name === 'S' ? 0 : (b.kind === 7 || b.kind === 0) ? (b.h < 6 ? 0 : b.h < 16 ? 4 : 5) : FACADE[b.kind] ?? 1, wtype = typ + (apt ? apt.era : b.shop || 0) * 10 + zx, rtype = zx;
+    const zx = (b.est ? 100 : 0) + (5 + Math.floor(rr * 90)) / 100, typ = b.name === 'S' ? 0 : (b.kind === 7 || b.kind === 0) ? (b.h < 6 ? 0 : b.h < 16 ? 4 : 5) : FACADE[b.kind] ?? 1, wtype = fs ? 1000 + fs.i + zx % 1 : typ + (apt ? apt.era : b.shop || 0) * 10 + zx, rtype = zx;
     const tall = b.h > 20;
     // 안뜰 구멍: 시계 방향으로 돌려 같은 벽 코드로 안쪽(구멍 쪽)을 보게. 경기장('S')은 구멍 테두리가 그라운드 높이(관중석 그릇)
     const holes = (b.holes || []).map((hp) => { const q = []; for (let i = 0; i < hp.length; i += 2) q.push([hp[i], hp[i + 1]]); let ar = 0; for (let i = 0, j = q.length - 1; i < q.length; j = i++) ar += q[j][0] * q[i][1] - q[i][0] * q[j][1]; if (ar > 0) q.reverse(); return q; }).filter((q) => q.length >= 3);
@@ -1452,7 +1452,7 @@ function buildBuildings(t, grp) {
       const nx = dy / L, nz = dx / L, k = B.pos.length / 3, top = ring !== pts && bowl ? inTop : top0;
       B.pos.push(ax, base, -ay, bx, base, -by, bx, top, -by, ax, top, -ay);
       for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(wc[0] * shade, wc[1] * shade, wc[2] * shade); }
-      const wt = typ === 3 && tall && L < 14 ? wtype + 4 : wtype; // 아파트 좁은 옆벽은 창 없이
+      const wt = typ === 3 && tall && L < 14 && !fs ? wtype + 4 : wtype; // 아파트 좁은 옆벽은 창 없이(표 기반 외벽은 그대로)
       B.win.push(u, base - gavg, wt, u + L, base - gavg, wt, u + L, top - gavg, wt, u, top - gavg, wt);
       B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       u += L;
@@ -1577,8 +1577,8 @@ function aptCrownPaint(B, PT, pts, b, apt, top, wc, zx, hc) {
     }
   };
   for (let i = 0; i < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length]; wall(ax, ay, bx, by, top - 0.1, top + 1.1, 0.96); }
-  const { ends } = aptEnds(pts), newE = (apt.era === 3 || apt.era === 5) && b.h > 30, crown = newE ? 4.5 : 0;
-  const tc = (APAL[apt.era] || APAL[2]).t, tcol = tc[Math.floor(hc * 13.7 % 1 * tc.length)];
+  const { ends } = aptEnds(pts), newE = (apt.fs ? !!apt.fs.f.crown : apt.era === 3) && b.h > 30, crown = newE ? 4.5 : 0;
+  const tc = apt.fs ? apt.fs.pal.t : (APAL[apt.era] || APAL[2]).t, tcol = tc[Math.floor(hc * 13.7 % 1 * tc.length)];
   for (const e of ends) {
     if (newE) wall(e.ax, e.ay, e.bx, e.by, top + 1.0, top + crown, 1.0);
     const cx = (e.ax + e.bx) / 2, cy = (e.ay + e.by) / 2, rx = -e.ny, ry = e.nx, maxW = e.L * 0.8; // 바깥에서 볼 때 오른쪽 = 법선을 시계 방향으로 90°
@@ -5316,6 +5316,7 @@ async function boot(hotData) {
       // 3D 라벨은 캔버스에 한 번 그려 캐시하므로 글꼴이 먼저 와야 한다. 늦으면(4초) 일단 시작하고 도착하면 라벨을 다시 그린다.
       Promise.race([document.fonts.load(`700 16px ${FONT}`, '가A1'), new Promise((r) => setTimeout(r, 4000))]).catch(() => null),
       fetchBin('data/lines.bin').catch(() => null),
+      fetch('facades.json', { cache: 'no-cache' }).then((r) => r.json()).then(loadFacades).catch(() => loadFacades(null)),
     ]);
     if (!document.fonts.check(`700 16px ${FONT}`, '가')) document.fonts.load(`700 16px ${FONT}`, '가').then(() => { if (typeof refreshLabelFont === 'function') refreshLabelFont(); }).catch(() => {});
     DEM = decodeDem(demBuf); OVIMG = img;

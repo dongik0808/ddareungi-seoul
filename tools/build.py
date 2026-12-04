@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
+# 상징 건물 외벽 표(web/facades.json): 이름이 맞으면 이름 칸 끝에 스타일 key(화면이 표를 텍스처로 올려 읽는다). 아파트 연대는 그대로 둔다
+FAC_STYLES = json.loads((ROOT / 'web' / 'facades.json').read_text(encoding='utf-8'))['styles']
 D = str(ROOT / 'raw')
 OUT = str(ROOT / 'web' / 'data')
 os.makedirs(OUT, exist_ok=True)
@@ -745,6 +747,9 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         lab = ''
         if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
             lab = nm.strip()
+        if nm and kind != 1:  # 아파트가 아닌 상징 건물: 표의 match_building 이 이름에 들어 있으면 'F|key|이름'
+            _fb = next((f['key'] for f in FAC_STYLES if any(m in nm.replace(' ', '') for m in f.get('match_building', []))), None)
+            if _fb: lab = f'F|{_fb}|{nm.strip()}'
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
         if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
         elif in_apt[i] and not lab and ((a < 45 and h <= 4.5) or (nm and '경비' in nm and a < 150)): SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y, bool(nm and '경비' in nm)))
@@ -1202,9 +1207,7 @@ for g in PLAYG:
     kk = 24 if (yr and yr < 1995) else 23; add_area(g, kk); npg[kk] += 1
 log('playgrounds', dict(npg))
 # 사진(ref/) 기준 상징 단지 외벽: 연대 자리에 스타일 번호(4~). 이름(K-apt·단지 경계, 공백 뺀)에 들어 있으면
-# 4·5 는 ref 사진, 6~9 는 확대 항공사진(VWorld, 높은 동은 기울어 옆면이 보인다) 기준: 지붕 색·평면·유리/프레임 색. 셰이더 shop 자리라 9 가 끝
-ICONIC = [('나인원한남', 4), ('원베일리', 5), ('아크로서울포레스트', 6), ('갤러리아포레', 7), ('트리마제', 8), ('한남더힐', 9)]
-nera = collections.Counter(); ndong = 0
+nera = collections.Counter(); ndong = 0; nfac = collections.Counter()
 for tk, bi_, ai, gj, onm in APT_REC:
     h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]
     yr = APT_YR_ALL.get(ai, 0) if ai >= 0 else 0
@@ -1216,14 +1219,15 @@ for tk, bi_, ai, gj, onm in APT_REC:
         if m: dg = m.group(1); break
     lb = apt_label(APT_KNAME.get(ai) or (apt_names[ai] if ai >= 0 else '')) if ai >= 0 else ''
     nm_all = ((APT_KNAME.get(ai) or '') + (apt_names[ai] if ai >= 0 else '')).replace(' ', '')
-    sty_ = next((v for k_, v in ICONIC if k_ in nm_all), 0)
-    if sty_:
-        era = sty_
-        if sty_ == 4: lb = ''  # 나인원 한남: 벽에 단지 이름 없이 동번호만(사진)
-        if sty_ >= 6: lb = dg = ''  # 항공사진만으로는 벽 글씨를 확인할 수 없어 칠하지 않는다
-    tiles[tk].blds[bi_] = (h_, kb_, f'A|{era}|{dg}|{lb}', ext_)
+    fs_ = next((f for f in FAC_STYLES if any(m in nm_all for m in f.get('match', []))), None)
+    fk_ = ''
+    if fs_:
+        fk_ = fs_['key']; nfac[fk_] += 1; pt_ = fs_.get('paint') or {}
+        if not pt_.get('label', True): lb = ''
+        if not pt_.get('dong', True): dg = ''
+    tiles[tk].blds[bi_] = (h_, kb_, f'A|{era}|{dg}|{lb}|{fk_}' if fk_ else f'A|{era}|{dg}|{lb}', ext_)
     nera[era] += 1; ndong += bool(dg)
-log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong)
+log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong, 'facade styles', dict(nfac))
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
