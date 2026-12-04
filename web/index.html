@@ -613,6 +613,10 @@ const APAL = {
   3: { w: ['#f1f0ec', '#e6e7e6', '#dfe1e0', '#e9e5dd'].map(C), r: ['#8d9396', '#7f878b'].map(C), t: ['#33373c', '#3d4247'].map(C) },
   4: { w: [C('#e6e1d6')], r: [C('#86a062')], t: [C('#55524d')] }, // 나인원 한남(ref 사진): 밝은 석재 벽, 옥상 정원
   5: { w: [C('#e9eaea')], r: [C('#8d9396')], t: [C('#2f3640')] }, // 반포 원베일리(ref 사진): 흰 판 + 짙은 남색 유리
+  6: { w: [C('#9aa4ab')], r: [C('#b9bcbc')], t: [C('#33373c')] }, // 아크로서울포레스트(항공사진): 흰 세로 프레임 + 짙은 유리, 밝은 회색 옥상
+  7: { w: [C('#9aa8a6')], r: [C('#4f5b58')], t: [C('#33373c')] }, // 갤러리아포레(항공사진): 짙은 회녹색 유리 곡면 탑
+  8: { w: [C('#5c6a75')], r: [C('#8f9496')], t: [C('#33373c')] }, // 트리마제(항공사진): 짙은 유리 + 모서리 흰 프레임
+  9: { w: [C('#ded5c4')], r: [C('#9cc2c0')], t: [C('#55524d')] }, // 한남더힐(항공사진): 밝은 석재 벽, 옅은 청록 금속 지붕
 };
 const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 // 아파트 양 끝 벽(긴 축 양끝, 축에 거의 수직인 변 중 가장 긴 것): 동번호 도색·옥상 크라운 자리. pts 는 반시계
@@ -692,7 +696,24 @@ const FACADE_GLSL = `
     } else if (typ < 3.5) { // 아파트: 가게 자리(shop)가 연대 — 1 ~1989 · 2 1990~2004 · 3 2005~ · 0 모름
       float fy = fract(y / 2.9), fx = fract(u / 7.2);
       float pier = step(0.92, fx), win = step(0.32, fy) * step(fy, 0.86) * (1.0 - pier) * step(3.2, y);
-      if (shop > 4.5) { // 반포 원베일리(ref 사진): 약 24m 마다 짙은 남색 유리 커튼월 띠(가는 멀리언·층 줄)와 흰 판 + 격자 창 띠가 번갈아
+      if (shop > 8.5) { // 한남더힐(항공사진): 저층 석재 벽, 층 3.3m, 3.6m 칸 큰 창(테라스 유리), 2층 위 띠
+        float fy = fract(y / 3.3), bx = fract(u / 3.6), win = step(0.22, fy) * step(fy, 0.88) * step(0.1, bx) * step(bx, 0.9) * step(1.0, y);
+        c = mix(base, GL * 1.2, win * 0.75); c = mix(c, base * 0.88, step(0.9, fy)); wm = win; wc = vec2(floor(u / 3.6), floor(y / 3.3)); wp = 0.45;
+      } else if (shop > 7.5) { // 트리마제(항공사진): 짙은 유리 커튼월, 약 10m 마다 흰 세로 프레임 띠, 3층마다 가는 흰 줄
+        float fx = fract(u / 1.5), fy = fract(y / 3.1), fr = step(fract(u / 10.0 + seed), 0.14), hb = step(0.93, fract(y / 9.3));
+        vec3 g = mix(vec3(0.14, 0.19, 0.25), vec3(0.32, 0.40, 0.48), clamp(y / 180.0 + 0.12 * sin(u * 0.06 + seed * 5.0), 0.0, 1.0));
+        c = mix(g, vec3(0.5, 0.56, 0.6), max(step(0.95, fx), step(0.96, fy)) * 0.5 * fl); c = mix(c, vec3(0.9, 0.91, 0.91), max(fr, hb)); // 멀면 base(유리 평균색)로
+        wm = (1.0 - fr) * (1.0 - step(0.95, fx)); wc = vec2(floor(u / 3.0), floor(y / 3.1)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
+      } else if (shop > 6.5) { // 갤러리아포레(항공사진): 짙은 회녹색 유리 곡면, 층마다 은회색 띠
+        float fx = fract(u / 1.6), fy = fract(y / 3.2);
+        vec3 g = mix(base * 0.62, base * 1.15, clamp(y / 200.0 + 0.15 * sin(u * 0.04 + seed * 4.0), 0.0, 1.0));
+        c = mix(g, vec3(0.68, 0.72, 0.72), max(step(0.9, fy) * 0.8, step(0.95, fx) * 0.4 * fl));
+        wm = 1.0 - step(0.9, fy); wc = vec2(floor(u / 3.2), floor(y / 3.2)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
+      } else if (shop > 5.5) { // 아크로서울포레스트(항공사진): 1.5m 마다 흰 세로 프레임(핀) 사이 짙은 유리, 층마다 흰 줄
+        float fx = fract(u / 1.5), fy = fract(y / 3.2), fin = step(0.72, fx), slab = step(0.9, fy);
+        vec3 g = mix(vec3(0.16, 0.21, 0.27), vec3(0.36, 0.44, 0.52), clamp(y / 200.0, 0.0, 1.0));
+        c = mix(g, vec3(0.92, 0.93, 0.93), max(fin, slab) * (0.55 + 0.45 * fl)); // 멀면 base(핀·유리 평균색)로 wm = (1.0 - fin) * (1.0 - slab); wc = vec2(floor(u / 3.0), floor(y / 3.2)); wp = 0.5; wcol = vec3(1.0, 0.88, 0.7);
+      } else if (shop > 4.5) { // 반포 원베일리(ref 사진): 약 24m 마다 짙은 남색 유리 커튼월 띠(가는 멀리언·층 줄)와 흰 판 + 격자 창 띠가 번갈아
         float zone = step(fract(u / 24.0 + seed), 0.56), fy = fract(y / 3.0), fx = fract(u / 1.5), bx = fract(u / 3.0);
         vec3 navy = mix(vec3(0.13, 0.18, 0.28), vec3(0.30, 0.38, 0.50), clamp(y / 160.0 + 0.15 * sin(u * 0.05 + seed * 6.0), 0.0, 1.0));
         vec3 cw = mix(navy, vec3(0.55, 0.6, 0.66), max(step(0.94, fx), step(0.95, fy)) * 0.6 * fl);

@@ -1202,7 +1202,8 @@ for g in PLAYG:
     kk = 24 if (yr and yr < 1995) else 23; add_area(g, kk); npg[kk] += 1
 log('playgrounds', dict(npg))
 # 사진(ref/) 기준 상징 단지 외벽: 연대 자리에 스타일 번호(4~). 이름(K-apt·단지 경계, 공백 뺀)에 들어 있으면
-ICONIC = [('나인원한남', 4), ('원베일리', 5)]
+# 4·5 는 ref 사진, 6~9 는 확대 항공사진(VWorld, 높은 동은 기울어 옆면이 보인다) 기준: 지붕 색·평면·유리/프레임 색. 셰이더 shop 자리라 9 가 끝
+ICONIC = [('나인원한남', 4), ('원베일리', 5), ('아크로서울포레스트', 6), ('갤러리아포레', 7), ('트리마제', 8), ('한남더힐', 9)]
 nera = collections.Counter(); ndong = 0
 for tk, bi_, ai, gj, onm in APT_REC:
     h_, kb_, lab_, ext_ = tiles[tk].blds[bi_]
@@ -1219,6 +1220,7 @@ for tk, bi_, ai, gj, onm in APT_REC:
     if sty_:
         era = sty_
         if sty_ == 4: lb = ''  # 나인원 한남: 벽에 단지 이름 없이 동번호만(사진)
+        if sty_ >= 6: lb = dg = ''  # 항공사진만으로는 벽 글씨를 확인할 수 없어 칠하지 않는다
     tiles[tk].blds[bi_] = (h_, kb_, f'A|{era}|{dg}|{lb}', ext_)
     nera[era] += 1; ndong += bool(dg)
 log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong)
