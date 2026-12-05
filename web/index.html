@@ -1606,6 +1606,31 @@ function buildHanok(B, pts, b, base, gavg, bi) {
   // 성문(숭례문·흥인지문·광화문 등)은 높은 돌 석축 위에 문루가 앉는다
   const gate = CITY_GATES.has(b.name) || (b.name && /문$/.test(b.name) && b.h >= 14);
   const hh = gate ? Math.max(b.h, 20) : b.h;
+  if (gate) { // 옹성(성문 앞 반원 돌담: 이름이 같은 얇고 긴 고리 조각 — 장안문·화서문)은 지붕 없는 돌벽 7m + 위 평평한 면
+    let per = 0, ar = 0; for (let i = 0; i < n; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n]; per += Math.hypot(bx - ax, by - ay); ar += ax * by - bx * ay; }
+    ar = Math.abs(ar) / 2;
+    let rect = 1e18; // 가장 작은 둘레 직사각형 넓이: 옹성 고리는 넓이의 2.5배 넘게 빈다(문루는 거의 직사각형 1.0, 흥인지문처럼 문루+옹성 한 조각 1.9는 그대로)
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], L = Math.hypot(bx - ax, by - ay); if (L < 0.5) continue;
+      const ux = (bx - ax) / L, uy = (by - ay) / L; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const [x, y] of pts) { const u = x * ux + y * uy, v = -x * uy + y * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      rect = Math.min(rect, (u1 - u0) * (v1 - v0));
+    }
+    if (per > 60 && 2 * ar / per < 9 && rect > 2.5 * ar) {
+      const top = gavg + 7, st = HANOK.stone;
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
+        const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
+        B.pos.push(ax, base, -ay, bx, base, -by, bx, top, -by, ax, top, -ay);
+        for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(...st); B.win.push(0, 0, zx); }
+        B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      }
+      const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []), k0 = B.pos.length / 3;
+      for (const [x, y] of pts) { B.pos.push(x, top, -y); B.nor.push(0, 1, 0); B.col.push(...[...st].map((v) => v * 0.92)); B.win.push(0, 0, zx); }
+      for (const [i0, i1, i2] of tris) B.idx.push(k0 + i0, k0 + i2, k0 + i1);
+      return top;
+    }
+  }
   const plinth = gavg + (gate ? hh * 0.4 : 0.7), wallTop = plinth + Math.max(2.4, (gate ? hh * 0.6 : hh) * 0.36), roofTop = Math.max(gavg + hh, wallTop + 2);
   const P = (x, h, y) => [x, h, -y];
   const tri = (a, c, d, col, down) => { // 법선을 계산해 위(또는 아래)를 보게
