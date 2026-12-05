@@ -1883,6 +1883,58 @@ function buildPlanes(t, grp) {
   for (const m of [mb, ma, mg]) { m.computeBoundingSphere(); grp.add(m); }
   t.inst = (t.inst || []).concat([mb, ma, mg]);
 }
+// 송전탑(점 23, 이름 = 높이 m, 값 = 선로 방향°×100)·전선(선 8: 구간 두 점, 폭값 = 높이×10 + 10000 시작 탑 아님 + 20000 끝 탑 아님).
+// 높이 1 기준 격자 철탑: 네 다리가 0.62 까지 좁아지고 위 기둥, 양쪽 팔 3단(2회선 6가닥) + 꼭대기 가공지선. 팔은 선로에 직각(모형 z 축)
+const PYLON = (() => {
+  const gs = [], up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), m = new THREE.Matrix4();
+  const seg = (a, b, th) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(); if (L < 1e-6) return;
+    const g = new THREE.BoxGeometry(th, L, th); q.setFromUnitVectors(up, d.normalize()); m.compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)); g.applyMatrix4(m); gs.push(g.toNonIndexed());
+  };
+  const hw = (y) => (y <= 0.62 ? 0.1 - (0.1 - 0.032) * y / 0.62 : 0.032 - 0.012 * (y - 0.62) / 0.38);
+  const lv = [0, 0.12, 0.25, 0.38, 0.5, 0.62, 0.74, 0.86, 0.97];
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) for (let i = 0; i < lv.length - 1; i++) seg([sx * hw(lv[i]), lv[i], sz * hw(lv[i])], [sx * hw(lv[i + 1]), lv[i + 1], sz * hw(lv[i + 1])], 0.012);
+  for (let i = 1; i < lv.length; i++) { const y = lv[i], w = hw(y); for (const [a, b] of [[[w, y, w], [w, y, -w]], [[-w, y, w], [-w, y, -w]], [[w, y, w], [-w, y, w]], [[w, y, -w], [-w, y, -w]]]) seg(a, b, 0.006); }
+  for (let i = 0; i < lv.length - 1; i++) { const y0 = lv[i], y1 = lv[i + 1], w0 = hw(y0), w1 = hw(y1);
+    for (const s of [1, -1]) { seg([s * w0, y0, w0], [s * w1, y1, -w1], 0.005); seg([s * w0, y0, -w0], [s * w1, y1, w1], 0.005); seg([w0, y0, s * w0], [-w1, y1, s * w1], 0.005); seg([-w0, y0, s * w0], [w1, y1, s * w1], 0.005); } }
+  const ARMS = [[0.62, 0.17], [0.74, 0.15], [0.86, 0.13]];
+  for (const [y, L] of ARMS) for (const s of [1, -1]) { seg([0.028, y, s * 0.03], [0.004, y, s * L], 0.01); seg([-0.028, y, s * 0.03], [-0.004, y, s * L], 0.01); seg([0, y + 0.035, s * 0.03], [0, y, s * L], 0.006); }
+  seg([0, 0.97, -0.07], [0, 0.97, 0.07], 0.008); seg([0, 0.97, 0], [0, 1.0, 0], 0.01);
+  let n = 0; for (const g of gs) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const g of gs) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  // 전선이 걸리는 자리(높이 1 기준): 팔 끝에서 애자만큼 아래 [y, 옆], 가공지선 [0.97, ±0.07]
+  const WIRES = ARMS.flatMap(([y, L]) => [[y - 0.045, L - 0.01], [y - 0.045, -(L - 0.01)]]).concat([[0.97, 0.07], [0.97, -0.07]]);
+  return { geo, mat: new THREE.MeshLambertMaterial({ color: 0x9aa1a7 }), wire: new THREE.LineBasicMaterial({ color: 0x3f454b }), WIRES };
+})();
+function buildPower(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 23), ls = t.data.lines.filter((l) => l.kind === 8);
+  if (ps.length) {
+    const im = new THREE.InstancedMesh(PYLON.geo, PYLON.mat, ps.length); im.castShadow = true;
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    ps.forEach((p, i) => { const h = +p.name || 45; q.setFromAxisAngle(up, p.h / 100 * Math.PI / 180); mtx.compose(pv.set(p.x, H(ox + p.x, oy + p.y) - 0.3, -p.y), q, sc.set(h, h, h)); im.setMatrixAt(i, mtx); });
+    im.computeBoundingSphere(); grp.add(im); t.inst = (t.inst || []).concat([im]);
+  }
+  if (ls.length) {
+    const v = [], NS = 14;
+    for (const l of ls) {
+      const code = Math.round(l.w * 10), h = code % 10000 / 10, a0 = !(Math.floor(code / 10000) & 1), b0 = !(Math.floor(code / 10000) & 2);
+      const [x0, y0, x1, y1] = l.p, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) continue;
+      const nx = dy / L, ny = -dx / L, g0 = H(ox + x0, oy + y0), g1 = H(ox + x1, oy + y1), sag = Math.min(14, 0.028 * L);
+      for (const [wy, wz] of PYLON.WIRES) {
+        const za = a0 ? g0 + wy * h : g0 + 14 * wy / 0.86, zb = b0 ? g1 + wy * h : g1 + 14 * wy / 0.86, oa = a0 ? wz * h : wz * 30, ob = b0 ? wz * h : wz * 30;
+        let px = x0 + nx * oa, py = y0 + ny * oa, pz = za;
+        for (let k = 1; k <= NS; k++) {
+          const f = k / NS, o_ = oa + (ob - oa) * f, qx = x0 + dx * f + nx * o_, qy = y0 + dy * f + ny * o_, qz = za + (zb - za) * f - 4 * sag * f * (1 - f) * (wy > 0.9 ? 0.85 : 1);
+          v.push(px, pz, -py, qx, qz, -qy); px = qx; py = qy; pz = qz;
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    grp.add(new THREE.LineSegments(g, PYLON.wire));
+  }
+}
 // 한강 다리 상부 구조(항공사진 aerial_ref 로 위치·길이를 잰 것만. 높이(rise)는 경간 비율로 잡은 근사): 아치 'arch'(두 줄 갈비 + 행어 + 위 가로대),
 // 연속 아치 'series'(한강대교: 쌍둥이 다리마다 6개), 왕관 주탑 'crown'(올림픽대교 88m), 기운 주탑 'mast'(월드컵대교 100m). [이름, 종류, A, B, 높이, 반폭, 색, 옵션]
 // 상판 높이는 그 자리 길(roadAt, 높은 쪽)에서 읽는다. 성산·동작·행주는 사진으로 구조가 분명치 않아 넣지 않았다
@@ -2033,7 +2085,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp); buildAptExtras(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildBridgeStructs(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildBridgeStructs(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
@@ -3487,7 +3539,7 @@ const NPC_CAR_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W
 const NPC_BUS_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
 const matNpc = new THREE.MeshLambertMaterial({ vertexColors: true });
-SHARED_GEO.add(NPC_CAR_GEO);
+SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
 // ------------------------------------------------------------------ 단지 부대시설: 놀이터 기구(면 23 고무 포장 = 새 단지·공원 복합 놀이대, 24 모래 = 옛 단지 철제 기구) · 지상주차 차(선 kind 4)
 const matPlay = new THREE.MeshLambertMaterial({ vertexColors: true });
 const PLAY_COL = { red: [0.80, 0.25, 0.20], blue: [0.20, 0.42, 0.75], yel: [0.95, 0.75, 0.20], grn: [0.30, 0.62, 0.36], org: [0.93, 0.50, 0.18], wood: [0.62, 0.45, 0.30],

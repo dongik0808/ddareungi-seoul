@@ -1600,6 +1600,33 @@ for hg in HANGARS:
 log('airport aprons', len(aprons), 'runways', nrw, 'taxiways', ntw, 'apron taxilanes', nlane, 'hangars', len(HANGARS), 'planes', nplane)
 del g_ap, c_ap
 
+# ---------------------------------------------------------------- 송전선(Overture infra power_line, OSM voltage): 송전탑(점 23)·전선 구간(선 8)
+# 예전엔 하나도 안 그렸다. OSM 송전선의 꼭짓점은 송전탑이다: 가운데 꼭짓점은 모두 탑, 끝 꼭짓점은 power_tower 점이 6m 안에 있을 때만 탑(아니면 변전소 철구, 14m).
+# 탑 높이는 전압 기준 근사(154kV 45m, 345kV 65m, 둘 다 70m, 모름 40m). 점 23: 이름 = 높이 m, 값 = 선로 방향(도)×100(두 구간 방향의 가운데).
+# 선 8: 구간 하나(두 점, 시작 꼭짓점 타일), 폭값 = 높이×10 + 10000(시작이 탑 아님) + 20000(끝이 탑 아님)
+g_pw, r_pw = load('infra', ['geometry', 'class', 'source_tags'])
+_tw = [g for g, r in zip(g_pw, r_pw) if r['class'] == 'power_tower' and g is not None and g.geom_type == 'Point']
+_twt = STRtree(_tw) if _tw else None
+def _is_tw(x, y): return _twt is not None and len(_twt.query(shapely.Point(x, y).buffer(6))) > 0
+def _in_ext(x, y): return XMIN <= x < XMAX and YMIN <= y < YMAX
+npt = nspan = 0
+for g, r in zip(g_pw, r_pw):
+    if r['class'] != 'power_line' or g is None or g.geom_type != 'LineString': continue
+    v = str(dict(r['source_tags'] or []).get('voltage') or '')
+    H_ = 70 if ('345' in v and '154' in v) else 65 if '345' in v else 45 if '154' in v else 40
+    c = np.asarray(g.coords)[:, :2]
+    if len(c) < 2: continue
+    tw = [0 < k < len(c) - 1 or _is_tw(*c[k]) for k in range(len(c))]
+    for k in range(len(c)):
+        x, y = c[k]
+        if tw[k] and _in_ext(x, y):
+            d0 = c[min(k + 1, len(c) - 1)] - c[max(k - 1, 0)]; a = math.degrees(math.atan2(d0[1], d0[0])) % 360
+            tiles[tkey(x, y)].pts.append((23, str(H_), float(x), float(y), int(a * 100))); npt += 1
+        if k < len(c) - 1 and _in_ext(x, y) and math.dist(c[k], c[k + 1]) < 1500:
+            tiles[tkey(x, y)].lines.append((8, H_ * 10 + (0 if tw[k] else 10000) + (0 if tw[k + 1] else 20000), np.array([c[k], c[k + 1]]))); nspan += 1
+log('power towers', npt, 'spans', nspan, 'osm tower points', len(_tw))
+del g_pw, r_pw, _tw, _twt
+
 # ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)
 # 모든 높이 보정이 끝난 뒤 한 점(0.1m 격자, 화면 길 그래프와 같은 키)에 모인 길 끝 높이가 다르면 NPC 차가 점프하고 길이 계단이 됐다
 _items, _ref = [], []
