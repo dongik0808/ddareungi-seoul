@@ -1518,6 +1518,23 @@ with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
     f.write(json.dumps(search, ensure_ascii=False, separators=(',', ':')).encode())
 log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
 
+# ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)
+# 모든 높이 보정이 끝난 뒤 한 점(0.1m 격자, 화면 길 그래프와 같은 키)에 모인 길 끝 높이가 다르면 NPC 차가 점프하고 길이 계단이 됐다
+_items, _ref = [], []
+for _tk, _t in tiles.items():
+    for _k, (cls, fl, nm, pts, z) in enumerate(_t.roads):
+        P2 = np.asarray(pts)[:, :2]
+        _items.append([P2, None if z is None else np.asarray(z, dtype=float), fl, cls,
+                       (round(P2[0][0] * 10), round(P2[0][1] * 10)), (round(P2[-1][0] * 10), round(P2[-1][1] * 10))]); _ref.append((_tk, _k))
+road_z.unify_nodes(_items, H, log)
+for it, (_tk, _k) in zip(_items, _ref):
+    cls, fl, nm, pts, z = tiles[_tk].roads[_k]
+    pts = np.asarray(pts)
+    if len(it[0]) != len(pts) or not np.array_equal(it[0], pts[:, :2]):
+        pts = it[0] if pts.shape[1] == 2 else np.column_stack([it[0], np.zeros(len(it[0]))])
+    tiles[_tk].roads[_k] = (cls, fl, nm, pts, it[1] if z is not None else None)
+del _items, _ref
+
 # ---------------------------------------------------------------- encode packs
 def enc_pts(buf, pts, ox, oy, z=None):  # pts 에 셋째 열(점별 넓힘)이 있으면 같이 걸러 넷째 값으로 돌려준다
     ex = pts[:, 2] if pts.shape[1] > 2 else None; pts = pts[:, :2]
@@ -1609,7 +1626,7 @@ log('packs', len(packs), 'total bytes', total)
 meta = {'lat0': LAT0, 'lon0': LON0, 'kx': KX, 'ky': KY, 'ts': TS, 'pack': PACK,
         'xmin': XMIN, 'xmax': XMAX, 'ymin': YMIN, 'ymax': YMAX, 'packs': index,
         'source': 'Overture Maps Foundation release 2026-11-18.0 (OpenStreetMap contributors, ODbL et al.); terrain: AWS Terrain Tiles (Mapzen terrarium); 행정동 경계: 통계청 SGIS(KOGL Type 1) via github.com/vuski/admdongkor (CC BY 4.0)'}
-json.dump(meta, open(f'{OUT}/meta.json', 'w'), ensure_ascii=False)
+json.dump(meta, open(f'{OUT}/meta.json', 'w', encoding='utf-8'), ensure_ascii=False)
 
 # ---------------------------------------------------------------- overview map
 MPP = 10

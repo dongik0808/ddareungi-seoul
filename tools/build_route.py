@@ -91,6 +91,16 @@ def run(ns):
             edges.append([ia, ib, cls, fl, pts])
     del geoms, rows
     log('route raw nodes', len(nodes), 'edges', len(edges))
+    # 길 끝 높이 마지막 맞추기(build.py 타일과 같은 규칙, road_z.unify_nodes) — 뗀 끝은 새 노드
+    _items = [[e[4][:, :2], (None if np.isnan(e[4][:, 2]).all() else e[4][:, 2].astype(float)), e[3], e[2], e[0], e[1]] for e in edges]
+    ns['road_z'].unify_nodes(_items, H, log)
+    for e, it in zip(edges, _items):
+        for k, col in ((4, 0), (5, 1)):
+            if it[k] is None:
+                x, y = it[0][0] if col == 0 else it[0][-1]; it[k] = len(nodes); nodes.append((x, y))
+        e[0], e[1] = it[4], it[5]
+        e[4] = np.column_stack([it[0], it[1] if it[1] is not None else np.full(len(it[0]), np.nan)])
+    del _items
 
     # 가지 없는 중간 연결점(차수 2, 양쪽 간선 속성 같고 일방통행 방향이 이어짐)은 합친다
     inc = collections.defaultdict(list)

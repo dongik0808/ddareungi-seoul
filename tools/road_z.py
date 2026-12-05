@@ -23,6 +23,7 @@ K_PED = 0.45      # 보행 육교 계단 경사
 PED = ('footway', 'path', 'steps', 'pedestrian', 'bridleway')
 LV = 6.5          # 층 높이(m)
 TUN_CLEAR = 7.5   # 터널 지붕 위 흙 두께 포함 깊이(m)
+REQ = 5.5         # 위아래로 가로지르는 두 길의 최소 높이 차(차 높이 4.5m + 상판 1m)
 TUN_K = 0.07      # 터널 입구 경사
 TUN_G = 0.08      # 터널 안 최대 경사
 G_HW, G_RD, G_MINOR = 0.05, 0.08, 0.14  # 터널 진입로 최대 경사(고속·간선 / 주·보조간선 / 그 밖 골목·산길 — 실제로 가팔라서 8% 로 깎으면 산길이 30m 넘게 파였다)
@@ -183,6 +184,24 @@ def compute(load, H, log):
             if T[i] <= 0: continue
             w = P_nb[i] if P_na[i] == v else P_na[i]; lim = O[v] + KS[P_seg[i]] * P_L[i]
             if lim < O[w] - 1e-6: O[w] = lim; heapq.heappush(hq, (lim, w))
+    # 고가가 땅 위 길을 넘는 점에서 REQ 이상: 그 점까지 램프 경사로 오를 수 있게 양 끝 높이에 하한을 둔다(끝이 고가끼리거나 땅 위 길 한 갈래로만 이어질 때 —
+    # 교차로에 닿는 끝은 교차로를 띄울 수 없어 그대로). 예전엔 층 높이만 보고 램프 끝 쪽에서 아래 길을 0~4m 로 지났다
+    nfloor = 0
+    for i in np.where(T > 0)[0]:
+        gi = pgeom(i); Li = gi.length
+        if Li < 4: continue
+        for k in tree.query(gi, predicate='crosses'):
+            s2 = seg_ids[k]
+            if s2 == P_seg[i]: continue
+            inter = gi.intersection(geoms[s2])
+            for pt in ([inter] if inter.geom_type == 'Point' else [p for p in getattr(inter, 'geoms', []) if p.geom_type == 'Point']):
+                f = geoms[s2].project(pt) / seg_len[s2]
+                j = next((j for j in pieces_of[s2] if P_a[j] <= f <= P_b[j]), None)
+                if j is None or T[j] > 0 or P_tun[j] or rows[P_seg[j]]['class'] in PED: continue
+                sl0 = gi.project(pt); kk = KS[P_seg[i]]
+                for v, need in ((P_na[i], REQ - kk * sl0), (P_nb[i], REQ - kk * (Li - sl0))):
+                    if need > O[v] + 0.05 and (all(T[e] > 0 for e in inc[v]) or ground_cont(v)): O[v] = need; nfloor += 1
+    log('road_z elevated clearance floors', nfloor)
     q = collections.deque(v for v in range(NN) if O[v] > 0)
     while q:
         v = q.popleft()
@@ -270,6 +289,24 @@ def compute(load, H, log):
             paths.append(path)
         hv = float(H(*nxy(v)))
         if zp < hv - 1.0: ZP[v] = zp
+    # 입구 근처를 땅 위 길이 가로지르면 그 아래 REQ 이상 깊어야 한다. 예전엔 입구에서야 7% 로 내려가기 시작해 바로 위 길과 0~2m 로 겹쳤다(지하차도 1,800곳).
+    # 실제 지하차도는 입구 앞 진입로부터 파 내려간다 → 입구 높이 상한을 '가로지르는 길 - REQ' 로(아래 진입로 깎기가 경사로를 만든다)
+    nreq = 0
+    for i, (d0, Lc, z0, z1, fwd, p0, p1, sa, sb) in TZ.items():
+        if z0 is None or sa < 0: continue
+        gi = pgeom(i); Li = gi.length
+        for k in tree.query(gi, predicate='crosses'):
+            s2 = seg_ids[k]
+            if s2 == P_seg[i]: continue
+            inter = gi.intersection(geoms[s2])
+            for pt in ([inter] if inter.geom_type == 'Point' else [p for p in getattr(inter, 'geoms', []) if p.geom_type == 'Point']):
+                f = geoms[s2].project(pt) / seg_len[s2]
+                j = next((j for j in pieces_of[s2] if P_a[j] <= f <= P_b[j]), None)
+                if j is None or P_tun[j] or T[j] > 0 or rows[P_seg[j]]['class'] in PED: continue
+                sl = gi.project(pt); sc = d0 + (sl if fwd else Li - sl); zr = float(H(pt.x, pt.y)) - REQ
+                for v, isp, dd in ((sa, p0, sc), (sb, p1, Lc - sc)):
+                    if isp and v in portals and dd < TUN_CLEAR / TUN_K and zr < ZP.get(v, float(H(*nxy(v)))) - 0.05: ZP[v] = zr; nreq += 1
+    log('road_z tunnel portals lowered for crossings', nreq)
     # 입구 높이 상한(cap)을 한꺼번에 퍼뜨린다. 땅 위 길로는 '상한 + 경사×거리'(그 선이 땅보다 높아지면 멈춤, 입구에서 APR_MAX×1.5 까지),
     # 터널 사슬로는 '반대쪽 끝 + 경사×사슬 길이'. 예전엔 입구마다 따로 정해서
     #  ① 28m 짜리 짧은 터널 양 끝이 50m·79m 로 달라 안이 105% 경사가 됐고(제3경인 고가)
@@ -311,7 +348,7 @@ def compute(load, H, log):
 
     # ---- segment 별 표본
     out = {}
-    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0 or i in APR)
+    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0 or i in APR); nsm = 0
     for s in touched:
         g = geoms[s]; L = seg_len[s]
         ds = np.unique(np.concatenate([np.arange(0, L, STEP), [L], [P_a[i] * L for i in pieces_of[s]]]))
@@ -365,8 +402,11 @@ def compute(load, H, log):
                 z[k:e + 1] = np.minimum(np.maximum(z[k:e + 1], A), np.maximum(hg[k:e + 1], z0r))  # 입구에서 경사 8% 로 내려가는 선 아래로는 안 깎는다
                 k = e + 1
             off = z - hg
+        if len(ds) > 2:
+            zs_ = _limit_grade(ds, z)
+            if zs_ is not None: z = zs_; off = z - hg; nsm += 1
         out[s] = (ds, z, off, tflag)
-    log('road_z profiles', len(out), 'tunnel pieces', len(tun))
+    log('road_z profiles', len(out), 'tunnel pieces', len(tun), 'cliffs smoothed', nsm)
     # 땅 위(다리·고가·터널 아닌) 길이 붙는 연결점 좌표(0.5m 격자). build.py deck_profile 이 이 점에서 상판을 길 높이에 묶는다
     global GROUND_NODES
     GROUND_NODES = set()
@@ -376,6 +416,19 @@ def compute(load, H, log):
     log('road_z ground junctions', len(GROUND_NODES))
     compute.debug = dict(ZP=ZP, APR=APR, portals=portals, nxy=nxy, inc=inc, tset=tset, TZ=TZ, P_L=P_L, P_seg=P_seg, P_na=P_na, P_nb=P_nb, HW=HW, T=T, O=O, P_a=P_a, P_b=P_b, P_br=P_br, P_lev=P_lev)
     return out
+
+
+def _limit_grade(ds, z, g=0.10, thresh=0.25):
+    """구간 프로필 안의 절벽(경사 thresh 초과) 펴기. 같은 구간에서 고가 조각과 터널 진입로 조각이 맞붙으면 경계 표본을 나중 조각이 덮어써
+    고가 끝 12m 안에서 15m 가 떨어졌다(서해안·제2경인 램프). 경사 g 로 오를 수 있는 위 한계(up)·내려갈 수 있는 아래 한계(lo) 가운데로 3번 당긴다.
+    절벽이 없으면 None"""
+    dd = np.diff(ds)
+    if not (np.abs(np.diff(z)) > thresh * np.maximum(dd, 0.5)).any() or len(ds) > 1500: return None
+    z = z.copy(); D = np.abs(ds[:, None] - ds[None, :])
+    for _ in range(3):
+        up = (z[None, :] + g * D).min(axis=1); lo = (z[None, :] - g * D).max(axis=1)
+        z = (np.minimum(z, up) + np.maximum(z, lo)) / 2
+    return z
 
 
 def piece_z(prof, seg_L, a, pts, step=15.0):
@@ -388,3 +441,81 @@ def piece_z(prof, seg_L, a, pts, step=15.0):
     P = np.array(out)
     d = a * seg_L + np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
     return P, np.interp(d, ds, z), np.interp(d, ds, off), np.interp(d, ds, tf.astype(float)) > 0.5
+
+
+def _unify_pass(items, H, back, do_detach):
+    """마지막 높이 맞추기(타일 길·길찾기 간선 공용). 모든 보정(deck_profile·PAIR_FIX 등)이 끝난 뒤 한 점에 모인 길 끝 높이가 다르면 차가 점프한다.
+    items: [pts(N×2), z(N) 또는 None(= 지형 H), fl, cls, ka, kb] 리스트(제자리에서 고침). ka·kb 는 양 끝 노드 키.
+    ① 터널·고가 한가운데(같은 높이로 이어지는 z 길 둘 이상이 땅에서 3m 넘게 떨어짐)에 붙은 땅 위 길(z 없음)은 끝을 back m 물려 떼어 낸다
+       — 원본에서 산길·옆 차로가 터널 중간 connector 에 붙어 있어 36m 단차가 났다(두밀로·아차산로 지하차도). 뗀 끝은 키가 바뀐다(ka/kb = None → 호출 쪽이 새 키)
+    ② 그 밖에 높이가 다른 끝은 한 높이로: 땅 위 길이 있으면 땅(H), 없으면 가운데 값. 바뀐 양은 경사(차도 6%·터널 8%·보행 20%)로 길을 따라 줄여 가며,
+       갈래 없이(차수 2) 이어지는 다음 조각으로도 넘긴다.  돌려주는 값: (뗀 끝 수, 맞춘 끝 수)"""
+    ends = collections.defaultdict(list)
+    for i, it in enumerate(items):
+        if it[3] >= 20 or len(it[0]) < 2: continue
+        if it[4] is not None: ends[it[4]].append((i, 0))
+        if it[5] is not None: ends[it[5]].append((i, 1))
+    def zend(i, e):
+        it = items[i]; k = 0 if e == 0 else -1
+        return float(it[1][k]) if it[1] is not None else float(H(*it[0][k]))
+    def is_ground(i, e):
+        it = items[i]
+        if it[1] is None: return True
+        k = 0 if e == 0 else -1
+        return (it[2] & 3) == 0 and abs(float(it[1][k]) - float(H(*it[0][k]))) < 0.5
+    deltas, detach = [], []
+    for key, L in ends.items():
+        if len(L) < 2: continue
+        it0 = items[L[0][0]]; x, y = it0[0][0 if L[0][1] == 0 else -1]; h = float(H(x, y))
+        G = [(i, e) for i, e in L if is_ground(i, e)]; S = [(i, e, zend(i, e)) for i, e in L if not is_ground(i, e)]
+        if not S: continue
+        deep = [s for s in S if abs(s[2] - h) > 3]
+        if do_detach and G and len(deep) >= 2 and max(s[2] for s in deep) - min(s[2] for s in deep) < 2.0:
+            detach += G; S = deep; G = []
+        zs = sorted(s[2] for s in S); m = len(zs)
+        target = h if G else (zs[m // 2] if m % 2 else (zs[m // 2 - 1] + zs[m // 2]) / 2)
+        for i, e, z in S:
+            if abs(z - target) > 0.3: deltas.append((i, e, target - z))
+    # 바뀐 양을 길 따라 줄여 가며 더한다
+    nmove = 0
+    for i, e, d in deltas:
+        hops = 0
+        while abs(d) > 0.05 and hops < 40:
+            it = items[i]
+            if it[1] is None: break
+            g = 0.2 if it[3] >= 10 else 0.08 if (it[2] & 2) else 0.06
+            P = it[0]; s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); Lk = s[-1]
+            if e == 1: s = Lk - s
+            Lt = abs(d) / g
+            z = np.asarray(it[1], dtype=float).copy(); z += d * np.clip(1 - s / Lt, 0, 1); it[1] = z; nmove += hops == 0
+            if Lk >= Lt: break
+            d = d * (1 - Lk / Lt)  # 이 조각 반대쪽 끝에 남은 양 → 갈래 없이 이어지면 다음 조각으로
+            k2 = it[5] if e == 0 else it[4]; nx = [(j, f) for j, f in ends.get(k2, []) if j != i]
+            if len(nx) != 1: break
+            i, e = nx[0]; hops += 1
+    for i, e in detach:
+        it = items[i]; P = it[0]
+        seg = np.hypot(*np.diff(P, axis=0).T); Lk = seg.sum()
+        if Lk < 0.3: continue
+        back = min(back, Lk * 0.3)  # 타일 경계에서 잘린 짧은 조각도 뗀다
+        ls = shapely.LineString(P); q = ls.interpolate(back if e == 0 else Lk - back)
+        if e == 0:
+            k = int(np.searchsorted(np.cumsum(seg), back)); it[0] = np.vstack([[q.x, q.y], P[k + 1:]])
+            if it[1] is not None: it[1] = np.concatenate([[np.interp(back, np.concatenate([[0], np.cumsum(seg)]), it[1])], np.asarray(it[1])[k + 1:]])
+            it[4] = None
+        else:
+            cs = np.concatenate([[0], np.cumsum(seg)]); k = int(np.searchsorted(cs, Lk - back)) - 1
+            it[0] = np.vstack([P[:k + 1], [[q.x, q.y]]])
+            if it[1] is not None: it[1] = np.concatenate([np.asarray(it[1])[:k + 1], [np.interp(Lk - back, cs, it[1])]])
+            it[5] = None
+    return len(detach), nmove
+
+
+def unify_nodes(items, H, log=print, back=0.8):
+    """마지막 높이 맞추기(타일 길·길찾기 간선 공용) — 설명은 _unify_pass. 짧은 조각에서 양 끝 맞춤이 겹치면 한 번에 안 맞아 4번까지 되풀이한다"""
+    nd, nm = _unify_pass(items, H, back, True); tot = nm
+    for _ in range(3):
+        _, nm = _unify_pass(items, H, back, False); tot += nm
+        if not nm: break
+    log('unify_nodes detached', nd, 'moved ends', tot, 'left after last pass', nm)
+    return nd, tot
