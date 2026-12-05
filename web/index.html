@@ -592,6 +592,7 @@ const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#6062
   11: '#bdae9f', 12: '#a69878', 13: '#b86a52', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
 const RLIFT = { 1: .44, 2: .41, 3: .38, 4: .35, 5: .32, 6: .29, 7: .28, 8: .27, 9: .24, 10: .22, 11: .2, 12: .18, 13: .23, 14: .19, 15: .17, 20: .3, 21: .3, 22: .3 };
 const RCOL = {}; for (const k in RHEX) RCOL[k] = C(RHEX[k]);
+const HANBIKE_COL = C('#66696d'); // 한강 자전거길 회색 아스팔트
 const CLS_NAME = { 1: '고속도로', 2: '도시고속도로', 3: '주간선도로', 4: '보조간선도로', 5: '집산도로', 6: '이면도로', 7: '소로', 8: '생활도로', 9: '진입로', 10: '보행자 거리', 11: '보도', 12: '산책로', 13: '자전거도로', 14: '계단', 15: '비포장길', 20: '철도', 21: '철도', 22: '철도' };
 const BPAL = {
   1: { w: ['#ebe7de', '#e5e1d7', '#f0ede6', '#e2dccf', '#e8e4dc'], r: ['#a3a8aa', '#8f9a92'] },
@@ -1248,7 +1249,8 @@ function toGeo(B, normals = true) {
 // 길 폭: 종류별 RW, 일방 큰길은 72%. 잠수교는 지도 데이터에 폭 2.6m 선 하나뿐이라 공개 제원(폭 18m)으로
 const ROAD_W_NAME = { '잠수교': 18 };
 // 양방향 고속·간선(cls 1~2)을 한 줄로 그린 길(성산대교 서부간선로, 수원문산고속도로)은 두 방향 폭(×1.6)
-const roadW = (r) => ROAD_W_NAME[r.name] || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : r.cls <= 2 ? 1.6 : 1);
+const HANBIKE = (r) => r.cls === 13 && r.name && r.name.includes('한강') && r.name.includes('자전거'); // 한강 자전거길(build: 물가 120m 안 이름)
+const roadW = (r) => ROAD_W_NAME[r.name] || (HANBIKE(r) ? 4 : 0) || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : r.cls <= 2 ? 1.6 : 1);
 const YELLOW = C('#e9b52c'), WHITE = C('#eeeeea'), BRIDGE_EDGE = C('#a9a69e');
 
 function buildRoads(t, grp) {
@@ -1284,7 +1286,9 @@ function buildRoads(t, grp) {
     const lift = (bridge ? 0.05 : 0) + RLIFT[cls];
     // 가장자리: 왼쪽 eL(i), 오른쪽 eR(i) (한강 다리는 가운데 쪽으로 넓힌 만큼, 나머지는 ±w/2)
     const E = R.E, eL = E ? (i) => w / 2 + Math.max(0, E[i]) : () => w / 2, eR = E ? (i) => -w / 2 + Math.min(0, E[i]) : () => -w / 2;
-    if (E) stripLR(B, R, eL, eR, lift, RCOL[cls] || RCOL[9], ox, oy); else emitStrip(B, R, 0, w, lift, RCOL[cls] || RCOL[9], false, ox, oy);
+    const hb = HANBIKE(r), rc = hb ? HANBIKE_COL : RCOL[cls] || RCOL[9];
+    if (E) stripLR(B, R, eL, eR, lift, rc, ox, oy); else emitStrip(B, R, 0, w, lift, rc, false, ox, oy);
+    if (hb) { emitStrip(M, R, 0, 0.12, lift + 0.03, YELLOW, true, ox, oy); for (const sd of [1, -1]) emitStrip(M, R, sd * (w / 2 - 0.2), 0.1, lift + 0.03, WHITE, false, ox, oy); }
     if (cls >= 20) { emitStrip(M, R, 0.72, 0.12, lift + 0.05, C('#9a9a9a'), false, ox, oy); emitStrip(M, R, -0.72, 0.12, lift + 0.05, C('#9a9a9a'), false, ox, oy); }
     const ml = lift + 0.04;
     if (cls <= 5 && cls >= 1 && !(r.fl & 16)) {

@@ -1307,6 +1307,9 @@ log('apt buildings', len(APT_REC), 'era', dict(nera), 'with dong number', ndong,
 
 g_w, r_w = load('water', ['geometry', 'subtype', 'class', 'names'])
 WL = {'stream': 30, 'river': 80, 'canal': 60, 'drain': 30, 'ditch': 20}
+# 물길 중심선은 물 면(5,000m² 넘는 강·호수) 밖 구간만: 한강 한가운데 중심선이 물 위에 밝은 띠로 한 번 더 칠해졌다(반포)
+_wpu = shapely.union_all([g for g in g_w if g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 5000]).buffer(-3)
+shapely.prepare(_wpu)
 for g, r in zip(g_w, r_w):
     if g is None: continue
     if g.geom_type in ('Polygon', 'MultiPolygon'):
@@ -1314,7 +1317,8 @@ for g, r in zip(g_w, r_w):
         add_area(g, 1)
     elif g.geom_type in ('LineString', 'MultiLineString'):
         wdm = WL.get(r['class'], 25)
-        ls = [g] if g.geom_type == 'LineString' else list(g.geoms)
+        if _wpu.intersects(g): g = g.difference(_wpu)
+        ls = [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'LineString' and q.length > 1]
         for l in ls:
             l = shapely.segmentize(l, 150)
             pts = np.asarray(l.coords)[:, :2]
@@ -1548,6 +1552,16 @@ with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
     f.write(json.dumps(search, ensure_ascii=False, separators=(',', ':')).encode())
 log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
 
+# ---------------------------------------------------------------- 한강 자전거길: 한강 물가 120m 안 자전거길(13)에 이름이 없으면 '한강 자전거길'.
+# 화면은 이름에 '한강'·'자전거'가 든 13 을 시내 붉은 자전거길과 달리 회색 아스팔트 4m + 노란 가운데 점선 + 흰 가장자리선으로 그린다(항공사진: 한강북자전거길 마포 구간)
+_hw120 = HAN_W.buffer(120); shapely.prepare(_hw120); nhb = 0
+for t in tiles.values():
+    for k, (cls, fl, nm, pts, z) in enumerate(t.roads):
+        if cls == 13 and not nm and len(pts) >= 2 and _hw120.contains(shapely.Point(pts[len(pts) // 2])):
+            t.roads[k] = (cls, fl, '한강 자전거길', pts, z); nhb += 1
+log('han bike paths named', nhb)
+del _hw120
+
 # ---------------------------------------------------------------- 공항: Overture infra 의 계류장(면 25)·활주로(선 5)·유도로(선 6)·여객기(점 22)
 # 예전엔 하나도 안 그려 김포공항이 허허벌판이었다. 여객기는 탑승구(airport_gate) 앞 계류장 쪽(코가 터미널 쪽)과 격납고 앞(코가 문 쪽)에 세운다.
 # 점 22: 이름 '길이m|도색번호', 값 = 기수 방향(도, x 축 기준 반시계) × 100
@@ -1659,6 +1673,7 @@ nfount = 0
 for g, r in zip(g_pw, r_pw):
     if r['class'] != 'fountain' or g is None or g.geom_type not in ('Polygon', 'MultiPolygon') or g.area < 15: continue
     if '바닥' in str((r['names'] or {}).get('primary') or ''): continue
+    if HAN_W.intersection(g).area > 0.3 * g.area: continue  # 한강 위 분수(반포대교 달빛무지개분수)는 강물 위에 밝은 띠만 남겼다
     add_area(g, 1); nfount += 1
 log('fountains', nfount)
 # 한강버스 선착장 → 점 25: 이름 '이름|길이|폭|연결다리 끝 dx|dy', 값 = 긴 변 방향(도)×100. 연결다리는 가운데에서 가장 가까운 한강 물가(HAN_W 경계)로
