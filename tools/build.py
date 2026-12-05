@@ -725,6 +725,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             if k2: kind = k2
         elif i in GIS_MULTI and GIS_MULTI[i] > ((h if h and 0 < h <= 600 else 0) or ((fl or 0) * 3.0 + 1.5)):
             h = GIS_MULTI[i]; fl = max(1, round(h / 3.8)); measured = True
+        if (h is None or h <= 0 or h > 600) and not fl and HAN_W.intersects(p) and HAN_W.intersection(p).area > 0.5 * a:
+            h = 7.0; fl = 2  # 한강 위 수상 건물(서래나루·수상 식당 등) 높이 모름 → 2층. 상업 기본값으로 12층이 강 위에 섰다
         if h is None or h <= 0 or h > 600:
             if fl and 0 < fl < 130:
                 h = fl * 3.0 + 1.5
