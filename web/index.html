@@ -2167,6 +2167,14 @@ function buildCityLandmarks(mat) {
     add(grp, half(72, 24, 58), silverD, 62, 0, 12);
   });
   buildLotteWorld(mat);
+  // 고척스카이돔(항공사진 aerial_ref): 원본은 62m 평평한 타원 기둥. 실제는 타원(장축 210m·단축 152m, 방향 99.8°) 은빛 금속 껍질이 땅 위 짙은 유리 띠에서
+  // 둥글게 올라가 가운데 흰 막 지붕(장·단축의 약 62%)으로 이어지는 돔, 높이 67.6m
+  place(-9802.3, -7581.0, 99.8, '고척스카이돔', 'LMgocheok', 67.6, 5000, [[0, 0, 74, 60], [40, 0, 55, 45], [-40, 0, 55, 45]], (grp) => {
+    const lathe = (prof) => { const g = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 72); g.scale(105, 1, 76); g.computeVertexNormals(); return g; };
+    add(grp, lathe([[0.985, 0], [0.985, 7.5], [0.0001, 7.5]]), mat('#3d454d'));
+    add(grp, lathe([[1, 7], [1, 12], [0.985, 22], [0.95, 34], [0.88, 46], [0.77, 55], [0.66, 60.5], [0.62, 61.5], [0.0001, 61.5]]), mat('#bfc5ca'));
+    add(grp, lathe([[0.62, 61.4], [0.5, 64.4], [0.33, 66.6], [0.0001, 67.6]]), mat('#eef0ee'));
+  });
   // 세빛섬(반포한강공원 앞 떠 있는 섬 3동): 둥근 꽃잎 층을 엇갈려 쌓은 유리 건물. 크기·방향은 원본 발자국, 층수는 가빛 5·채빛 3·솔빛 3(근사)
   for (const [x, y, rx, rz, a, fl, nm, k] of [[1496.9, -6081.6, 43, 24, 64, 5, '세빛섬', 'LMsebit'], [1587.9, -5998.6, 23.5, 20, 62, 3, '', ''], [1487.9, -5989.6, 16.5, 11.5, 5, 3, '', '']]) {
     const glass = new THREE.MeshLambertMaterial({ color: 0xa9cfe0, transparent: true, opacity: 0.88 }), slab = mat('#f2f2ee');

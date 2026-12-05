@@ -610,8 +610,8 @@ CLS_KIND = {'apartments': 1, 'house': 2, 'detached': 2, 'residential': 2, 'terra
             'church': 5, 'public': 5, 'hospital': 5, 'temple': 5, 'government': 5, 'civic': 5,
             'industrial': 6, 'warehouse': 6, 'greenhouse': 6, 'factory': 6, 'roof': 7, 'garage': 7, 'garages': 7, 'shed': 7}
 NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
-# index.html buildCityLandmarks() 가 직접 모델링하는 랜드마크의 원본 건물(무게중심 좌표)은 뺀다: 롯데월드타워·63빌딩·국회의사당·DDP
-LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8), (5715.3, -11331.0)]; nlmskip = 0
+# index.html buildCityLandmarks() 가 직접 모델링하는 랜드마크의 원본 건물(무게중심 좌표)은 뺀다: 롯데월드타워·63빌딩·국회의사당·DDP·고척스카이돔
+LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8), (5715.3, -11331.0), (-9802.3, -7581.0)]; nlmskip = 0
 # 빼고 나서 그 자리를 GIS 건물(실측 높이)로 채우는 랜드마크 덩어리(롯데월드: Overture 는 실내관·백화점·민속관을 한 덩어리로 가짐)와,
 # GIS 로도 채우지 않는(index.html 이 직접 만드는) 건물 무게중심 — 롯데월드 어드벤처 실내관(위락시설)
 LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
