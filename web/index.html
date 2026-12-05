@@ -1249,8 +1249,11 @@ function toGeo(B, normals = true) {
 // 길 폭: 종류별 RW, 일방 큰길은 72%. 잠수교는 지도 데이터에 폭 2.6m 선 하나뿐이라 공개 제원(폭 18m)으로
 const ROAD_W_NAME = { '잠수교': 18 };
 // 양방향 고속·간선(cls 1~2)을 한 줄로 그린 길(성산대교 서부간선로, 수원문산고속도로)은 두 방향 폭(×1.6)
-const HANBIKE = (r) => r.cls === 13 && r.name && r.name.includes('한강') && r.name.includes('자전거'); // 한강 자전거길(build: 물가 120m 안 이름)
-const roadW = (r) => ROAD_W_NAME[r.name] || (HANBIKE(r) ? 4 : 0) || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : r.cls <= 2 ? 1.6 : 1);
+// 하천 자전거길(한강·안양천·탄천·중랑천·아라·경춘선 등 국토종주·지천 길): 시내 붉은 자전거길과 달리 회색 아스팔트 + 노란 가운데 점선(항공사진)
+// 한강은 build 가 물가 120m 안 이름 없는 13 에 '한강 자전거길' 이름을 붙인다. 출입로는 빼고 한강 4m, 나머지 3.4m
+const RIVBIKE_RE = /(천|강|아라|경춘선).*자전거|자전거.*(천|강)/;
+const HANBIKE = (r) => r.cls === 13 && !!r.name && !r.name.includes('출입로') && RIVBIKE_RE.test(r.name);
+const roadW = (r) => ROAD_W_NAME[r.name] || (HANBIKE(r) ? (r.name.includes('한강') ? 4 : 3.4) : 0) || (RW[r.cls] || 3) * ((r.fl & 4) && r.cls <= 5 ? 0.72 : r.cls <= 2 ? 1.6 : 1);
 const YELLOW = C('#e9b52c'), WHITE = C('#eeeeea'), BRIDGE_EDGE = C('#a9a69e');
 
 function buildRoads(t, grp) {
