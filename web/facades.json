@@ -46,6 +46,22 @@
       "bay": 1.5, "floor": 4.0, "win": [0, 1, 0, 1], "mull": 1.5, "mullK": 0.7, "keepFar": true, "roofBoxes": false, "lit": 0.45, "litColor": "#edf6ff" },
     { "key": "glasstower", "cat": "hq", "name": "글라스타워", "at": [[7491.7, -6489.8]], "src": "ref 사진(청록 유리 + 층마다 은색 띠)",
       "wall": "#5d8a92", "roof": "#6d7a80", "glass": "#7ca6b1", "glassGrad": 0, "frame": "#e5eaec",
-      "bay": 4.0, "floor": 3.6, "win": [0, 1, 0, 1], "slab": 0.15, "keepFar": true, "roofBoxes": false, "lit": 0.45, "litColor": "#edf6ff" }
+      "bay": 4.0, "floor": 3.6, "win": [0, 1, 0, 1], "slab": 0.15, "keepFar": true, "roofBoxes": false, "lit": 0.45, "litColor": "#edf6ff" },
+
+    { "key": "shilla", "cat": "hotel", "name": "서울신라호텔 본관", "at": [[2398, -1176]], "src": "1979년 '주황색 23층' 본관(웹 자료) + 항공사진 옥상(녹색 띠·설비). 적갈색 타일 벽에 칸마다 움푹한 창 — 사진(ref) 생기면 색 확인",
+      "wall": "#b5734f", "roof": "#6f8a76", "glass": "#4d5760", "glassGrad": 0.2, "frame": "#c98b66", "reveal": [0.1, 0.62],
+      "bay": 3.6, "floor": 3.3, "win": [0.14, 0.86, 0.22, 0.84], "winFrom": 6.0, "podium": [6.0, 0.85], "keepFar": true, "lit": 0.55, "litColor": "#ffe7c4" },
+    { "key": "westinjosun", "cat": "hotel", "name": "웨스틴 조선 서울", "at": [[181, -230]], "src": "1970년 재건축 본관(웹 자료) + 항공사진(곡면 판형, 옅은 회색 옥상). 베이지 프리캐스트 세로 기둥 사이 좁은 창",
+      "wall": "#cbbca2", "roof": "#9c9a94", "glass": "#4f5a64", "glassGrad": 0.15, "frame": "#ddd2bd",
+      "bay": 2.4, "floor": 3.2, "win": [0.22, 0.78, 0.12, 0.86], "fin": 0.2, "winFrom": 5.0, "podium": [5.0, 0.88], "keepFar": true, "roofBoxes": false, "lit": 0.55, "litColor": "#ffe7c4" },
+    { "key": "fourseasons", "cat": "hotel", "name": "포시즌스 호텔 서울", "at": [[-232, 462]], "src": "2015년 유리·강철 타워, 한옥을 본뜬 세로 결(호텔 보도자료) + 항공사진(짙은 회색 옥상)",
+      "wall": "#4a4f56", "roof": "#55595e", "glass": "#3d4855", "glassTop": "#6d7c8c", "gradH": 110, "frame": "#8e8b85",
+      "bay": 1.6, "floor": 3.6, "win": [0, 1, 0, 1], "fin": 0.16, "slab": 0.08, "podium": [8.0, 0.9], "keepFar": true, "roofBoxes": false, "lit": 0.5, "litColor": "#fff0d8" },
+    { "key": "lottehotelseoul", "cat": "hotel", "name": "롯데호텔 서울(더그랜드롯데) 본관", "at": [[236, -141]], "src": "1979년 38층 138m 본관(웹 자료) + 항공사진(흰 옥상·헬기장). 상아색 벽에 세로로 긴 창 줄",
+      "wall": "#d4c8b2", "roof": "#c9c9c4", "glass": "#56616b", "glassGrad": 0.15, "frame": "#e2d9c8",
+      "bay": 2.2, "floor": 3.3, "win": [0.28, 0.72, 0.1, 0.9], "winFrom": 8.0, "podium": [8.0, 0.86], "keepFar": true, "roofBoxes": false, "lit": 0.55, "litColor": "#ffe7c4" },
+    { "key": "grandhyatt", "cat": "hotel", "name": "그랜드 하얏트 서울", "at": [[1692, -3005]], "src": "남산 비탈의 판형 호텔(1978) — 짙은 반사 유리 가로 띠 + 항공사진(옅은 청회색 객실동 옥상)",
+      "wall": "#3e4a4d", "roof": "#7f8b90", "glass": "#3f5157", "glassTop": "#6f858c", "gradH": 70, "frame": "#a7aeae", "slabColor": "#9aa3a3",
+      "bay": 1.8, "floor": 3.3, "win": [0, 1, 0, 1], "slab": 0.22, "mull": 1.8, "mullK": 0.4, "keepFar": true, "roofBoxes": false, "lit": 0.5, "litColor": "#fff0d8" }
   ]
 }

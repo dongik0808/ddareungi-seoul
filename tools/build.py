@@ -533,6 +533,8 @@ apt_blds = collections.defaultdict(list)  # 단지 번호 → 단지 안 건물 
 # Overture 발자국과 겹침(작은 쪽 40%↑, 면적 비 0.4~2.5) 최대인 건물을 짝으로 삼는다
 GIS_PATH = ROOT / 'raw' / 'gis_building.parquet'
 gis_of = np.full(len(geoms), -1, np.int64); gis_n = 0
+HANGARS = []  # 격납고 바닥(공항 여객기 놓기)
+GIS_MULTI = {}  # Overture 큰 발자국 → 안에 든 GIS 여러 동의 가중 평균 높이
 USE_KIND = {}
 for u in ('단독주택',): USE_KIND[u] = 2
 for u in ('제1종근린생활시설', '제2종근린생활시설', '판매시설', '업무시설', '숙박시설', '위락시설', '관광휴게시설'): USE_KIND[u] = 3
@@ -565,7 +567,16 @@ if GIS_PATH.exists():
     log('gis pairs by big cover', int(_big.sum()))
     gis_of[_a[_k]] = _b[_k]  # 겹침이 큰 짝이 나중에 덮어써서 남는다
     gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[_fr > 0.05]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
-    del _gv, _a, _b, _ia, _fr, _o, _k
+    # 큰 Overture 발자국 하나가 GIS 여러 동을 품은 경우(코엑스: Overture 6.5만㎡ '3층' ↔ GIS 2만㎡ 39m·8천㎡ 28.5m … 짝이 안 돼 10.5m 로 낮았다):
+    # 짝이 없고 안에 든 GIS(2층 이상, 공동주택 제외)가 발자국의 40% 넘게 덮으면 그 높이를 겹친 면적으로 가중 평균해 쓴다(자기 높이보다 높을 때만)
+    _cov = {}
+    _oa = shapely.area(geoms)
+    for a_, b_, ia in zip(_a.tolist(), _b.tolist(), _ia.tolist()):
+        if gis_of[a_] >= 0 or gis_fl[b_] < 2 or gis_use[b_] == '공동주택' or _oa[a_] < 2000: continue
+        c = _cov.setdefault(a_, [0.0, 0.0]); c[0] += ia; c[1] += ia * gis_height(gis_use[b_], int(gis_fl[b_]), gis_h[b_])
+    GIS_MULTI = {a_: c[1] / c[0] for a_, c in _cov.items() if c[0] > 0.4 * _oa[a_]}
+    log('gis multi-building covers', len(GIS_MULTI))
+    del _gv, _a, _b, _ia, _fr, _o, _k, _cov
     log('gis buildings', len(gis_g), 'paired with overture', int((gis_of >= 0).sum()), 'with floors', int(((gis_of >= 0) & (gis_fl[np.maximum(gis_of, 0)] > 0)).sum()))
 apt_tw = collections.Counter()  # 단지 번호 → 아파트 동 수
 # 1층 가게 종류: 건물 안에 있는 Overture 장소의 업종 중 가장 많은 것(index.html 이 간판 색으로 씀). 건물 kind 바이트의 4~6비트.
@@ -682,6 +693,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if len(ext) < 3: continue
         if len(ext) > 2000: continue
         kind = CLS_KIND.get(r['class'] or '', 0) or KIND_OF.get(r['subtype'] or '', 7)
+        if r['class'] == 'hangar': HANGARS.append(p)
         unknown = not r['class'] and not r['subtype']  # 서울 건물의 상당수는 용도 정보가 없다(빌라촌 대부분)
         numeric = bool(nm and NUMNAME.match(nm.strip()))
         h = r['height']
@@ -698,6 +710,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             fl = int(gis_fl[gj]); h = gis_height(gis_use[gj], fl, gis_h[gj]); measured = True; gis_n += 1
             k2 = gis_kind(gis_use[gj], fl)
             if k2: kind = k2
+        elif i in GIS_MULTI and GIS_MULTI[i] > ((h if h and 0 < h <= 600 else 0) or ((fl or 0) * 3.0 + 1.5)):
+            h = GIS_MULTI[i]; fl = max(1, round(h / 3.8)); measured = True
         if h is None or h <= 0 or h > 600:
             if fl and 0 < fl < 130:
                 h = fl * 3.0 + 1.5
@@ -1517,6 +1531,74 @@ log('admin', len(admin), os.path.getsize(f'{OUT}/admin.bin'))
 with gzip.open(f'{OUT}/search.bin', 'wb', 9) as f:
     f.write(json.dumps(search, ensure_ascii=False, separators=(',', ':')).encode())
 log('search', len(search), os.path.getsize(f'{OUT}/search.bin'))
+
+# ---------------------------------------------------------------- 공항: Overture infra 의 계류장(면 25)·활주로(선 5)·유도로(선 6)·여객기(점 22)
+# 예전엔 하나도 안 그려 김포공항이 허허벌판이었다. 여객기는 탑승구(airport_gate) 앞 계류장 쪽(코가 터미널 쪽)과 격납고 앞(코가 문 쪽)에 세운다.
+# 점 22: 이름 '길이m|도색번호', 값 = 기수 방향(도, x 축 기준 반시계) × 100
+g_ap, r_ap = load('infra', ['geometry', 'subtype', 'class'])
+_k = [i for i, r in enumerate(r_ap) if r['subtype'] == 'airport' and r['class'] in ('apron', 'runway', 'taxiway', 'airport_gate')]
+g_ap = g_ap[_k]; c_ap = [r_ap[i]['class'] for i in _k]; del r_ap
+def add_wline(kind, wid, ln):  # 폭 있는 선: 폭만큼 넓힌 테두리가 닿는 타일마다 잘라 넣는다(타일 경계에서 끊기지 않게)
+    ln = shapely.segmentize(ln, 30); minx, miny, maxx, maxy = ln.bounds; m = wid / 2 + 3
+    for tx in range(int(math.floor((minx - m) / TS)), int(math.floor((maxx + m) / TS)) + 1):
+        for ty in range(int(math.floor((miny - m) / TS)), int(math.floor((maxy + m) / TS)) + 1):
+            if tx * TS < XMIN or tx * TS >= XMAX or ty * TS < YMIN or ty * TS >= YMAX: continue
+            c = shapely.clip_by_rect(ln, tx * TS - m, ty * TS - m, (tx + 1) * TS + m, (ty + 1) * TS + m)
+            for q in getattr(c, 'geoms', [c]):
+                if q.geom_type == 'LineString' and q.length > 0.5: tiles[(tx, ty)].lines.append((kind, int(wid * 10), np.asarray(q.coords)[:, :2]))
+aprons = [g for g, c in zip(g_ap, c_ap) if c == 'apron' and g.geom_type in ('Polygon', 'MultiPolygon')]
+for g in aprons: add_area(g, 25)
+AP_U = shapely.union_all(aprons) if aprons else None
+nrw = ntw = nlane = 0
+for g, c in zip(g_ap, c_ap):
+    if c in ('runway', 'taxiway') and g.geom_type == 'LineString':
+        if c == 'taxiway' and AP_U is not None and g.intersection(AP_U).length > 0.5 * g.length:
+            add_wline(7, 1.0, g); nlane += 1; continue  # 계류장 안 주기장 유도선(선 7): 노란 줄만(예전엔 23m 아스팔트 띠라 계류장이 줄무늬)
+        add_wline(5 if c == 'runway' else 6, 45.0 if c == 'runway' else 23.0, g)
+        if c == 'runway': nrw += 1
+        else: ntw += 1
+nplane = 0; PLANES = []
+def plane_fits(x, y, a, L, gate=False):  # 동체·날개 끝이 계류장 안(탑승구는 터미널 앞 기수 쪽 띠가 계류장 면에서 빠져 있어 가운데·꼬리만)이고 다른 여객기와 안 겹치게
+    ca, sa = math.cos(a), math.sin(a)
+    pts_ = ((0, 0), (-L / 2, 0), (-L * 0.45, L * 0.18), (-L * 0.45, -L * 0.18)) if gate else ((L / 2, 0), (-L / 2, 0), (0, L * 0.47), (0, -L * 0.47), (-L * 0.45, L * 0.18), (-L * 0.45, -L * 0.18))
+    corners = [(x + ca * dx - sa * dy, y + sa * dx + ca * dy) for dx, dy in pts_]
+    if AP_U is None or not all(AP_U.covers(shapely.Point(q)) for q in corners): return False
+    return all(math.hypot(x - px, y - py) > (L + pl) / 2 + 4 for px, py, pl in PLANES)
+def put_plane(x, y, a, L, liv):
+    global nplane
+    PLANES.append((x, y, L)); nplane += 1
+    tiles[tkey(x, y)].pts.append((22, f'{L:.0f}|{liv}', x, y, int((math.degrees(a) % 360) * 100)))
+# 탑승구: 계류장 안쪽(그 방향으로 10~60m 가 가장 많이 계류장)으로 L/2+4m 나가서 코를 탑승구 쪽으로. 국제선 쪽 일부는 큰 기체
+for g, c in zip(g_ap, c_ap):
+    if c != 'airport_gate' or AP_U is None: continue
+    gx, gy = g.x, g.y; best = None
+    for k in range(36):
+        a = k * math.pi / 18; sc = sum(AP_U.covers(shapely.Point(gx + math.cos(a) * d, gy + math.sin(a) * d)) for d in (10, 20, 30, 40, 50, 60))
+        if best is None or sc > best[0]: best = (sc, a)
+    if best[0] < 4: continue
+    hsh = h32(f'gate{gx:.0f}{gy:.0f}') / 2 ** 32
+    done_ = False
+    for L in ((58.0, 38.0) if hsh < 0.25 else (38.0, 33.0)):
+        for off in (4, 10, 16):
+            x, y = gx + math.cos(best[1]) * (L / 2 + off), gy + math.sin(best[1]) * (L / 2 + off)
+            if plane_fits(x, y, best[1] + math.pi, L, gate=True): put_plane(x, y, best[1] + math.pi, L, int(hsh * 997) % 6); done_ = True; break
+        if done_: break
+# 격납고: 계류장을 향한 긴 변 앞에 코가 문 쪽으로(문 크기에 맞춰 작은 기체부터)
+for hg in HANGARS:
+    if AP_U is None or hg.distance(AP_U) > 30: continue
+    rr = np.asarray(hg.minimum_rotated_rectangle.exterior.coords)[:4]
+    for k in range(4):
+        p0, p1 = rr[k], rr[(k + 1) % 4]; ex, ey = p1 - p0; Ls = math.hypot(ex, ey)
+        if Ls < 20: continue
+        mx, my = (p0 + p1) / 2; nx, ny = ey / Ls, -ex / Ls
+        if hg.contains(shapely.Point(mx + nx * 3, my + ny * 3)): nx, ny = -nx, -ny
+        a = math.atan2(ny, nx); hsh = h32(f'hg{mx:.0f}{my:.0f}') / 2 ** 32
+        for L in (38.0, 33.0, 22.0, 14.0):
+            if L > Ls * 1.05: continue
+            x, y = mx + nx * (L / 2 + 8), my + ny * (L / 2 + 8)
+            if plane_fits(x, y, a + math.pi, L): put_plane(x, y, a + math.pi, L, int(hsh * 997) % 6); break
+log('airport aprons', len(aprons), 'runways', nrw, 'taxiways', ntw, 'apron taxilanes', nlane, 'hangars', len(HANGARS), 'planes', nplane)
+del g_ap, c_ap
 
 # ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)
 # 모든 높이 보정이 끝난 뒤 한 점(0.1m 격자, 화면 길 그래프와 같은 키)에 모인 길 끝 높이가 다르면 NPC 차가 점프하고 길이 계단이 됐다
