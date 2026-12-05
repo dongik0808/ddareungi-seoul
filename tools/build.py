@@ -606,7 +606,7 @@ LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 
 LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
 # 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
 # 사진·항공사진 기준 외벽(본사·랜드마크·대학 …)은 web/facades.json 의 at(게임 좌표 무게중심 15m 안, 세 번째 값은 높이 보정)·match_building(이름)으로 찾는다
-nfac_at = collections.Counter()
+nfac_at = collections.Counter(); TREE_XY = []  # 실측 나무 점(주차 칸에서 뺀다)
 FAC_AT = [(q[0], q[1], (q[2] if len(q) > 2 else None), f['key']) for f in FAC_STYLES for q in f.get('at', [])]
 def fac_at(x, y):
     return next(((k_, hh_) for ax, ay, hh_, k_ in FAC_AT if math.hypot(x - ax, y - ay) < 15), (None, None))
@@ -877,7 +877,7 @@ for g, r in zip(g_l, r_l):
         tiles[tkey(g.x, g.y)].pts.append((8, nm, g.x, g.y, int(el * 10)))
         search.append([nm, 'peak', round(g.x), round(g.y)])
     elif r['subtype'] == 'tree' and r['class'] == 'tree' and g.geom_type == 'Point':
-        tiles[tkey(g.x, g.y)].pts.append((12, '', g.x, g.y, 0))
+        tiles[tkey(g.x, g.y)].pts.append((12, '', g.x, g.y, 0)); TREE_XY.append((g.x, g.y))
 log('land done')
 LU = {('park', 'park'): 4, 'grass': 3, 'garden': 4, 'pitch': 8, 'playground': 8, 'track': 8, 'recreation_ground': 4,
       'farmland': 9, 'meadow': 3, 'orchard': 9, 'allotments': 9, 'cemetery': 10, 'residential': 5, 'commercial': 6,
@@ -942,11 +942,13 @@ OSM_GATE = [g for g, r in zip(_gi, _ri) if r['class'] in ('gate', 'lift_gate') a
 del _gi, _ri
 lot_tree = STRtree(park_lots)  # 칠하기는 단지 지상주차 대수를 안 뒤(지상 0대 단지 안 면은 지하 범위로 보고 뺀다)
 RWB = {1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3}
-rl, rw = [], []
+rl, rw, rcar = [], [], []
 for t in tiles.values():
     for cls, fl, nm, pts, z in t.roads:
-        if cls in RWB and len(pts) >= 2: rl.append(shapely.LineString(pts)); rw.append(RWB[cls] / 2 + (2.5 if cls <= 10 else 0.8))  # 차로 옆 보도·연석
-rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); road_tree = STRtree(rl)
+        if cls in RWB and len(pts) >= 2:
+            rl.append(shapely.LineString(pts)); rw.append(RWB[cls] / 2 + (2.5 if cls <= 10 else 0.8))  # 차로 옆 보도·연석
+            rcar.append(5 <= cls <= 9 and not (fl & 3))  # 지상주차 칸을 댈 수 있는 땅 위 차 길(보행로·지하 진입로·고가 제외)
+rl = np.asarray(rl, dtype=object); rw = np.asarray(rw); rcar = np.asarray(rcar, bool); road_tree = STRtree(rl)
 # K-apt 지상·지하 주차대수(raw/kapt ← tools/fetch_kapt.py)로 단지마다 지상주차 비율. 단지 지번 → GIS 필지 건물 무게중심 → 그 점을 품은 단지 경계
 APT_GROUND = {}  # 단지 경계 번호 → (지상 비율, 지상 주차대수)
 APT_KNAME = {}  # 단지 경계 번호 → K-apt 단지 이름(외벽 단지명 도색)
@@ -983,7 +985,7 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
             for ai in hit:
                 if B_.get('kaptName'): APT_KNAME[int(ai)] = B_['kaptName']
                 if ud.isdigit(): APT_YEAR[int(ai)] = int(ud)
-                if pg + pu > 0: APT_GROUND[int(ai)] = (pg / (pg + pu), pg)
+                if pg + pu > 0: APT_GROUND[int(ai)] = (pg / (pg + pu), pg, pg + pu, int(float(B_.get('kaptdaCnt') or B_.get('hoCnt') or 0)))
     del jbxy
     log('kapt linked by name (no GIS lot)', nkname)
     log('kapt parking linked to complexes', len(APT_GROUND), 'mostly ground', sum(1 for v in APT_GROUND.values() if v[0] >= 0.5))
@@ -993,7 +995,7 @@ for k_, g_ in enumerate(park_lots):
     if len(_h) and APT_GROUND.get(int(_h[0]), (1, 1))[1] == 0: lot_ok[k_] = False
 for k_ in np.where(lot_ok)[0]: add_area(park_lots[k_], 22)
 log('parking lots painted', int(lot_ok.sum()), 'skipped in all-underground complexes', int((~lot_ok).sum()))
-ngreen, agreen, nlot, nrow = 0, 0.0, 0, 0
+ngreen, agreen, nlot, nrow = 0, 0.0, 0, 0; PARK_ROWS = []
 for ai, cpoly in enumerate(apt_polys):
     inner = cpoly.buffer(-2.5)
     if inner.is_empty: continue
@@ -1007,34 +1009,30 @@ for ai, cpoly in enumerate(apt_polys):
     gr = gr.buffer(-0.6).buffer(0.6)  # 실오라기 같은 틈 정리
     if gr.is_empty: continue
     gr0 = gr
-    gnd = APT_GROUND.get(ai)
-    if gnd and gnd[0] >= 0.3 and len(ri):
+    gnd = APT_GROUND.get(ai); rc = ri[rcar[ri]] if len(ri) else ri  # 주차 칸은 차 길 옆에만(보행로 옆에 차가 둘러서던 문제)
+    if gnd and gnd[0] >= 0.3 and len(rc):
         # 지상주차가 많은 단지(2000년대 초반까지 흔함): 단지 안 길 양옆을 지상주차 칸(폭 5.5m)으로. 칸 면적은 대당 12.5㎡ 로 지상 대수만큼까지
-        lots = shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5, cap_style='flat')).intersection(gr)
+        lots = shapely.union_all(shapely.buffer(rl[rc], rw[rc] + 5.5, cap_style='flat')).intersection(gr)
         need = gnd[1] * 12.5
         if not lots.is_empty and lots.area > need * 1.3:  # 필요한 것보다 훨씬 넓으면 비율만큼 줄인다(길에서 가까운 쪽 우선)
-            lots = shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5 * min(1, need / lots.area * 1.3), cap_style='flat')).intersection(gr)
+            lots = shapely.union_all(shapely.buffer(rl[rc], rw[rc] + 5.5 * min(1, need / lots.area * 1.3), cap_style='flat')).intersection(gr)
         if not lots.is_empty and lots.area > 30:
             add_area(lots, 22); gr = gr.difference(lots).buffer(-0.6).buffer(0.6); nlot += 1
             # 주차 줄(선 kind 4, 값 = 칸 채움 비율×1000): 길 양옆 칸 가운데 선. 칸 깊이 5m 가 되는 띠만, 대수 = 지상 주차대수(칸 2.5m)
-            fw = min(1.0, need / max(1.0, shapely.union_all(shapely.buffer(rl[ri], rw[ri] + 5.5, cap_style='flat')).intersection(gr0).area) * 1.3)
+            fw = min(1.0, need / max(1.0, shapely.union_all(shapely.buffer(rl[rc], rw[rc] + 5.5, cap_style='flat')).intersection(gr0).area) * 1.3)
             if fw * 5.5 >= 4.8:
                 rows = []
-                for j in ri:
+                for j in rc:
                     for sd in (1, -1):
                         try: oc = shapely.offset_curve(rl[j], sd * (rw[j] + 2.75 * fw))
                         except Exception: continue
                         cl_ = oc.intersection(lots.buffer(-0.4))
                         for ln in getattr(cl_, 'geoms', [cl_]):
                             if ln.geom_type == 'LineString' and ln.length > 6: rows.append(ln)
-                slots = sum(ln.length for ln in rows) / 2.5
-                occ = min(1.0, gnd[1] / max(1.0, slots))
-                for ln in rows:
-                    pts = np.asarray(ln.coords)[:, :2]; tk0 = tkey(*pts[len(pts) // 2])
-                    tiles[tk0].lines.append((4, int(occ * 1000), pts)); nrow += 1
+                PARK_ROWS.append((ai, rows))  # 놀이터·경사로·정문을 안 뒤 다듬어 타일에 넣는다(아래 '주차 줄 마무리')
             if gr.is_empty: continue
     add_area(gr, 21); ngreen += 1; agreen += gr.area
-log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot, 'parking rows', nrow)
+log('apt green', ngreen, 'km2', round(agreen / 1e6, 2), 'parking lots', len(park_lots), 'ground-parking complexes', nlot)
 
 # ---------------------------------------------------------------- 단지 울타리·정문
 # 단지 경계 1m 안쪽을 따라 울타리(선 kind 2, wdm 0 철제 펜스 · 1 생울타리). 길(보도 포함)·건물과 겹치는 곳은 비운다.
@@ -1209,6 +1207,51 @@ for g in PLAYG:
     yr = APT_YR_ALL.get(int(hit[0]), 0) if len(hit) else 0
     kk = 24 if (yr and yr < 1995) else 23; add_area(g, kk); npg[kk] += 1
 log('playgrounds', dict(npg))
+# 주차 줄 마무리(선 kind 4, 값 = 칸 채움 비율×1000, 화면이 2.5m 칸마다 그 비율로 차를 놓는다):
+# ① 길 모서리를 따라 둥글게 휜 줄(차가 부채꼴로 둘러섬)을 20° 넘게 꺾이는 곳에서 자르고 끝마다 2.5m 비움(모서리·교차로 앞은 비워 둔다)
+# ② 놀이터 2m·실측 나무 2.5m·경사로 지붕 2m·지하주차장 입구 8m·정문 9m 안 칸은 뺌
+# ③ 채움은 늘 꽉 차 답답했다 → 세대당 주차대수(K-apt 지상+지하 ÷ 세대)로 0.8대 이하 70% ~ 1.4대 이상 30%, 단지·줄마다 무작위로 흔들되 30~70%
+#    지상 칸 수보다 많이는 안 채운다
+_obs = [g.buffer(2.0) for g in PLAYG] + [shapely.Point(x, y).buffer(2.5, 4) for x, y in TREE_XY] + [g.buffer(2.0) for g in RAMP_R]
+_obs += [g.buffer(8.0, 8) for g, _ in PARK_ENT] + [shapely.Point(gx, gy).buffer(9.0, 8) for gx, gy, _, _ in ALL_GATES]
+_obs_tree = STRtree(_obs) if _obs else None
+def _h01(*v):
+    return int(hashlib.md5(repr(v).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+def _split_bends(ln, deg=20.0, trim=2.5):
+    c = np.asarray(ln.simplify(0.6).coords)[:, :2]
+    if len(c) < 2: return []
+    cuts = [0]
+    for k in range(1, len(c) - 1):
+        a1 = math.atan2(c[k][1] - c[k - 1][1], c[k][0] - c[k - 1][0]); a2 = math.atan2(c[k + 1][1] - c[k][1], c[k + 1][0] - c[k][0])
+        if abs((a2 - a1 + math.pi) % (2 * math.pi) - math.pi) > math.radians(deg): cuts.append(k)
+    cuts.append(len(c) - 1); out = []
+    for a_, b_ in zip(cuts[:-1], cuts[1:]):
+        seg = shapely.LineString(c[a_:b_ + 1])
+        if seg.length > 2 * trim + 5.0: out.append(substring(seg, trim, seg.length - trim))
+    return out
+nrow, nslot, ncar, nrow_drop = 0, 0.0, 0.0, 0
+for ai, rows in PARK_ROWS:
+    gnd = APT_GROUND.get(ai)
+    pieces = [q for ln in rows for q in _split_bends(ln)]
+    if _obs_tree is not None and pieces:
+        kept = []
+        for q in pieces:
+            hit = _obs_tree.query(q, predicate='intersects')
+            if len(hit): q = q.difference(shapely.union_all([_obs[j] for j in hit]))
+            for part in getattr(q, 'geoms', [q]):
+                if part.geom_type == 'LineString' and part.length >= 5.0: kept.append(part)
+                else: nrow_drop += 1
+        pieces = kept
+    if not pieces: continue
+    slots = sum(q.length for q in pieces) / 2.5
+    ppl = gnd[2] / gnd[3] if gnd and len(gnd) > 3 and gnd[3] > 0 else 1.1  # 세대당 주차대수
+    occ0 = 0.7 - 0.4 * min(1.0, max(0.0, (ppl - 0.8) / 0.6)) + (_h01('apt', ai) - 0.5) * 0.12
+    occ0 = min(occ0, gnd[1] / max(1.0, slots)) if gnd else occ0
+    for q in pieces:
+        occ = min(0.7, max(0.3 if occ0 >= 0.3 else occ0 * 0.8, occ0 * (0.75 + 0.5 * _h01('row', round(q.coords[0][0], 1), round(q.coords[0][1], 1)))))
+        pts = np.asarray(q.coords)[:, :2]; tk0 = tkey(*pts[len(pts) // 2])
+        tiles[tk0].lines.append((4, int(occ * 1000), pts)); nrow += 1; nslot += q.length / 2.5; ncar += q.length / 2.5 * occ
+log('parking rows', nrow, 'slots', int(nslot), 'cars', int(ncar), 'fill', round(ncar / max(1, nslot), 2), 'dropped pieces', nrow_drop)
 # 사진(ref/) 기준 상징 단지 외벽: 연대 자리에 스타일 번호(4~). 이름(K-apt·단지 경계, 공백 뺀)에 들어 있으면
 nera = collections.Counter(); ndong = 0; nfac = collections.Counter()
 for tk, bi_, ai, gj, onm in APT_REC:
