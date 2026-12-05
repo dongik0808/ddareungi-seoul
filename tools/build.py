@@ -1625,6 +1625,19 @@ for g, r in zip(g_pw, r_pw):
         if k < len(c) - 1 and _in_ext(x, y) and math.dist(c[k], c[k + 1]) < 1500:
             tiles[tkey(x, y)].lines.append((8, H_ * 10 + (0 if tw[k] else 10000) + (0 if tw[k + 1] else 20000), np.array([c[k], c[k + 1]]))); nspan += 1
 log('power towers', npt, 'spans', nspan, 'osm tower points', len(_tw))
+# 헬기장(Overture infra airport/helipad, OSM aeroway=helipad): 대부분 고층 옥상 비상 헬기장. 점 24: 이름 = 반지름 m(면적 기준, 4~11m), 값 = 방향(도)×100(면의 최소 사각형 변).
+# 화면이 그 자리 건물 옥상(bldAt) 위에, 건물이 없으면 땅 위에 H 표시를 깐다
+nheli = 0
+for g, r in zip(g_pw, r_pw):
+    if r['class'] != 'helipad' or g is None: continue
+    if g.geom_type in ('Polygon', 'MultiPolygon'):
+        c = g.representative_point(); rad = min(11.0, max(4.0, 0.8 * math.sqrt(g.area / math.pi)))
+        e = np.asarray(g.minimum_rotated_rectangle.exterior.coords); a_ = math.degrees(math.atan2(e[1][1] - e[0][1], e[1][0] - e[0][0])) % 90
+    elif g.geom_type == 'Point': c = g; rad = 7.0; a_ = 0.0
+    else: continue
+    if not _in_ext(c.x, c.y): continue
+    tiles[tkey(c.x, c.y)].pts.append((24, f'{rad:.1f}', float(c.x), float(c.y), int(a_ * 100))); nheli += 1
+log('helipads', nheli)
 del g_pw, r_pw, _tw, _twt
 
 # ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)

@@ -259,6 +259,7 @@
 - 송전선(build.py '송전선' 절, Overture infra power_line + OSM voltage): 꼭짓점 = 송전탑(점 23, 이름 = 높이, 154kV 45m·345kV 65m 근사), 구간 = 선 8(시작 꼭짓점 타일, 폭값에 높이·끝이 탑인지).
   화면 `PYLON`(높이 1 격자 철탑, 2회선 팔 3단 + 가공지선) 인스턴스 + `buildPower` 가 구간마다 처진 전선 8가닥(LineSegments). 끝이 탑이 아니면(변전소) 14m 철구 높이.
   공유 모형(PLANE·PYLON)은 `SHARED_GEO` 에 넣어 타일이 내려갈 때 지우지 않는다.
+- 헬기장(OSM aeroway=helipad 397곳, 대부분 고층 옥상): 점 24(이름 = 반지름, 값 = 방향) → `buildHelipads` 가 `bldAt` 지붕 높이(없으면 땅) 위에 노란 원 + 흰 H. 공유 재질 `HELI.mat` 은 타일 해제 때 지우지 않는다.
 
 ## 알려진 한계 / 다음 할 일 후보
 - 건물 높이: GIS건물통합정보로 85% 실측. 나머지(층수 없는 건물)는 추정.

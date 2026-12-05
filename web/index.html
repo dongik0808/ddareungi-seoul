@@ -1935,6 +1935,26 @@ function buildPower(t, grp) {
     grp.add(new THREE.LineSegments(g, PYLON.wire));
   }
 }
+// 헬기장(점 24, 이름 = 반지름 m, 값 = 방향°×100): 옥상(bldAt 의 지붕 높이) 또는 땅 위에 노란 원 + 흰 H(국내 옥상 비상 헬기장 표시)
+const HELI = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.strokeStyle = '#f2c400'; g.lineWidth = 16; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
+  g.fillStyle = '#f4f4f0'; g.fillRect(78, 62, 26, 132); g.fillRect(152, 62, 26, 132); g.fillRect(104, 115, 48, 26);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2);
+  return { geo, mat: new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+})();
+function buildHelipads(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 24);
+  if (!ps.length) return;
+  const im = new THREE.InstancedMesh(HELI.geo, HELI.mat, ps.length); im.receiveShadow = true;
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  ps.forEach((p, i) => {
+    const x = ox + p.x, y = oy + p.y, b = bldAt(x, y), r = +p.name || 7, z = b && b.top ? b.top + 0.12 : H(x, y) + 0.12;
+    q.setFromAxisAngle(up, p.h / 100 * Math.PI / 180); mtx.compose(pv.set(p.x, z, -p.y), q, sc.set(r, 1, r)); im.setMatrixAt(i, mtx);
+  });
+  im.computeBoundingSphere(); grp.add(im); t.inst = (t.inst || []).concat([im]);
+}
 // 한강 다리 상부 구조(항공사진 aerial_ref 로 위치·길이를 잰 것만. 높이(rise)는 경간 비율로 잡은 근사): 아치 'arch'(두 줄 갈비 + 행어 + 위 가로대),
 // 연속 아치 'series'(한강대교: 쌍둥이 다리마다 6개), 왕관 주탑 'crown'(올림픽대교 88m), 기운 주탑 'mast'(월드컵대교 100m). [이름, 종류, A, B, 높이, 반폭, 색, 옵션]
 // 상판 높이는 그 자리 길(roadAt, 높은 쪽)에서 읽는다. 성산·동작·행주는 사진으로 구조가 분명치 않아 넣지 않았다
@@ -2085,7 +2105,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp); buildAptExtras(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildBridgeStructs(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildBridgeStructs(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
@@ -2094,7 +2114,7 @@ function disposeTile(t) {
   t.disposed = true; tiles.delete(t.key);
   if (t.group) {
     scene.remove(t.group);
-    t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint) { o.material.map.dispose(); o.material.dispose(); } });
+    t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat) { o.material.map.dispose(); o.material.dispose(); } });
   }
   if (t.rkeys) hashRemove(roadHash, t.rkeys, t);
   unregisterEdges(t); t.lamps = null; t.heads = null; t.stops = null;
@@ -3539,7 +3559,7 @@ const NPC_CAR_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W
 const NPC_BUS_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
 const matNpc = new THREE.MeshLambertMaterial({ vertexColors: true });
-SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
+SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo, HELI.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
 // ------------------------------------------------------------------ 단지 부대시설: 놀이터 기구(면 23 고무 포장 = 새 단지·공원 복합 놀이대, 24 모래 = 옛 단지 철제 기구) · 지상주차 차(선 kind 4)
 const matPlay = new THREE.MeshLambertMaterial({ vertexColors: true });
 const PLAY_COL = { red: [0.80, 0.25, 0.20], blue: [0.20, 0.42, 0.75], yel: [0.95, 0.75, 0.20], grn: [0.30, 0.62, 0.36], org: [0.93, 0.50, 0.18], wood: [0.62, 0.45, 0.30],
