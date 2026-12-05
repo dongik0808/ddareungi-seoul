@@ -14,7 +14,7 @@ segment 를 connector·속성 경계에서 잘라 '조각'으로 보고, 조각�
 compute() 는 높이가 달라지는 segment 마다 (거리 배열, 절대 높이, 지면 대비 오프셋, 터널 여부) 를 돌려준다.
 build.py(타일 도로)와 build_route.py(길찾기 그래프)가 같은 결과를 쓴다.
 """
-import collections, heapq, math
+import collections, os, heapq, math
 import numpy as np, shapely, shapely.ops
 from shapely.strtree import STRtree
 
@@ -24,6 +24,8 @@ PED = ('footway', 'path', 'steps', 'pedestrian', 'bridleway')
 LV = 6.5          # 층 높이(m)
 TUN_CLEAR = 7.5   # 터널 지붕 위 흙 두께 포함 깊이(m)
 REQ = 5.5         # 위아래로 가로지르는 두 길의 최소 높이 차(차 높이 4.5m + 상판 1m)
+KF = 0.08         # 아래 길을 넘으려고 고가가 교차점 근처에서 쓸 수 있는 경사(도심 고가차도 램프)
+GD = 0.06         # 고가가 땅 교차로에서 바로 시작해 높이가 모자라면 아래 길을 이 경사로 판다(실제로도 큰길이 깎은 길로 내려가고 고가차도는 둘레 땅 높이 — 김포대로)
 TUN_K = 0.07      # 터널 입구 경사
 TUN_G = 0.08      # 터널 안 최대 경사
 G_HW, G_RD, G_MINOR = 0.05, 0.08, 0.14  # 터널 진입로 최대 경사(고속·간선 / 주·보조간선 / 그 밖 골목·산길 — 실제로 가팔라서 8% 로 깎으면 산길이 30m 넘게 파였다)
@@ -61,8 +63,22 @@ def _at(base_b, base_t, base_l, rng, m):
     return b, t or l < 0, l
 
 
+# 같은 층(데이터에 위아래 없음) 고가끼리 가로지를 때 위로 가는 길 — 항공사진으로 본 것. (x, y, 위쪽 길: 이름 일부 또는 Overture id 앞자리), 25m 안 교차점에 쓴다
+OVER = [
+    (3525, -2879, '6023e5fa'),  # 동호대교(가운데 3호선)가 뚝섬로 위 — 둘 다 데이터 2층, 사진에서 철길이 끊기지 않음
+]
+
+
+def over_pick(pt, A, B):
+    for x, y, key in OVER:
+        if abs(pt.x - x) > 25 or abs(pt.y - y) > 25: continue
+        hit = [i for i, r in (A, B) if str(r.get('id') or '').startswith(key) or key in (((r.get('names') or {}).get('primary')) or '')]
+        if len(hit) == 1: return hit[0]
+    return None
+
+
 def compute(load, H, log):
-    geoms, rows = load('segment', ['geometry', 'subtype', 'class', 'connectors', 'road_flags', 'rail_flags', 'level_rules'])
+    geoms, rows = load('segment', ['id', 'names', 'geometry', 'subtype', 'class', 'connectors', 'road_flags', 'rail_flags', 'level_rules'])
     HW = np.array([(r['class'] in ('motorway', 'trunk')) for r in rows])
     GR = np.where(HW, G_HW, np.array([G_RD if r['class'] in ('primary', 'secondary') else G_MINOR for r in rows]))
     # 고가 램프 경사: 보행 육교(footway·path·steps·pedestrian)는 계단이라 K_PED. 차도 경사(6%)로 두면 30m 육교가 앞뒤 100m 경사로를 단 좁은 고가가 됐다(서울대 정문 관악산나들길 육교)
@@ -107,6 +123,7 @@ def compute(load, H, log):
     # ---- 고가 후보와 '가로지르기' 판정
     cand = np.where((P_br | (P_lev > 0)) & ~P_tun)[0]
     cand_lev = np.maximum(1, P_lev[cand])
+    def is_cand(j): return (P_br[j] or P_lev[j] > 0) and not P_tun[j]
     piece_geom = {}
     def pgeom(i):
         gg = piece_geom.get(i)
@@ -119,25 +136,30 @@ def compute(load, H, log):
     pieces_of = collections.defaultdict(list)
     for i in range(n): pieces_of[P_seg[i]].append(i)
     crosses = np.zeros(n, bool)
+    XS = []     # (위 조각, 아래 조각, 교차점) — 아래 REQ 확보용
+    SAME = {}   # 같은 층 고가끼리 가로지름(데이터에 위아래가 없음) → 아래에서 위를 고른다
     for ci, lv in zip(cand, cand_lev):
         gi = pgeom(ci)
         if gi.length < 4: continue
         ends = (shapely.Point(gi.coords[0]), shapely.Point(gi.coords[-1]))
+        # 끝 근처 교차는 이어진 길이 닿은 것일 수 있어 뺀다. 예전엔 6m 고정이라 아래 길 위만 다리로 그린 짧은 램프(12m)는 아무것도 안 넘는다고 보고 안 띄웠다
+        emin = min(2.0, max(1.5, 0.3 * gi.length))  # 다리 끝 2~6m 에서 지나는 길(교대 옆 하천길 — 성내천로)도 교차로 본다
         for k in tree.query(gi, predicate='intersects'):
             s = seg_ids[k]
             if s == P_seg[ci]: continue
             inter = gi.intersection(geoms[s])
             pts = [inter] if inter.geom_type == 'Point' else [p for p in getattr(inter, 'geoms', []) if p.geom_type == 'Point']
             for pt in pts:
-                if min(pt.distance(ends[0]), pt.distance(ends[1])) < 6: continue
+                if min(pt.distance(ends[0]), pt.distance(ends[1])) < emin: continue
                 f = geoms[s].project(pt) / seg_len[s]
                 for j in pieces_of[s]:
                     if P_a[j] <= f <= P_b[j]:
                         lj = -1 if P_tun[j] else (max(1, P_lev[j]) if (P_br[j] or P_lev[j] > 0) else 0)
-                        if 0 <= lj < lv: crosses[ci] = True
+                        if 0 <= lj < lv: crosses[ci] = True; XS.append((ci, j, pt))
+                        elif lj == lv and is_cand(j):
+                            gj = pgeom(j)
+                            if min(pt.distance(shapely.Point(gj.coords[0])), pt.distance(shapely.Point(gj.coords[-1]))) >= 1.5: SAME.setdefault((min(ci, j), max(ci, j)), pt)
                         break
-                if crosses[ci]: break
-            if crosses[ci]: break
     # 같은 고가 덩어리(후보끼리 이어짐) 중 하나라도 가로지르면 덩어리 전체를 띄운다
     par = list(range(n))
     def find(i):
@@ -148,13 +170,42 @@ def compute(load, H, log):
         cs = [i for i in inc[v] if is_c[i]]
         for i in cs[1:]: par[find(i)] = find(cs[0])
     hot = set(find(i) for i in cand if crosses[i])
+    # 같은 층끼리: 손으로 본 표(OVER, 항공사진) → 없으면 교차점이 조각 끝에서 더 먼 쪽(더 높이 오를 수 있는 쪽)이 위
+    nover = 0; lev0 = P_lev.copy()
+    for (a_, b_), pt in SAME.items():
+        da = min(pt.distance(shapely.Point(pgeom(a_).coords[k])) for k in (0, -1)); db = min(pt.distance(shapely.Point(pgeom(b_).coords[k])) for k in (0, -1))
+        u = over_pick(pt, (a_, rows[P_seg[a_]]), (b_, rows[P_seg[b_]]))
+        if u is None: u = a_ if da >= db else b_
+        else: nover += 1
+        o_ = b_ if u == a_ else a_
+        if find(o_) in hot: P_lev[u] = max(P_lev[u], max(1, lev0[u]) + 1)  # 아래쪽이 이미 뜬 고가면 위쪽은 한 층 위, 아니면(아래가 땅 높이) 제 층 그대로 뜬다
+        crosses[u] = True; XS.append((u, o_, pt))
+    log('road_z same-level crossings', len(SAME), 'from table', nover)
+    if os.environ.get('RZ_DBG'):  # 개발용: RZ_DBG=x,y 둘레 40m 조각·교차 판정
+        dx, dy = map(float, os.environ['RZ_DBG'].split(',')); P0 = shapely.Point(dx, dy)
+        for i in range(n):
+            if seg_len.get(P_seg[i]) is None or geoms[P_seg[i]].distance(P0) > 40: continue
+            gi = pgeom(i); r = rows[P_seg[i]]
+            log('  DBG piece', i, r['id'][:8], r['class'], ((r.get('names') or {}).get('primary') or '')[:10], 'L', round(gi.length, 1), 'd', round(gi.distance(P0), 1),
+                'br', bool(P_br[i]), 'tun', bool(P_tun[i]), 'lev', int(P_lev[i]), 'cand', bool(is_c[i]), 'cross', bool(crosses[i]), 'hot', find(i) in hot,
+                'XS', [(j, round(pt.x), round(pt.y)) for u, j, pt in XS if u == i][:4], 'SAME', [k for k in SAME if i in k][:4])
+    hot = set(find(i) for i in cand if crosses[i])
     T = np.zeros(n)
     for i in cand:
         if find(i) in hot: T[i] = LV * max(1, P_lev[i])
+    # 같은 층 위쪽으로 고른 조각은 한 층 위(P_lev+1). 이어진 같은 덩어리 조각은 원래 층이라 노드 높이가 평균·램프 경사로 이어진다
     log('road_z elevated pieces', int((T > 0).sum()), 'of candidates', len(cand), 'crossing', int(crosses.sum()))
 
     # ---- 노드 오프셋 + 램프 전파
     O = np.zeros(NN)
+    def lav(v):  # 고가 1갈래 + 땅 1갈래 노드: 이어지는 땅 위 길이 다음 갈림 전까지 경사 K 로 내려올 수 있는 높이
+        es = inc[v]; i = next(j for j in es if T[j] == 0); w = v; Lav = 0.0; kk = KS[P_seg[i]]
+        while Lav < 1000:
+            Lav += P_L[i]; w = P_nb[i] if P_na[i] == w else P_na[i]
+            nx = [j for j in inc[w] if j != i]
+            if len(nx) != 1 or T[nx[0]] > 0 or P_tun[nx[0]]: break
+            i = nx[0]
+        return kk * Lav
     def ground_cont(v):  # 고가 1갈래 + 일반 도로 1갈래로만 이어진 노드
         es = inc[v]
         return len(es) == 2 and sum(T[i] > 0 for i in es) == 1 and not any(P_tun[i] for i in es)
@@ -167,13 +218,7 @@ def compute(load, H, log):
         elif ground_cont(v):
             # 이어지는 땅 위 길이 다음 교차로 전에 다 내려올 수 있는 높이까지만(모자라면 고가 쪽이 미리 내려온다).
             # 예전엔 고가 높이(층×6.5m)를 그대로 넘겨 48m 뒤 교차로에서 23m 단차가 났다(안양천)
-            i = next(j for j in es if T[j] == 0); w = v; Lav = 0.0; kk = KS[P_seg[i]]
-            while Lav < 1000:
-                Lav += P_L[i]; w = P_nb[i] if P_na[i] == w else P_na[i]
-                nx = [j for j in inc[w] if j != i]
-                if len(nx) != 1 or T[nx[0]] > 0 or P_tun[nx[0]]: break
-                i = nx[0]
-            O[v] = min(pos[0], kk * Lav)
+            O[v] = min(pos[0], lav(v))
     # 고가 조각 양 끝 높이 차이는 램프 경사(K)로 오를 수 있는 만큼만. 낮은 끝에서부터 퍼뜨려 높은 쪽을 깎는다
     # (땅 교차로에서 시작하는 43m 고가 조각 반대쪽이 15m 로 잡혀 13m 절벽이 났다 — 반포대로, 제2경인 끝 10m 단차)
     hq = [(O[v], v) for v in range(NN) if any(T[i] > 0 for i in inc[v])]; heapq.heapify(hq)
@@ -184,34 +229,106 @@ def compute(load, H, log):
             if T[i] <= 0: continue
             w = P_nb[i] if P_na[i] == v else P_na[i]; lim = O[v] + KS[P_seg[i]] * P_L[i]
             if lim < O[w] - 1e-6: O[w] = lim; heapq.heappush(hq, (lim, w))
-    # 고가가 땅 위 길을 넘는 점에서 REQ 이상: 그 점까지 램프 경사로 오를 수 있게 양 끝 높이에 하한을 둔다(끝이 고가끼리거나 땅 위 길 한 갈래로만 이어질 때 —
-    # 교차로에 닿는 끝은 교차로를 띄울 수 없어 그대로). 예전엔 층 높이만 보고 램프 끝 쪽에서 아래 길을 0~4m 로 지났다
-    nfloor = 0
-    for i in np.where(T > 0)[0]:
-        gi = pgeom(i); Li = gi.length
-        if Li < 4: continue
-        for k in tree.query(gi, predicate='crosses'):
-            s2 = seg_ids[k]
-            if s2 == P_seg[i]: continue
-            inter = gi.intersection(geoms[s2])
-            for pt in ([inter] if inter.geom_type == 'Point' else [p for p in getattr(inter, 'geoms', []) if p.geom_type == 'Point']):
-                f = geoms[s2].project(pt) / seg_len[s2]
-                j = next((j for j in pieces_of[s2] if P_a[j] <= f <= P_b[j]), None)
-                if j is None or T[j] > 0 or P_tun[j] or rows[P_seg[j]]['class'] in PED: continue
-                sl0 = gi.project(pt); kk = KS[P_seg[i]]
-                for v, need in ((P_na[i], REQ - kk * sl0), (P_nb[i], REQ - kk * (Li - sl0))):
-                    if need > O[v] + 0.05 and (all(T[e] > 0 for e in inc[v]) or ground_cont(v)): O[v] = need; nfloor += 1
-    log('road_z elevated clearance floors', nfloor)
-    q = collections.deque(v for v in range(NN) if O[v] > 0)
-    while q:
-        v = q.popleft()
+    # 고가가 아래 길(땅 위 길 또는 낮은 층 고가)을 넘는 점에서 REQ 이상: 그 점까지 램프 경사로 오를 수 있게 양 끝 높이에 하한을 둔다(끝이 고가끼리거나 땅 위 길 한 갈래로만 이어질 때 —
+    # 교차로에 닿는 끝은 교차로를 띄울 수 없어 그대로). 조각 안에서는 FL 로 교차점 둘레를 KF 경사까지 올리고, 그래도 모자라면 아래 땅 위 길을 판다(DIP)
+    def ramp_down():  # 고가 끝 높이를 이어지는 땅 위 길로 경사 K 로 내려보낸다(갈래 없는 길만)
+        q = collections.deque(v for v in range(NN) if O[v] > 0)
+        while q:
+            v = q.popleft()
+            for i in inc[v]:
+                if T[i] > 0 or P_tun[i]: continue
+                w = P_nb[i] if P_na[i] == v else P_na[i]
+                rem = O[v] - KS[P_seg[i]] * P_L[i]
+                es = inc[w]
+                if rem > 0.3 and len(es) == 2 and all(T[j] == 0 and not P_tun[j] for j in es) and rem > O[w] + 0.05:
+                    O[w] = rem; q.append(w)
+    def off_at(j, pt):  # 조각 j 의 교차점 높이(땅 대비) — 프로필 식과 같게(FL 없이)
+        gj = geoms[P_seg[j]]; sj = gj.project(pt) - P_a[j] * seg_len[P_seg[j]]; Lj = P_L[j]; oa, ob = O[P_na[j]], O[P_nb[j]]; Kj = KS[P_seg[j]]
+        if T[j] > 0: return min(max(T[j], oa - Kj * sj, ob - Kj * (Lj - sj)), oa + Kj * sj, ob + Kj * (Lj - sj)), sj
+        return max(0.0, oa - Kj * sj, ob - Kj * (Lj - sj)), sj
+    EH = {}
+    def base(i, sl):  # 고가 조각 높이의 기준선(양 끝 땅 높이를 이은 선, 프로필 식과 같게)
+        if i not in EH:
+            gi = pgeom(i); EH[i] = (float(H(*gi.coords[0])), float(H(*gi.coords[-1])), max(gi.length, 1e-6))
+        ha, hb, Li = EH[i]; return ha + (hb - ha) * min(max(sl / Li, 0), 1)
+    def need_at(i, j, pt, sl0):  # 위 조각 i 가 교차점에서 가져야 할 높이(자기 기준선 대비). 두 길의 기준선이 달라 예전엔 '2층' 램프가 강변북로와 같은 높이였다(서빙고)
+        oj, sj = off_at(j, pt); hp = float(H(pt.x, pt.y))
+        zj = max(base(j, sj) + oj, hp + min(oj, 4.5)) if T[j] > 0 else hp + oj
+        return zj + REQ - base(i, sl0), sj
+    # 아래 길 높이는 램프로 내려오는 중일 수 있어(데이터상 땅인 고가 진입부 — 삼정고가차도 밑 경인고속도로 램프 19m) 하한·램프 전파를 몇 번 되풀이한다
+    # 높이 상한: 땅 교차로에 닿은 고가 끝은 지금 높이 그대로, 땅 한 갈래로 이어지는 끝은 다음 갈림 전에 내려올 수 있는 만큼(lav), 고가끼리 노드는 끝없음.
+    # 상한은 고가 조각을 따라 경사 K 로 번진다 → 하한을 상한 안에서만 올리면 어느 조각에서도 절벽이 안 생긴다
+    # (예전엔 끝을 그냥 올려 5m 뒤 교차로에서 4m 절벽 → 뒷정리가 고가를 끌어내려 김포대로 위를 2m 로 지났다)
+    CAP = np.full(NN, np.inf)
+    for v in range(NN):
+        es = inc[v]
+        if not es or not any(T[i] > 0 for i in es) or all(T[i] > 0 for i in es): continue
+        CAP[v] = max(O[v], lav(v)) if ground_cont(v) else O[v]
+    hq = [(CAP[v], v) for v in range(NN) if CAP[v] < np.inf]; heapq.heapify(hq)
+    while hq:
+        c, v = heapq.heappop(hq)
+        if c > CAP[v] + 1e-9: continue
         for i in inc[v]:
-            if T[i] > 0 or P_tun[i]: continue
-            w = P_nb[i] if P_na[i] == v else P_na[i]
-            rem = O[v] - KS[P_seg[i]] * P_L[i]
-            es = inc[w]
-            if rem > 0.3 and len(es) == 2 and all(T[j] == 0 and not P_tun[j] for j in es) and rem > O[w] + 0.05:
-                O[w] = rem; q.append(w)
+            if T[i] <= 0: continue
+            w = P_nb[i] if P_na[i] == v else P_na[i]; lim = c + KS[P_seg[i]] * P_L[i]
+            if lim < CAP[w] - 1e-6: CAP[w] = lim; heapq.heappush(hq, (lim, w))
+    def raise_(v, val):  # v 를 val(상한 안)까지 올리고 고가 조각을 따라 '높이 - K·길이' 로 이웃도 올린다
+        val = min(val, CAP[v])
+        if val <= O[v] + 0.05: return 0
+        O[v] = val; hq = [(-val, v)]; k = 1
+        while hq:
+            c, u = heapq.heappop(hq); c = -c
+            if c < O[u] - 1e-9: continue
+            for i in inc[u]:
+                if T[i] <= 0: continue
+                w = P_nb[i] if P_na[i] == u else P_na[i]; lo = min(c - KS[P_seg[i]] * P_L[i], CAP[w])
+                if lo > O[w] + 0.05: O[w] = lo; heapq.heappush(hq, (-lo, w)); k += 1
+        return k
+    nfloor = 0; XS2 = []
+    XS_ok = [(i, j, pt) for i, j, pt in XS if T[i] > 0 and not P_tun[j] and rows[P_seg[j]]['class'] not in PED]
+    for it_ in range(3):
+        ramp_down(); ch = 0
+        for i, j, pt in XS_ok:
+            gi = pgeom(i); Li = gi.length; sl0 = gi.project(pt); kk = KS[P_seg[i]]
+            need = need_at(i, j, pt, sl0)[0]
+            for v, nd in ((P_na[i], need - kk * sl0), (P_nb[i], need - kk * (Li - sl0))):
+                k_ = raise_(v, nd); nfloor += k_; ch += k_
+        if not ch: break
+    ramp_down()
+    FL = collections.defaultdict(list); DIP = collections.defaultdict(list); DOPEN = collections.defaultdict(set); ndip = 0; dq = []
+    CEIL = collections.defaultdict(list); nceil = 0
+    for i, j, pt in XS_ok:
+        gi = pgeom(i); Li = gi.length; sl0 = gi.project(pt); need, sj = need_at(i, j, pt, sl0)
+        FL[i].append((sl0, need))
+        avail = min(O[P_na[i]] + KF * sl0, O[P_nb[i]] + KF * (Li - sl0), need)
+        if need - avail > 0.3 and T[j] <= 0:
+            dq.append((j, sj, need - avail)); ndip += 1
+        elif need - avail > 0.3:  # 아래도 고가면 판 대신 아래 고가를 교차점 둘레만 낮춘다(양재대로 2층 밑 램프 — 위가 교차로에서 막 올라오는 중)
+            CEIL[j].append((sj, off_at(j, pt)[0] - (need - avail))); nceil += 1
+    LOWC = ('residential', 'service', 'living_street', 'unclassified')
+    def gdf(j): return 0.12 if rows[P_seg[j]]['class'] in LOWC else GD  # 동네 길은 12% 까지(서울 골목 실제 경사), 큰길은 GD
+    # 판 깊이는 갈래 없는(차수 2) 이어진 땅 위 조각으로도 넘긴다 — 도심 길은 교차로마다 짧게 잘려 한 조각 안에서는 다 못 내려갔다(퇴계로 61m)
+    while dq:
+        j, sc, d = dq.pop(); DIP[j].append((sc, d)); Lj = P_L[j]
+        for e, v, dist in ((0, P_na[j], sc), (1, P_nb[j], Lj - sc)):
+            if d - gdf(j) * dist <= 0.3 or e in DOPEN[j]: continue
+            es = inc[v]
+            if len(es) != 2: continue
+            k = es[0] if es[1] == j else es[1]
+            if k == j or T[k] > 0 or P_tun[k] or O[v] > 0: continue
+            DOPEN[j].add(e); DOPEN[k].add(0 if P_na[k] == v else 1)
+            dq.append((k, -dist if P_na[k] == v else P_L[k] + dist, d))
+    log('road_z elevated clearance floors', nfloor, 'underpass dips', ndip, 'lowered under', nceil)
+    if os.environ.get('RZ_DBG'):
+        dx, dy = map(float, os.environ['RZ_DBG'].split(',')); P0 = shapely.Point(dx, dy)
+        for i in range(n):
+            if geoms[P_seg[i]].distance(P0) > 30: continue
+            gi = pgeom(i)
+            if gi.distance(P0) > 30: continue
+            r = rows[P_seg[i]]
+            log('  DBG2', i, r['id'][:8], r['class'], ((r.get('names') or {}).get('primary') or '')[:8], 'L', round(gi.length), 'd', round(gi.distance(P0), 1), 'T', T[i], 'lev', int(P_lev[i]),
+                'O', round(O[P_na[i]], 1), round(O[P_nb[i]], 1), 'deg', len(inc[P_na[i]]), len(inc[P_nb[i]]), 'FL', [(round(a), round(b, 1)) for a, b in FL.get(i, ())][:4], 'DIP', [(round(a), round(b, 1)) for a, b in DIP.get(i, ())][:4],
+                'XS', [(j, round(pt.x), round(pt.y)) for u, j, pt in XS if u == i and pt.distance(P0) < 30][:3], 'under', [(u, round(pt.x), round(pt.y)) for u, j, pt in XS if j == i and pt.distance(P0) < 30][:3])
 
     # ---- 터널 사슬
     TZ = {}  # 조각 → (사슬 시작 거리 d0, 사슬 길이 Lc, z0, z1, 방향 정, 시작이 입구, 끝이 입구)
@@ -345,10 +462,31 @@ def compute(load, H, log):
         if not p0 and len(inc[sa]) == 1 and p1: z0 = max(z0, z1 - TUN_K * Lc)
         TZ[i] = (d0, Lc, z0, z1, fwd, p0, p1, sa, sb)
     log('road_z tunnel portals', len(portals), 'lowered', len(ZP), 'approach pieces', len(APR))
+    # 터널끼리 가로지르면 아래쪽을 REQ 더 깊게: 데이터 층이 더 깊은 쪽(-2 < -1), 같으면 긴 사슬(대심도 지하도로)이 아래.
+    # 예전엔 모두 '땅 - 7.5m' 라 신월여의·서부간선 지하도로가 같은 깊이로 엇갈렸다
+    def tz_at(i, pt):
+        d0, Lc, z0, z1, fwd, p0, p1, _, _ = TZ[i]; gi = pgeom(i); sl = gi.project(pt); sc = d0 + (sl if fwd else gi.length - sl); hp = float(H(pt.x, pt.y))
+        c0 = TUN_K * sc if p0 else TUN_CLEAR; c1 = TUN_K * (Lc - sc) if p1 else TUN_CLEAR; zz = hp - min(TUN_CLEAR, c0, c1)
+        if z0 is not None: zz = min(zz, z0 + (z1 - z0) * min(max(sc / max(Lc, 1e-6), 0), 1))
+        return zz, sl
+    TCAP = collections.defaultdict(list); tl = [i for i in TZ if rows[P_seg[i]]['subtype'] == 'road' and rows[P_seg[i]]['class'] not in PED]  # 철도 터널은 화면에 없다
+    ttree = STRtree([pgeom(i) for i in tl])
+    for i in tl:
+        gi = pgeom(i)
+        for k in ttree.query(gi, predicate='crosses'):
+            j = tl[k]
+            if j <= i or P_seg[j] == P_seg[i]: continue
+            inter = gi.intersection(pgeom(j))
+            for pt in ([inter] if inter.geom_type == 'Point' else [p for p in getattr(inter, 'geoms', []) if p.geom_type == 'Point']):
+                zi, si = tz_at(i, pt); zj, sj = tz_at(j, pt)
+                if abs(zi - zj) >= REQ: continue
+                lo, up = (i, j) if (P_lev[i], -TZ[i][1]) < (P_lev[j], -TZ[j][1]) else (j, i)
+                TCAP[lo].append((si, zj - REQ) if lo == i else (sj, zi - REQ))
+    log('road_z tunnel-tunnel crossings', sum(len(v) for v in TCAP.values()))
 
     # ---- segment 별 표본
     out = {}
-    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0 or i in APR); nsm = 0
+    touched = set(P_seg[i] for i in range(n) if T[i] > 0 or P_tun[i] or O[P_na[i]] > 0 or O[P_nb[i]] > 0 or i in APR or i in DIP); nsm = 0
     for s in touched:
         g = geoms[s]; L = seg_len[s]
         ds = np.unique(np.concatenate([np.arange(0, L, STEP), [L], [P_a[i] * L for i in pieces_of[s]]]))
@@ -367,19 +505,34 @@ def compute(load, H, log):
                 dead1 = not p1 and len(inc[TZ[i][8]]) == 1; dead0 = not p0 and len(inc[TZ[i][7]]) == 1
                 c0 = TUN_K * sc if (p0 or dead0) else TUN_CLEAR; c1 = TUN_K * (Lc - sc) if (p1 or dead1) else TUN_CLEAR
                 clear = np.minimum(TUN_CLEAR, np.minimum(c0, c1))
-                z[m] = np.minimum(zl, hg[m] - clear); off[m] = z[m] - hg[m]; tflag[m] = True; treal[m] = True
+                z[m] = np.minimum(zl, hg[m] - clear)
+                for slc, zc in TCAP.get(i, ()):  # 다른 터널 밑으로(입구에서 TUN_G 로 내려갈 수 있는 만큼까지만)
+                    fl_ = np.maximum(z0 - TUN_G * sc if p0 else -1e9, z1 - TUN_G * (Lc - sc) if p1 else -1e9)
+                    z[m] = np.minimum(z[m], np.maximum(zc + TUN_G * np.abs(sl - slc), fl_))
+                off[m] = z[m] - hg[m]; tflag[m] = True; treal[m] = True
                 continue
             oa, ob = O[P_na[i]], O[P_nb[i]]; Kp = KS[s]
             if T[i] > 0:
                 # 끝의 높이(oa·ob)에서 자기 층 높이(T)까지 경사 K 로 오르내린다(끝이 T 보다 높아도 이어지게)
                 o = np.minimum(np.maximum(T[i], np.maximum(oa - Kp * sl, ob - Kp * (Li - sl))), np.minimum(oa + Kp * sl, ob + Kp * (Li - sl)))
+                for sc, need in FL.get(i, ()):  # 아래 길을 넘는 점 둘레(끝 높이에서 KF 경사로 닿는 만큼)
+                    o = np.maximum(o, np.minimum(need - KF * np.abs(sl - sc), np.minimum(oa + KF * sl, ob + KF * (Li - sl))))
+                for sc, cz in CEIL.get(i, ()):  # 위 고가 밑을 지나는 점 둘레를 낮춤(양 끝 높이는 그대로, KF 경사)
+                    o = np.minimum(o, np.maximum(np.maximum(cz + KF * np.abs(sl - sc), 0), np.maximum(oa - KF * sl, ob - KF * (Li - sl))))
                 ha, hb = hg[m][0], hg[m][-1]
                 z[m] = np.maximum(ha + (hb - ha) * sl / Li + o, hg[m] + np.minimum(o, 4.5))
             elif oa > 0 or ob > 0:
                 o = np.maximum(0, np.maximum(oa - Kp * sl, ob - Kp * (Li - sl)))
                 z[m] = hg[m] + o
-            elif i not in APR:
+            elif i not in APR and i not in DIP:
                 continue
+            if i in DIP:  # 고가 밑을 지나는데 고가가 못 오르면 땅을 판다(양 끝은 땅 높이 그대로, GD 경사). 땅보다 낮으면 깎은 길(터널 표시)
+                dep = np.zeros(len(sl))
+                gd = gdf(i)
+                for sc, dd in DIP[i]: dep = np.maximum(dep, dd - gd * np.abs(sl - sc))
+                if 0 not in DOPEN[i]: dep = np.minimum(dep, gd * sl)
+                if 1 not in DOPEN[i]: dep = np.minimum(dep, gd * (Li - sl))
+                z[m] = z[m] - dep; tflag[m] |= z[m] < hg[m] - 0.5  # 내려오는 램프면 그 램프 높이에서 판다
             if i in APR:  # 터널 진입로: 입구에서 최대 경사선 위로는 못 올라간다. 땅보다 낮으면 깎은 길(터널 표시)
                 for c0_, fwd, g in APR[i]:
                     z[m] = np.minimum(z[m], c0_ + g * (sl if fwd else Li - sl))

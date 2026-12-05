@@ -92,7 +92,8 @@ for i, r in enumerate(roads):
                 def _dir(k):
                     g = geoms[k]; s = g.project(q); a_ = g.interpolate(max(0, s - 3)); b_ = g.interpolate(min(g.length, s + 3)); return math.atan2(b_.y - a_.y, b_.x - a_.x)
                 ang = abs((_dir(i) - _dir(j) + math.pi / 2) % math.pi - math.pi / 2)  # 0 나란히 ~ 90° 직각
-                cross.append(dict(dz=round(dz, 1), ang=round(math.degrees(ang)), x=round(x), y=round(y), ll=ll(x, y),
+                hx = H(x, y)
+                cross.append(dict(dz=round(dz, 1), ang=round(math.degrees(ang)), x=round(x), y=round(y), ll=ll(x, y), off=[round(zz[0] - hx, 1), round(zz[1] - hx, 1)],
                                   roads=[[roads[k][2], roads[k][0], roads[k][1], round(z, 1), roads[k][4] is not None] for k, z in ((i, zz[0]), (j, zz[1]))]))
 cross.sort(key=lambda d: d['dz'])
 # ③ spike
@@ -121,8 +122,8 @@ for a, (key, (i, k)) in enumerate(dang):
 gap.sort(key=lambda d: -d['d'])
 res = dict(step=step, cross=cross, spike=spike, gap=gap)
 OUT.write_text(json.dumps(res, ensure_ascii=False, indent=0), encoding='utf-8')
-# 진짜 겹침: 25° 넘게 가로지르고, 둘 다 땅 높이(교차점 높이 차 0.5m 미만 + 둘 다 고가·터널 아님)인 '이어지지 않은 평면 교차'는 뺀다
-real = [d for d in cross if d['ang'] >= 25 and not (d['dz'] < 0.5 and all((r[2] & 3) == 0 for r in d['roads']))]
+# 진짜 겹침: 25° 넘게 가로지르고, 교차점에서 둘 다 땅 높이(±0.7m)인 '이어지지 않은 평면 교차'(데이터에 교차점만 빠진 곳)는 뺀다
+real = [d for d in cross if d['ang'] >= 25 and not all(abs(o) < 0.7 for o in d['off'])]
 res['cross_real'] = len(real); OUT.write_text(json.dumps(res, ensure_ascii=False, indent=0), encoding='utf-8')
 print('step >1m', len(step), '| >3m', sum(d['dz'] > 3 for d in step), '| cross <4.5m', len(cross), '| real(25°+)', len(real), '| real <2m', sum(d['dz'] < 2 for d in real),
       '| spike', len(spike), '| gap', len(gap), '→', OUT)
