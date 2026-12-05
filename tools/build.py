@@ -1604,7 +1604,7 @@ del g_ap, c_ap
 # 예전엔 하나도 안 그렸다. OSM 송전선의 꼭짓점은 송전탑이다: 가운데 꼭짓점은 모두 탑, 끝 꼭짓점은 power_tower 점이 6m 안에 있을 때만 탑(아니면 변전소 철구, 14m).
 # 탑 높이는 전압 기준 근사(154kV 45m, 345kV 65m, 둘 다 70m, 모름 40m). 점 23: 이름 = 높이 m, 값 = 선로 방향(도)×100(두 구간 방향의 가운데).
 # 선 8: 구간 하나(두 점, 시작 꼭짓점 타일), 폭값 = 높이×10 + 10000(시작이 탑 아님) + 20000(끝이 탑 아님)
-g_pw, r_pw = load('infra', ['geometry', 'class', 'source_tags'])
+g_pw, r_pw = load('infra', ['geometry', 'class', 'source_tags', 'names'])
 _tw = [g for g, r in zip(g_pw, r_pw) if r['class'] == 'power_tower' and g is not None and g.geom_type == 'Point']
 _twt = STRtree(_tw) if _tw else None
 def _is_tw(x, y): return _twt is not None and len(_twt.query(shapely.Point(x, y).buffer(6))) > 0
@@ -1638,6 +1638,13 @@ for g, r in zip(g_pw, r_pw):
     if not _in_ext(c.x, c.y): continue
     tiles[tkey(c.x, c.y)].pts.append((24, f'{rad:.1f}', float(c.x), float(c.y), int(a_ * 100))); nheli += 1
 log('helipads', nheli)
+# 분수(OSM amenity=fountain 면): 물(면 1)로 칠한다. '바닥분수'(평소엔 마른 바닥)와 15m² 미만은 뺀다
+nfount = 0
+for g, r in zip(g_pw, r_pw):
+    if r['class'] != 'fountain' or g is None or g.geom_type not in ('Polygon', 'MultiPolygon') or g.area < 15: continue
+    if '바닥' in str((r['names'] or {}).get('primary') or ''): continue
+    add_area(g, 1); nfount += 1
+log('fountains', nfount)
 del g_pw, r_pw, _tw, _twt
 
 # ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)
