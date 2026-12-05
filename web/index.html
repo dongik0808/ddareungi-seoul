@@ -581,12 +581,12 @@ scene.add(sun); scene.add(sun.target);
 // ------------------------------------------------------------------ colours
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const AREA_COL = { 1: '#8fb8d8', 2: '#87a56c', 3: '#b9cf98', 4: '#a9cc8e', 5: '#d6d0c4', 6: '#dcc9c4', 7: '#cdc8cf', 8: '#93c08a', 9: '#cfd3a1',
-  10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98', 23: '#7aa98c', 24: '#d8c49c', 25: '#bdbcb6' }; // 21 단지 녹지 22 주차장 23 놀이터 고무 포장 24 놀이터 모래
+  10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98', 23: '#7aa98c', 24: '#d8c49c', 25: '#bdbcb6', 26: '#8c8072' }; // 21 단지 녹지 22 주차장 23 놀이터 고무 포장 24 놀이터 모래
 // 운동장·코트(면 kind 40 + 종목×4 + 표면, build.py SPORT_IDX, 종목 6 경마 주로 = 64): 표면 0 흙(마사토) 1 초록(인조잔디·잔디·초록 코트) 2 빨강(우레탄 트랙·클레이) 3 포장(하드 코트)
 const PITCH_SURF_COL = ['#c9b089', '#4f9350', '#b5563f', '#5d7b8f'];
 for (let k = 40; k < 68; k++) AREA_COL[k] = PITCH_SURF_COL[(k - 40) % 4];
 AREA_COL[64] = '#cdb68c'; // 경마 모래 주로
-const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 25, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24, ...[6, 2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1];
+const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 25, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24, ...[6, 2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1, 26]; // 26 잔교 데크는 물 위에
 const RW = { 1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3, 20: 3.2, 21: 3.2, 22: 2.6 };
 const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#606265', 6: '#696a6c', 7: '#6e6f70', 8: '#7a7976', 9: '#7f7e7b', 10: '#b5a898',
   11: '#bdae9f', 12: '#a69878', 13: '#b86a52', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
@@ -1119,7 +1119,7 @@ function drawGround(T) {
 // ------------------------------------------------------------------ 지도 스타일 타일(미니맵·전체 지도 확대용). 3D 바닥(drawGround)과 따로, 밝은 지도 앱 톤으로 그린다.
 // 처음 필요할 때 프레임당 최대 2장씩 만든다(mcBudget). 타일이 내려가면 같이 버린다.
 const MAP_BG = '#f2efe9';
-const MAP_AREA = { 25: '#dedcd6', 1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9', 9: '#eef0d9',
+const MAP_AREA = { 25: '#dedcd6', 26: '#cfc6ba', 1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9', 9: '#eef0d9',
   10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc', 18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc', 23: '#cfe8cf', 24: '#efe3c4' };
 for (let k = 40; k < 68; k++) MAP_AREA[k] = ['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(k - 40) % 4]; // 운동장(흙·초록·빨강·포장)
 // [채움, 테두리, 폭(m)] — 실제 폭보다 굵게(작은 배율에서도 길이 보이게)
@@ -1989,6 +1989,34 @@ function buildHelipads(t, grp) {
   });
   im.computeBoundingSphere(); grp.add(im); t.inst = (t.inst || []).concat([im]);
 }
+// 한강버스 선착장(점 25, 이름 '이름|길이|폭|연결다리 끝 dx|dy', 값 = 긴 변 방향°×100): 물 위 바지선(회색, 수면 위 1m) + 2층 정자
+// (1층 유리 대합실·2층 흰 벽에 유리 띠·얇게 내민 흰 지붕) + 물가까지 폭 3m 연결다리(난간). 사진이 없어 부유식 선착장 일반형 근사
+function buildHBTerminals(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 25); if (!ps.length) return;
+  const M = (c) => new THREE.MeshLambertMaterial({ color: c }), hull = M('#4d545b'), deck = M('#9a9c9a'), white = M('#f1f1ec'), glass = M('#8fb0c2'), rail = M('#d9dcdc');
+  for (const p of ps) {
+    const [nm, Ls, Ws, gxs, gys] = p.name.split('|'), L = +Ls || 40, W = +Ws || 15, a = p.h / 100 * Math.PI / 180, wx = ox + p.x, wy = oy + p.y, w0 = H(wx, wy);
+    const g = new THREE.Group(); g.position.set(p.x, w0, -p.y); g.rotation.y = a;
+    const box = (sx, sy, sz, m, x, y, z) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); };
+    box(L, 1.8, W, hull, 0, 0.1, 0); box(L - 0.4, 0.15, W - 0.4, deck, 0, 1.05, 0);
+    const pl = Math.max(8, L - 8), pw = Math.max(5, W - 5);
+    box(pl, 3.6, pw, glass, 0, 2.9, 0); box(pl + 0.3, 0.35, pw + 0.3, white, 0, 4.85, 0);
+    box(pl, 3.2, pw, white, 0, 6.6, 0); box(pl + 0.05, 1.3, pw + 0.05, glass, 0, 6.7, 0);
+    box(pl + 3, 0.3, pw + 3, white, 0, 8.35, 0);
+    for (const sd of [-1, 1]) box(L - 0.4, 1.0, 0.06, rail, 0, 1.6, sd * (W / 2 - 0.3));
+    grp.add(g);
+    const gx = +gxs || 0, gy = +gys || 0, D = Math.hypot(gx, gy);
+    if (D > 2) { // 연결다리: 바지선 가장자리에서 물가 + 3m 까지, 높이는 갑판 → 물가 땅
+      const ux = gx / D, uy = gy / D, s0 = Math.min(D, Math.abs(ux * Math.cos(a) + uy * Math.sin(a)) > 0.7 ? L / 2 : W / 2), s1 = D + 3;
+      const x0 = p.x + ux * s0, y0 = p.y + uy * s0, x1 = p.x + ux * s1, y1 = p.y + uy * s1, z0 = w0 + 1.15, z1 = Math.max(H(ox + x1, oy + y1) + 0.2, z0);
+      const len = Math.hypot(x1 - x0, y1 - y0, 0), dz = z1 - z0, Lb = Math.hypot(len, dz);
+      const br = new THREE.Group(); br.position.set((x0 + x1) / 2, (z0 + z1) / 2, -(y0 + y1) / 2); br.rotation.y = Math.atan2(uy, ux); br.rotation.z = Math.atan2(dz, len);
+      const bb = (sx, sy, sz, m, y, z) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); me.position.set(0, y, z); me.castShadow = true; br.add(me); };
+      bb(Lb, 0.35, 3, deck, 0, 0); bb(Lb, 0.08, 0.08, rail, 1.05, 1.45); bb(Lb, 0.08, 0.08, rail, 1.05, -1.45); bb(Lb, 1.05, 0.04, rail, 0.55, 1.45); bb(Lb, 1.05, 0.04, rail, 0.55, -1.45);
+      grp.add(br);
+    }
+  }
+}
 // 한강 다리 상부 구조(항공사진 aerial_ref 로 위치·길이를 잰 것만. 높이(rise)는 경간 비율로 잡은 근사): 아치 'arch'(두 줄 갈비 + 행어 + 위 가로대),
 // 연속 아치 'series'(한강대교: 쌍둥이 다리마다 6개), 왕관 주탑 'crown'(올림픽대교 88m), 기운 주탑 'mast'(월드컵대교 100m). [이름, 종류, A, B, 높이, 반폭, 색, 옵션]
 // 상판 높이는 그 자리 길(roadAt, 높은 쪽)에서 읽는다. 성산·동작·행주는 사진으로 구조가 분명치 않아 넣지 않았다
@@ -2139,7 +2167,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp); buildAptExtras(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildBridgeStructs(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;

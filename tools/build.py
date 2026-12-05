@@ -614,6 +614,18 @@ NSEOUL = ((126.98821 - LON0) * KX, (37.55124 - LAT0) * KY)  # N서울타워
 LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 34.8), (10611.6, -6136.8), (5715.3, -11331.0), (-9802.3, -7581.0)]; nlmskip = 0
 # 빼고 나서 그 자리를 GIS 건물(실측 높이)로 채우는 랜드마크 덩어리(롯데월드: Overture 는 실내관·백화점·민속관을 한 덩어리로 가짐)와,
 # GIS 로도 채우지 않는(index.html 이 직접 만드는) 건물 무게중심 — 롯데월드 어드벤처 실내관(위락시설)
+# 한강버스 선착장(Overture infra ferry_terminal 면, 한강 물 위 또는 30m 안, 300~3,000m²): 바지선 위 2층 정자로 index.html 이 직접 만든다(점 25).
+# 그 자리 원본 '건물'(5~6층 상자로 강 위에 서 있었다)은 뺀다. 이름은 자기 이름 또는 150m 안 '한강버스' 이름(점·장소)
+_ft, _fr = load('infra', ['geometry', 'class', 'names'])
+_hbn = [(g.centroid, (r['names'] or {}).get('primary') or '') for g, r in zip(_ft, _fr) if r['class'] == 'ferry_terminal' and g is not None and '한강버스' in ((r['names'] or {}).get('primary') or '')]
+HB_TERM = []  # (polygon, 이름)
+for g, r in zip(_ft, _fr):
+    if r['class'] != 'ferry_terminal' or g is None or g.geom_type != 'Polygon' or not (300 < g.area < 3000): continue
+    if HAN_W.distance(g.centroid) > 30: continue
+    nm = (r['names'] or {}).get('primary') or next((n for c, n in _hbn if c.distance(g.centroid) < 150), '')
+    HB_TERM.append((g, nm.replace('한강버스', '').strip() or '선착장'))
+HB_TREE = STRtree([g.buffer(6) for g, _ in HB_TERM]) if HB_TERM else None
+del _ft, _fr, _hbn
 LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
 # 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
 # 사진·항공사진 기준 외벽(본사·랜드마크·대학 …)은 web/facades.json 의 at(게임 좌표 무게중심 15m 안, 세 번째 값은 높이 보정)·match_building(이름)으로 찾는다
@@ -683,6 +695,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if a < 12: continue
         cc = p.centroid
         if any(math.hypot(cc.x - lx, cc.y - ly) < lr for lx, ly, lr in LM_DEL): nlmskip += 1; continue
+        if HB_TREE is not None and len(HB_TREE.query(cc, predicate='within')): nlmskip += 1; continue  # 한강버스 선착장 자리
         if a > 2000 and any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_SKIP):
             nlmskip += 1
             if any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_FILL): LM_FILL_POLYS.append(p)
@@ -802,6 +815,7 @@ if GIS_PATH.exists():
     for k, (j, p) in enumerate(zip(_cand, _gs)):
         if _skip[k] or p is None or p.geom_type != 'Polygon': continue
         if any(math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15 for lx, ly in LM_GIS_SKIP): continue
+        if HB_TREE is not None and len(HB_TREE.query(_ct[k], predicate='within')): continue
         ri = _art.query(p, predicate='intersects')
         if len(ri) and sum(_arl[q].intersection(p).length for q in ri) > 3: ngis_road += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
@@ -983,7 +997,9 @@ if (_kd / 'list.json').exists() and GIS_PATH.exists():
         for it in items:
             fn = _kd / f"{it['kaptCode']}.json"
             if not fn.exists(): continue
-            d = json.loads(fn.read_text(encoding='utf-8')); B_, D_ = d.get('bass') or {}, d.get('dtl') or {}
+            try: d = json.loads(fn.read_text(encoding='utf-8'))
+            except ValueError: continue  # fetch_kapt 가 쓰는 중인 파일
+            B_, D_ = d.get('bass') or {}, d.get('dtl') or {}
             pg, pu = int(float(D_.get('kaptdPcnt') or 0)), int(float(D_.get('kaptdPcntu') or 0))
             umd = (it.get('as3') or '').strip()
             m = re.search(re.escape(umd) + r'\s+(\d+(?:-\d+)?)', B_.get('kaptAddr') or '') if umd else None
@@ -1645,6 +1661,21 @@ for g, r in zip(g_pw, r_pw):
     if '바닥' in str((r['names'] or {}).get('primary') or ''): continue
     add_area(g, 1); nfount += 1
 log('fountains', nfount)
+# 한강버스 선착장 → 점 25: 이름 '이름|길이|폭|연결다리 끝 dx|dy', 값 = 긴 변 방향(도)×100. 연결다리는 가운데에서 가장 가까운 한강 물가(HAN_W 경계)로
+from shapely.ops import nearest_points
+for g, nm in HB_TERM:
+    c = g.centroid; e = np.asarray(g.minimum_rotated_rectangle.exterior.coords)
+    s1, s2 = e[1] - e[0], e[2] - e[1]; L1, L2 = math.hypot(*s1), math.hypot(*s2)
+    lv, L, Wd = (s1, L1, L2) if L1 >= L2 else (s2, L2, L1)
+    a = math.degrees(math.atan2(lv[1], lv[0])) % 180
+    b = nearest_points(HAN_W.boundary, c)[0]
+    tiles[tkey(c.x, c.y)].pts.append((25, f'{nm}|{L:.1f}|{Wd:.1f}|{b.x - c.x:.1f}|{b.y - c.y:.1f}', float(c.x), float(c.y), int(a * 100)))
+log('hangang bus terminals', len(HB_TERM), [n for _, n in HB_TERM])
+# 잔교·부두(OSM man_made=pier 면): 물 위 데크(면 26, 물 위에 칠함)
+npier = 0
+for g, r in zip(g_pw, r_pw):
+    if r['class'] == 'pier' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and g.area > 20: add_area(g, 26); npier += 1
+log('piers', npier)
 # 성곽(OSM barrier=city_wall: 한양도성·수원화성·남한산성 …): 선 kind 9, wdm = 성벽 높이×10(태그 3~8m, 없으면 5m).
 # 선 방향을 '바깥이 왼쪽'으로 맞춘다(화면이 왼쪽에 여장을 올림): 3km 안 성곽 점들의 무게중심에서 먼 쪽이 바깥.
 # 차 길(보도 포함 폭)이 지나는 자리와 전통 건물(성문 문루) 자리는 비운다(성벽이 길·성문을 막지 않게)
