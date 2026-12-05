@@ -2037,6 +2037,52 @@ const BRIDGE_STRUCT = [ // 축(방향·가운데)과 폭은 차도 데이터에 
   ['월드컵대교', 'mast', [-8268.9, -1321.7], [-8404.6, -1661.3], 100, 1.2, '#eeeeea'],
 ];
 const geoUnitBox = new THREE.BoxGeometry(1, 1, 1), matBridgeStruct = new THREE.MeshLambertMaterial({ color: 0xffffff });
+// 대기업 본사 옥상 간판: [x, y(건물 안 한 점), 글씨, 글자색, 면('long' 긴 두 면 | 'all' 네 면), 표식('lg' 붉은 원)].
+// 로고 그림은 쓰지 않고 회사 영문 이름을 굵은 글씨로(상표 그림 복제 없이 '저 건물이 어디 본사' 를 알아보게). 사진 대조 전 — 널리 알려진 옥상 간판만
+// 건물 꼭대기에서 글자 높이만큼 내려 바깥 면 0.4m 앞에 붙이고, 밤에도 보이게 빛나는 재질
+const HQ_SIGNS = [
+  [4320, -7762, 'SAMSUNG', '#1428a0', 'long'], // 삼성전자 서초사옥
+  [-4231, -4251, 'LG', '#a50034', 'long', 'lg'], // LG트윈타워(데이터에서 동·서관이 한 덩어리)
+  [206, 363, 'SK', '#ea002c', 'long'], // SK 서린빌딩
+  [5250, -7153, 'GS', '#0061af', 'long'], // GS타워
+  [747, 115, 'HANWHA', '#f37321', 'long'], // 한화빌딩(장교동)
+];
+function signTex(text, col, mark) {
+  const k = text + col + (mark || ''); if (signTex.c[k]) return signTex.c[k];
+  const fs = 120, cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = `800 ${fs}px "Pretendard", "Arial Black", sans-serif`;
+  const tw = g.measureText(text).width, mw = mark ? fs * 1.1 : 0; cv.width = Math.ceil(tw + mw + 20); cv.height = fs + 30;
+  g.font = `800 ${fs}px "Pretendard", "Arial Black", sans-serif`; g.textBaseline = 'middle'; g.fillStyle = col;
+  if (mark === 'lg') { g.beginPath(); g.arc(10 + fs * 0.48, cv.height / 2, fs * 0.48, 0, Math.PI * 2); g.fill(); }
+  g.fillText(text, 10 + mw, cv.height / 2 + fs * 0.04);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return (signTex.c[k] = { tex, asp: cv.width / cv.height });
+}
+signTex.c = {};
+function buildSigns(t, grp) {
+  const ox = t.tx * TS, oy = t.ty * TS;
+  for (const [x, y, text, col, faces, mark] of HQ_SIGNS) {
+    if (Math.floor(x / TS) !== t.tx || Math.floor(y / TS) !== t.ty) continue;
+    const b = bldAt(x, y); if (!b || !b.poly || !(b.top > 0)) continue;
+    const P = b.poly, n = P.length / 2; let cx = 0, cy = 0; for (let i = 0; i < n; i++) { cx += P[2 * i]; cy += P[2 * i + 1]; } cx /= n; cy /= n;
+    const E = []; // 바깥 면: 가운데에서 먼 쪽 법선
+    for (let i = 0; i < n; i++) {
+      const ax = P[2 * i], ay = P[2 * i + 1], bx = P[2 * ((i + 1) % n)], by = P[2 * ((i + 1) % n) + 1], L = Math.hypot(bx - ax, by - ay); if (L < 4) continue;
+      let nx = (by - ay) / L, ny = -(bx - ax) / L; const mx = (ax + bx) / 2, my = (ay + by) / 2; if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      E.push({ L, mx, my, nx, ny });
+    }
+    E.sort((a, c) => c.L - a.L);
+    const pick = []; // 방향이 겹치지 않게(60° 넘게 다른 면만)
+    for (const e of E) { if (pick.every((q) => q.nx * e.nx + q.ny * e.ny < 0.5)) pick.push(e); if (pick.length >= (faces === 'all' ? 4 : 2)) break; }
+    if (faces !== 'all' && pick.length === 2 && pick[0].nx * pick[1].nx + pick[0].ny * pick[1].ny > -0.5) pick.length = 1; // 긴 두 면은 마주 보는 면만
+    const { tex, asp } = signTex(text, col, mark), mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    for (const e of pick) {
+      let hgt = Math.max(4, Math.min(12, (b.top - H(x, y)) * 0.055)), wid = hgt * asp; if (wid > e.L * 0.8) { wid = e.L * 0.8; hgt = wid / asp; }
+      const me = new THREE.Mesh(new THREE.PlaneGeometry(wid, hgt), mat);
+      me.position.set(e.mx + e.nx * 0.4 - ox, b.top - hgt * 0.75 - 1.5, -(e.my + e.ny * 0.4 - oy));
+      me.lookAt(me.position.x + e.nx, me.position.y, me.position.z - e.ny); grp.add(me);
+    }
+  }
+}
 function buildBridgeStructs(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, boxes = [], lines = [];
   const deckZ = (x, y) => { const rd = roadAt(x, y, 30, H(x, y) + 25); return rd && rd.z && !isNaN(rd.z) ? rd.z : H(x, y) + 12; };
@@ -2174,7 +2220,7 @@ function buildTile(t) {
   registerEdges(t); buildSignals(t, grp);
   buildBuildings(t, grp);
   buildTrees(t, grp); buildAptExtras(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp);
+  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp); buildSigns(t, grp);
   collectLabels(t);
   scene.add(grp);
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
