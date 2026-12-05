@@ -1645,6 +1645,40 @@ for g, r in zip(g_pw, r_pw):
     if '바닥' in str((r['names'] or {}).get('primary') or ''): continue
     add_area(g, 1); nfount += 1
 log('fountains', nfount)
+# 성곽(OSM barrier=city_wall: 한양도성·수원화성·남한산성 …): 선 kind 9, wdm = 성벽 높이×10(태그 3~8m, 없으면 5m).
+# 선 방향을 '바깥이 왼쪽'으로 맞춘다(화면이 왼쪽에 여장을 올림): 3km 안 성곽 점들의 무게중심에서 먼 쪽이 바깥.
+# 차 길(보도 포함 폭)이 지나는 자리와 전통 건물(성문 문루) 자리는 비운다(성벽이 길·성문을 막지 않게)
+_cw = [(g, r) for g, r in zip(g_pw, r_pw) if r['class'] == 'city_wall' and g is not None and g.geom_type in ('LineString', 'MultiLineString')]
+_cwp = np.array([q for g, _ in _cw for q in shapely.segmentize(g, 50).coords[:]] if _cw else np.zeros((0, 2)))[:, :2] if _cw else np.zeros((0, 2))
+_hbt2 = STRtree(HERIT_BLD) if HERIT_BLD else None; ncw = 0
+for g, r in _cw:
+    tg = dict(r['source_tags'] or [])
+    try: hh = float(str(tg.get('height', '')).replace('m', '').strip())
+    except ValueError: hh = 0
+    hh = min(8.0, max(3.0, hh)) if hh else 5.0
+    for ln in getattr(g, 'geoms', [g]):
+        if ln.length < 3: continue
+        c = np.asarray(ln.coords)[:, :2]; m = c.mean(axis=0)
+        near = _cwp[np.hypot(*(_cwp - m).T) < 3000]; ctr = near.mean(axis=0) if len(near) > 4 else m
+        d = np.diff(c, axis=0); mid = (c[:-1] + c[1:]) / 2; nl = np.column_stack([-d[:, 1], d[:, 0]])  # 왼쪽 법선
+        if np.sum(np.einsum('ij,ij->i', nl, mid - ctr)) < 0: ln = shapely.LineString(c[::-1])  # 왼쪽이 안쪽이면 뒤집는다
+        cut = []
+        ri = car_tree.query(ln.buffer(12))
+        if len(ri): cut.append(shapely.union_all([_car[j][0].buffer({1: 11, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6}.get(_car[j][1], 4) / 2 + 1.5) for j in ri]))
+        if _hbt2 is not None:
+            bi = _hbt2.query(ln, predicate='intersects')
+            if len(bi): cut.append(shapely.union_all([HERIT_BLD[j].buffer(0.4) for j in bi]))
+        wall = ln.difference(shapely.union_all(cut)) if cut else ln
+        for q in getattr(wall, 'geoms', [wall]):
+            if q.geom_type != 'LineString' or q.length < 3: continue
+            pts = np.asarray(shapely.segmentize(q, 30).coords)[:, :2]; tk = [tkey(x, y) for x, y in pts]; st = 0
+            for i in range(1, len(pts)):
+                if tk[i] != tk[st] or i == len(pts) - 1:
+                    if _in_ext(*pts[st]): tiles[tk[st]].lines.append((9, int(hh * 10), pts[st:i + 1]))
+                    st = i
+            ncw += q.length
+log('city walls m', round(ncw))
+del _cw, _cwp
 del g_pw, r_pw, _tw, _twt
 
 # ---------------------------------------------------------------- 길 끝 높이 마지막 맞추기(road_z.unify_nodes, build_route.py 도 같은 규칙)

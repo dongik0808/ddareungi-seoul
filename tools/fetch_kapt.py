@@ -9,7 +9,7 @@
 import concurrent.futures as cf, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fetch_rtms import KEY, ALL_GU
+from fetch_rtms import KEY, ALL_GU, OLD_LAWD
 
 OUT = Path(__file__).resolve().parents[1] / 'raw' / 'kapt'
 STOP = []  # 한도 초과·키 문제면 멈춘다(내일 다시 실행하면 이어서)
@@ -48,7 +48,7 @@ def main():
     lst_fn = OUT / 'list.json'
     lst = json.loads(lst_fn.read_text(encoding='utf-8')) if lst_fn.exists() else {}
     for sgg in ALL_GU:
-        if sgg == '41190' or sgg in lst: continue  # 41190: 부천 옛 통합 코드(지금은 원미·소사·오정)
+        if sgg in OLD_LAWD or sgg in lst: continue  # 옛 통합·개편 전 코드(부천 41190, 화성 41590, 인천 중·동·서구)는 목록 서비스에 없다
         items, page = [], 1
         while True:
             b = call('AptListService4/getSigunguAptList4', sigunguCode=sgg, numOfRows=1000, pageNo=page)

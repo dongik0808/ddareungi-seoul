@@ -25,7 +25,7 @@ KY = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
 KX = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
 HANGUL = re.compile('[가-힣]')
 sys.path.insert(0, str(Path(__file__).parent))
-from fetch_rtms import ALL_GU  # noqa: E402
+from fetch_rtms import ALL_GU, OLD_LAWD  # noqa: E402
 
 
 def proj(c):
@@ -109,14 +109,14 @@ def ym_idx(it):
 cx = {}  # key → complex
 
 
-UMD_LAWD = {}  # 부천 2023년 통합 코드(41190) 거래를 법정동 이름으로 원미·소사·오정 구 코드에 붙인다
+UMD_LAWD = {}  # (옛 코드, 법정동) → 지금 구 코드: 부천 41190 → 원미·소사·오정, 화성 41590 → 4구, 인천 중·동·서구 → 제물포·영종·서해·검단
 
 
 def complex_of(it, typ):
     nm = (it.get('aptNm') or it.get('offiNm') or '').strip()
     lawd = it.get('sggCd') or it['_lawd']
     umd = (it.get('umdNm') or '').strip()
-    if lawd == '41190': lawd = UMD_LAWD.get(umd, lawd)
+    if lawd in OLD_LAWD: lawd = UMD_LAWD.get((lawd, umd)) or OLD_LAWD[lawd][0]  # 옛 코드 → 같은 법정동이 지금 속한 구(모르면 첫 구)
     jb = (it.get('jibun') or '').strip()
     k = f'{typ}|{lawd}|{umd}|{jb}|{norm(nm)}'
     c = cx.get(k)
@@ -131,7 +131,8 @@ trades = read_ds('apt_trade') or read_ds('apt_trade_basic')
 _rents = {ds: read_ds(ds) for ds in ('apt_rent', 'offi_trade', 'offi_rent')}
 for it in trades + [x for v in _rents.values() for x in v]:
     lw = it.get('sggCd') or it['_lawd']
-    if lw in ('41192', '41194', '41196'): UMD_LAWD[(it.get('umdNm') or '').strip()] = lw
+    for old, new in OLD_LAWD.items():
+        if lw in new: UMD_LAWD[(old, (it.get('umdNm') or '').strip())] = lw
 for typ, tr, rt in ((0, trades, _rents['apt_rent']), (1, _rents['offi_trade'], _rents['offi_rent'])):
     for it in tr:
         c = complex_of(it, typ)
