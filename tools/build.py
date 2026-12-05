@@ -605,10 +605,11 @@ LM_SKIP = [(11013.2, -5988.8), (-3335.0, -5177.8), (-5636.8, -3845.8), (2795.8, 
 # GIS 로도 채우지 않는(index.html 이 직접 만드는) 건물 무게중심 — 롯데월드 어드벤처 실내관(위락시설)
 LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
 # 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
-# 대기업 본사 등 외벽만 사진대로(건물 kind 10, 스타일 1 네이버 초록 유리 루버 · 2 현대차 흰 격자+남색 유리 · 3 현대해상 화강석 격자 · 4 짙은 유리 커튼월(트레이드·파르나스) · 5 청록 유리 띠(글라스타워))
-HQ_FACADE = [(11221.6, -22980.7, 1), (5688.6, -11360.4, 2), (5747.4, -11304.9, 2), (5659.6, -11426.3, 2), (-162.1, 493.7, 3), (7331.3, -6235.9, 4), (7356.4, -6328.7, 4), (7491.7, -6489.8, 5)]
-# GIS 높이가 사진과 다를 때(옛 기록): 현대차·기아 양재 동관(기아) — 사진상 서관과 같은 21층
-GIS_H_FIX = [(5747.4, -11304.9, 108.4)]
+# 사진·항공사진 기준 외벽(본사·랜드마크·대학 …)은 web/facades.json 의 at(게임 좌표 무게중심 15m 안, 세 번째 값은 높이 보정)·match_building(이름)으로 찾는다
+nfac_at = collections.Counter()
+FAC_AT = [(q[0], q[1], (q[2] if len(q) > 2 else None), f['key']) for f in FAC_STYLES for q in f.get('at', [])]
+def fac_at(x, y):
+    return next(((k_, hh_) for ax, ay, hh_, k_ in FAC_AT if math.hypot(x - ax, y - ay) < 15), (None, None))
 LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (238.2, 3899.2, 10.0), (-313.7, 3579.5, 12.0), (853.1, -1646.7, 6.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 북악팔각정, 북악산로 숲속 빈 기록(항공사진에 건물 없음), 남산 팔각정, 세빛섬 3동
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
@@ -741,16 +742,18 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         elif not measured and unknown and kind != 9 and in_apt[i] and a < 220:
             h = 3.0 if a < 60 else 4.2 if a < 120 else 7.4; kind = 7 if a < 60 else 5; napt_small += 1
         if h > 120 and kind not in (1, 9): kind = 8
-        for lx, ly, st in HQ_FACADE:  # 사진(ref/) 기준 외벽: kind 10 + 스타일(1층 가게 비트 자리)
-            if math.hypot(c.x - lx, c.y - ly) < 15: kind = 10; shop_of[i] = st; break
+        fk_at, fh_at = fac_at(c.x, c.y)  # 표 기반 외벽(위치로 찾음)
+        if fh_at: h = fh_at
         tk = tkey(c.x, c.y)
         lab = ''
         if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
             lab = nm.strip()
-        if nm and kind != 1:  # 아파트가 아닌 상징 건물: 표의 match_building 이 이름에 들어 있으면 'F|key|이름'
-            _fb = next((f['key'] for f in FAC_STYLES if any(m in nm.replace(' ', '') for m in f.get('match_building', []))), None)
-            if _fb: lab = f'F|{_fb}|{nm.strip()}'
-        tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), lab, ext))
+        # 표 기반 외벽(web/facades.json): 건물 이름 칸만 'F|key|이름'(이름표·검색은 그대로 lab). 아파트·문화재는 제외
+        fk_ = fk_at if fk_at and kind not in (1, 9) else None
+        if not fk_ and nm and kind not in (1, 9):
+            fk_ = next((f['key'] for f in FAC_STYLES if any(m in nm.replace(' ', '') for m in f.get('match_building', []))), None)
+        if fk_: nfac_at[fk_] += 1
+        tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), f'F|{fk_}|{(nm or "").strip()}' if fk_ else lab, ext))
         if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
         elif in_apt[i] and not lab and ((a < 45 and h <= 4.5) or (nm and '경비' in nm and a < 150)): SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y, bool(nm and '경비' in nm)))
         # 안뜰(구멍): 60m² 넘는 안쪽 고리는 바로 뒤 이름 '' 레코드로(화면이 앞 건물의 구멍으로 붙인다). 예전엔 바깥 고리만 써서
@@ -790,17 +793,17 @@ if GIS_PATH.exists():
         ext = np.asarray(p.exterior.coords)[:-1, :2]
         if len(ext) < 3 or len(ext) > 2000: continue
         fl = int(gis_fl[j]); kind = gis_kind(gis_use[j], fl) or (2 if fl <= 5 else 3); h = gis_height(gis_use[j], fl, gis_h[j])
-        for lx, ly, hh in GIS_H_FIX:
-            if math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 10: h = hh
-        hq = next((st for lx, ly, st in HQ_FACADE if math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15), 0)
+        fk_at, fh_at = fac_at(_ct[k].x, _ct[k].y)  # 표 기반 외벽(위치로 찾음), 높이 보정
+        if fh_at: h = fh_at
         if h > 120 and kind != 1: kind = 8
         c = p.centroid
-        if hq: kind = 10 | (hq << 4)
-        tiles[tkey(c.x, c.y)].blds.append((h, kind, '', ext)); ngis_add += 1; nb += 1
+        if fk_at and kind != 1: nfac_at[fk_at] += 1
+        tiles[tkey(c.x, c.y)].blds.append((h, kind, f'F|{fk_at}|' if fk_at and kind != 1 else '', ext)); ngis_add += 1; nb += 1
         if kind == 1: APT_REC.append((tkey(c.x, c.y), len(tiles[tkey(c.x, c.y)].blds) - 1, int(_apt[k]), int(j), None))
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
 log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road)
+log('facade styles (at/match_building)', dict(nfac_at))
 # 궁장: 구역 테두리 0.8m 안쪽, 차 길(보도 포함 폭)·전통 건물(문루·행각) 자리는 비운다. 선 kind 3, wdm = 높이×10
 if PALACES:
     _hbt = STRtree(HERIT_BLD) if HERIT_BLD else None; nwall = 0
