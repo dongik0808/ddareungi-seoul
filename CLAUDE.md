@@ -9,7 +9,9 @@
   `PYTHON=$PWD/.venv/Scripts/python bash tools/fetch_all.sh && .venv/Scripts/python tools/build.py` (raw/ 는 git 제외, 다운로드 ~5분, 빌드 ~2분).
   build.py 끝에서 `tools/build_bridges.py`(교량 이름 → `bridges.bin`)도 자동 실행.
   역별 호선은 `raw/osm_rail.json`(OSM 노선 relation, `tools/fetch_osm_rail.py` 가 Overpass 로 받음)을 `tools/rail_lines.py` 가 역 이름·위치에 맞춘다.
-- 지도 범위: `tools/region.py` 한 곳(서울 + 1기 신도시: 경도 126.70~127.19, 위도 37.32~37.72). 바꾸면 raw/ 를 지우고 fetch_all.sh 부터 다시.
+- 지도 범위: `tools/region.py` 한 곳(서울 + 1기 신도시 + 수원·인천·하남: 경도 126.58~127.23, 위도 37.23~37.72, 2026-12-05 넓힘). 바꾸면 raw/ 를 지우고 fetch_all.sh 부터 다시.
+  넓힌 뒤 빌드 ~20분. 예전(126.70~127.19 / 37.32~37.72) raw 는 `raw/_v2_backup/`. 인천 GIS건물(AL_D010_28)은 아직 없음(브이월드 수동 다운로드 → raw/gis_building/ 후 build_gisbld.py).
+  실거래가·K-apt 시·구 목록은 `fetch_rtms.py`(GG_GU·IC_GU), 옛 코드(부천 41190·화성 41590·인천 중·동·서구)는 `OLD_LAWD` 로 법정동 기준 지금 구에 붙인다.
   DEM 타일 번호도 여기서 계산한다. 원래 서울만 받던 raw 는 `raw/_seoul_v1/` 에 백업.
 - 행정동 경계: `raw/admdong/HangJeongDong_ver*.geojson`(통계청 SGIS 기반 admdongkor, 공공누리 1유형·CC BY 4.0, 출처표시 필수).
   Overture 에 성남·부천·과천 등 동 경계가 없어서 동은 전부 이걸 쓰고, Overture locality 는 구·시 이름만 쓴다.
@@ -259,6 +261,9 @@
 - 송전선(build.py '송전선' 절, Overture infra power_line + OSM voltage): 꼭짓점 = 송전탑(점 23, 이름 = 높이, 154kV 45m·345kV 65m 근사), 구간 = 선 8(시작 꼭짓점 타일, 폭값에 높이·끝이 탑인지).
   화면 `PYLON`(높이 1 격자 철탑, 2회선 팔 3단 + 가공지선) 인스턴스 + `buildPower` 가 구간마다 처진 전선 8가닥(LineSegments). 끝이 탑이 아니면(변전소) 14m 철구 높이.
   공유 모형(PLANE·PYLON)은 `SHARED_GEO` 에 넣어 타일이 내려갈 때 지우지 않는다.
+- 성곽(OSM barrier=city_wall: 한양도성·수원화성·남한산성): 선 9(폭값 = 높이, 태그 3~8m 없으면 5m), build 가 선 방향을 '바깥이 왼쪽'으로 맞춘다(3km 안 성곽 점 무게중심에서 먼 쪽).
+  차 길·성문(HERIT_BLD) 자리는 비운다. 화면 `buildCityWalls`: 화강암 몸체(폭 2.6m) + 바깥 여장 1.25m·총안 틈.
+- 분수(OSM fountain 면, 바닥분수 제외)는 물(면 1).
 - 헬기장(OSM aeroway=helipad 397곳, 대부분 고층 옥상): 점 24(이름 = 반지름, 값 = 방향) → `buildHelipads` 가 `bldAt` 지붕 높이(없으면 땅) 위에 노란 원 + 흰 H. 공유 재질 `HELI.mat` 은 타일 해제 때 지우지 않는다.
 
 ## 알려진 한계 / 다음 할 일 후보

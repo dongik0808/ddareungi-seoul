@@ -1741,7 +1741,7 @@ const PALACE_WALL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side
 function buildCityWalls(t, grp) {
   const ls = t.data.lines.filter((l) => l.kind === 9); if (!ls.length) return;
   const ox = t.tx * TS, oy = t.ty * TS, P = [], N = [], C = [];
-  const ST = [0.73, 0.71, 0.66], ST2 = [0.63, 0.61, 0.56], TOP = [0.56, 0.55, 0.52];
+  const ST = [0.8, 0.78, 0.72], ST2 = [0.68, 0.66, 0.6], TOP = [0.76, 0.74, 0.68], CAP = [0.62, 0.61, 0.58]; // 화강암(밝은 회갈색), 성벽 윗길, 여장 덮개돌
   const quad = (a, b, c, d, n, col) => { for (const v of [a, b, c, a, c, d]) { P.push(v[0], v[2], -v[1]); N.push(n[0], n[2], -n[1]); C.push(...col); } };
   // 가로 띠(왼쪽 오프셋 w0~w1, 높이 h0~h1, 땅 높이 ga·gb 기준)를 A→B 로 쌓는 상자
   const slab = (ax, ay, bx, by, nx, ny, ga, gb, w0, w1, h0, h1, col, colTop) => {
@@ -1763,8 +1763,8 @@ function buildCityWalls(t, grp) {
         slab(ax, ay, bx, by, nx, ny, ga, gb, -1.25, 1.25, h * 0.3, h, ST, TOP);
         const sl = L / k, gap = Math.min(0.5, sl * 0.2), e = 1 - gap / sl; // 여장 한 칸(끝에 총안 틈)
         const cx = ax + (bx - ax) * e, cy = ay + (by - ay) * e, gc = ga + (gb - ga) * e;
-        slab(ax, ay, cx, cy, nx, ny, ga, gc, 0.75, 1.3, h, h + 1.25, ST, TOP);
-        slab(ax, ay, bx, by, nx, ny, ga, gb, 0.75, 1.3, h, h + 0.55, ST, TOP);
+        slab(ax, ay, cx, cy, nx, ny, ga, gc, 0.75, 1.3, h, h + 1.25, ST, CAP);
+        slab(ax, ay, bx, by, nx, ny, ga, gb, 0.75, 1.3, h, h + 0.55, ST, CAP);
       }
     }
   }
