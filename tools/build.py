@@ -1837,6 +1837,9 @@ log('packs', len(packs), 'total bytes', total)
 meta = {'lat0': LAT0, 'lon0': LON0, 'kx': KX, 'ky': KY, 'ts': TS, 'pack': PACK,
         'xmin': XMIN, 'xmax': XMAX, 'ymin': YMIN, 'ymax': YMAX, 'packs': index,
         'source': 'Overture Maps Foundation release 2026-11-18.0 (OpenStreetMap contributors, ODbL et al.); terrain: AWS Terrain Tiles (Mapzen terrarium); 행정동 경계: 통계청 SGIS(KOGL Type 1) via github.com/vuski/admdongkor (CC BY 4.0)'}
+import hbus_route  # 한강버스 운항 노선·선착장(index.html HBUS)
+try: meta['hbus'] = hbus_route.route()
+except Exception as e: log('hbus route failed', e)
 json.dump(meta, open(f'{OUT}/meta.json', 'w', encoding='utf-8'), ensure_ascii=False)
 
 # ---------------------------------------------------------------- overview map

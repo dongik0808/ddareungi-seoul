@@ -2649,6 +2649,56 @@ const MONO = {
     this.cars.forEach((g, i) => { const [x, y, z, h] = this.at(this.s - i * 7); g.position.set(x, z + 0.6, -y); g.rotation.y = h; });
   },
 };
+// 한강버스 운항(meta.hbus = tools/hbus_route.py: 급행 노선 마곡→잠실 한 줄 + 비켜 있는 선착장은 들르는 길, 선착장 chainage).
+// 기기 시각 07:00~22:00 양끝에서 30분마다 출발, 순항 8m/s(약 16노트)·가감속 0.25m/s²·선착장마다 60초 정차(마곡→잠실 약 70분).
+// 배는 쌍동선 약 35×9.5m(흰 선체·짙은 창 띠·앞 조타실) 일반형 근사. 자전거에서 4km 안 배만 보인다
+const HBUS = {
+  ready: false, pool: [],
+  build() {
+    const h = META && META.hbus; this.ready = true; if (!h || !h.p || h.p.length < 4) return;
+    const P = []; for (let i = 0; i < h.p.length; i += 2) P.push([h.p[i], h.p[i + 1]]);
+    const D = [0]; for (let i = 1; i < P.length; i++) D.push(D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    this.P = P; this.D = D; this.L = D[D.length - 1];
+    const prof = (stops) => { // 1초 간격 (t, s) 표: 정차점 앞에서 감속, 60초 정차
+      const T = [0], S = [0]; let s = 0, v = 0, k = 0; const st = stops.filter((x) => x > 1 && x < this.L - 1).concat([this.L]);
+      for (let t = 1; t < 20000 && s < this.L - 0.01; t++) {
+        const nx = st[k]; if (nx === undefined) break;
+        const vmax = Math.min(8, Math.sqrt(2 * 0.25 * Math.max(0, nx - s)) + 0.15); v = Math.min(vmax, v + 0.25); s = Math.min(nx, s + v);
+        T.push(t); S.push(s);
+        if (s >= nx - 0.01 && nx < this.L) { for (let w = 1; w <= 60; w++) { T.push(t + w); S.push(s); } t += 60; v = 0; k++; }
+      }
+      return { T, S, dur: T[T.length - 1] };
+    };
+    const ss = h.stops.map((x) => x.s);
+    this.fw = prof(ss); this.bw = prof(ss.map((x) => this.L - x).reverse());
+    const M = (c) => new THREE.MeshLambertMaterial({ color: c }), white = M('#f3f3ef'), win = M('#26313b'), hullM = M('#e6e7e4'), stripe = M('#1f5fa8');
+    for (let i = 0; i < 8; i++) {
+      const g = new THREE.Group(), box = (sx, sy, sz, m, x, y, z) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); me.position.set(x, y, z); me.castShadow = true; g.add(me); };
+      for (const sd of [-1, 1]) { box(34, 2.2, 2.4, hullM, 0, 0.3, sd * 3.5); box(34.05, 0.35, 2.42, stripe, 0, 0.9, sd * 3.5); } // 두 선체(앞이 +x) + 물가 띠
+      box(33, 0.5, 9.5, white, 0, 1.6, 0); box(25, 2.8, 9, white, -1, 3.25, 0); box(25.1, 1.2, 9.06, win, -1, 3.45, 0); // 갑판·객실·창 띠
+      box(6, 1.9, 6.5, white, 7.5, 5.6, 0); box(6.05, 0.8, 6.55, win, 7.5, 5.8, 0); // 조타실
+      g.visible = false; scene.add(g); this.pool.push(g);
+    }
+  },
+  at(s) {
+    s = Math.max(0, Math.min(this.L, s)); const D = this.D, P = this.P; let lo = 0, hi = D.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= s) lo = m; else hi = m; }
+    const a = P[lo], b = P[hi], f = (s - D[lo]) / Math.max(1e-6, D[hi] - D[lo]); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])];
+  },
+  sAt(pr, e) { const i = Math.min(pr.T.length - 1, Math.max(0, Math.floor(e))), j = Math.min(pr.T.length - 1, i + 1); return pr.S[i] + (pr.S[j] - pr.S[i]) * (e - i); },
+  update() {
+    if (!META) return; if (!this.ready) this.build(); if (!this.P) return;
+    const now = new Date(), sec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+    let n = 0;
+    for (const [pr, dir] of [[this.fw, 1], [this.bw, -1]]) for (let dep = 7 * 3600; dep <= 22 * 3600; dep += 1800) {
+      const e = sec - dep; if (e < 0 || e > pr.dur || n >= this.pool.length) continue;
+      const s0 = this.sAt(pr, e), s = dir > 0 ? s0 : this.L - s0, [x, y, hd] = this.at(s);
+      if (Math.hypot(x - bike.x, y - bike.y) > 4000) continue;
+      const g = this.pool[n++]; g.visible = true; g.position.set(x, H(x, y) - 0.4, -y); g.rotation.y = dir > 0 ? hd : hd + Math.PI;
+    }
+    for (let i = n; i < this.pool.length; i++) this.pool[i].visible = false;
+  },
+};
 // 렛츠런파크 서울(과천 경마장) 경주마: 지도 데이터 바깥 모래 주로(land_use track) 바깥 테두리에서 14m 안쪽 선(출발 직선 꼬리는 뺌, 1.96km)을 반시계로 돈다.
 // 실제 경마일(토·일 10:30~18:00, 기기 시각)엔 10분마다 경주: 1분 출발 전 걷기 → 12마리 한 바퀴 전력(약 16m/s) → 식히며 걷기.
 // 그 밖엔 말 4마리가 따로 훈련(속보·구보 4~9m/s). 3km 밖에선 멈춘다. 말·기수 모양은 단순한 저폴리
@@ -5426,7 +5476,7 @@ function loop(now) {
     }
     if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
-  MONO.update(dt); RACE.update(Math.min(dt, 0.1)); for (const f of LM_ANIM) f(now / 1000);
+  MONO.update(dt); HBUS.update(); RACE.update(Math.min(dt, 0.1)); for (const f of LM_ANIM) f(now / 1000);
   if (started) { updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
   placeVehicle(); updateCamera(dt);
   if (started) audioUpdate(dt);
@@ -5541,7 +5591,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, MONO, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
