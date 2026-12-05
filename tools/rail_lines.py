@@ -7,7 +7,7 @@ def line_code(tags):
     ref, name, route = (tags.get('ref') or '').strip(), tags.get('name') or '', tags.get('route')
     if route == 'subway' and ref in '123456789' and len(ref) == 1 and '인천' not in name: return ref
     for pat, code in [(r'^(AREX|공항철도)$', 'AR'), (r'^GTX-A$', 'GA'), (r'경의', 'GJ'), (r'^경춘$', 'GC'), (r'^서해$', 'WS'),
-                      (r'수인', 'SB'), (r'^신분당$', 'SS'), (r'^W$', 'UI'), (r'^Silim$', 'SL'), (r'김포', 'GG'), (r'^I1$', 'I1'), (r'^I2$', 'I2')]:
+                      (r'수인', 'SB'), (r'^신분당$', 'SS'), (r'^W$', 'UI'), (r'^Silim$', 'SL'), (r'김포', 'GG'), (r'^(I1|인천1)$', 'I1'), (r'^(I2|인천2)$', 'I2'), (r'^(EV|용인)$', 'EV')]:
         if re.search(pat, ref): return code
     if '우이신설' in name: return 'UI'
     if '신림선' in name: return 'SL'
@@ -20,7 +20,7 @@ def alts(nm):
     """'총신대입구(이수)' -> {'총신대입구', '이수'}"""
     return {norm(nm)} | {norm(m) for m in re.findall(r'\((.*?)\)', nm or '')} - {''}
 
-ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'GJ', 'SB', 'SS', 'AR', 'GA', 'GC', 'WS', 'UI', 'SL', 'GG', 'I1', 'I2']
+ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'GJ', 'SB', 'SS', 'AR', 'GA', 'GC', 'WS', 'UI', 'SL', 'GG', 'I1', 'I2', 'EV']
 
 def load_stops(path, proj):
     """[(x, y, 정규화 이름, 코드)] — proj(lon, lat) -> (x, y)"""
