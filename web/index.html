@@ -528,9 +528,10 @@ function parseTile(pack, tx, ty) {
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
     const h = dv.getUint16(o, true) / 10, kb = dv.getUint8(o + 2), id = dv.getUint32(o + 3, true), np = dv.getUint16(o + 7, true); o += 9;
-    const bn = nm(id), bp = rp(np);
+    let bn = nm(id), lift = 0; const bp = rp(np);
+    if (bn.charCodeAt(0) === 2) { const k = bn.indexOf('|'); lift = +bn.slice(1, k) || 0; bn = bn.slice(k + 1); } // 공중 건물(build: '바닥높이|이름') — 선로 위 역사 등
     if (bn === '') { const pb = T.blds[T.blds.length - 1]; if (pb) (pb.holes || (pb.holes = [])).push(bp); continue; } // 안뜰 구멍(build: 바로 앞 건물의 안쪽 고리)
-    T.blds.push({ h, kind: kb & 0x0f, shop: (kb >> 4) & 7, est: !!(kb & 0x80), name: bn, p: bp });
+    T.blds.push({ h, kind: kb & 0x0f, shop: (kb >> 4) & 7, est: !!(kb & 0x80), name: bn, p: bp, lift });
   }
   n = dv.getUint32(o, true); o += 4;
   for (let i = 0; i < n; i++) {
@@ -584,9 +585,9 @@ const AREA_COL = { 1: '#8fb8d8', 2: '#87a56c', 3: '#b9cf98', 4: '#a9cc8e', 5: '#
   10: '#b7c5a6', 11: '#e1d4b4', 12: '#dcc3c0', 13: '#c3bfb2', 14: '#a6d08e', 15: '#d4cfc8', 16: '#c5bfb6', 17: '#c8c2b5', 18: '#e2d7b0', 19: '#cdbf9f', 20: '#a9bf8c', 21: '#a3c785', 22: '#9d9c98', 23: '#7aa98c', 24: '#d8c49c', 25: '#bdbcb6', 26: '#8c8072' }; // 21 단지 녹지 22 주차장 23 놀이터 고무 포장 24 놀이터 모래
 // 운동장·코트(면 kind 40 + 종목×4 + 표면, build.py SPORT_IDX, 종목 6 경마 주로 = 64): 표면 0 흙(마사토) 1 초록(인조잔디·잔디·초록 코트) 2 빨강(우레탄 트랙·클레이) 3 포장(하드 코트)
 const PITCH_SURF_COL = ['#c9b089', '#4f9350', '#b5563f', '#5d7b8f'];
-for (let k = 40; k < 68; k++) AREA_COL[k] = PITCH_SURF_COL[(k - 40) % 4];
+for (let k = 40; k < 72; k++) AREA_COL[k] = PITCH_SURF_COL[(k - 40) % 4]; // 68~71 경기장 그라운드(종목 7, 선 없음)
 AREA_COL[64] = '#cdb68c'; // 경마 모래 주로
-const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 25, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24, ...[6, 2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1, 26]; // 26 잔교 데크는 물 위에
+const AREA_ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 25, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24, ...[6, 7, 2, 0, 5, 1, 3, 4].flatMap((sp) => [0, 1, 2, 3].map((f) => 40 + sp * 4 + f)), 1, 26]; // 26 잔교 데크는 물 위에
 const RW = { 1: 10.5, 2: 11, 3: 12, 4: 9, 5: 7, 6: 5, 7: 4.5, 8: 4, 9: 3.6, 10: 5, 11: 2.4, 12: 1.7, 13: 2.6, 14: 2.2, 15: 3, 20: 3.2, 21: 3.2, 22: 2.6 };
 const RHEX = { 1: '#4e5054', 2: '#525458', 3: '#56585c', 4: '#5b5d60', 5: '#606265', 6: '#696a6c', 7: '#6e6f70', 8: '#7a7976', 9: '#7f7e7b', 10: '#b5a898',
   11: '#bdae9f', 12: '#a69878', 13: '#b86a52', 14: '#aaa094', 15: '#988b72', 20: '#5a4f46', 21: '#5a4f46', 22: '#5a4f46' };
@@ -685,6 +686,7 @@ function loadFacades(j) {
 // 건물 외벽 무늬. winfo = (벽 따라 잰 거리 u, 평균 지면 위 높이 y, 코드). 코드 = 외벽 종류 + 10×1층 가게 업종 + 100×높이추정 + 건물별 난수(소수부).
 // 외벽 종류: 0 무늬 없음(옥상 구조물·지붕) 1 일반 창 2 유리 커튼월(초고층) 3 아파트 4 빌라·주택 5 상가·업무 6 학교·공공 7 아파트 옆벽 8 공장·창고 · 1000+ 표 기반(facades.json)
 const FACADE_GLSL = `
+  if (vWin.x < -0.5) diffuseColor.rgb *= mix(1.0, 0.74 + 0.26 * step(0.3, fract(vWin.y)), 1.0 - smoothstep(160.0, 520.0, vDep)); // 경기장 관중석 좌석 줄(줄마다 앞 턱 그늘)
   float zc = vWin.z + 0.0005, zi = floor(zc), seed = floor(fract(zc) * 100.0 + 0.5) / 100.0;
   float sid = -1.0; if (zi > 999.5) { sid = zi - 1000.0; zi = 0.0; } // 1000+ = 표 기반 외벽(web/facades.json 줄 번호)
   float est = step(99.5, zi); zi -= est * 100.0;
@@ -980,8 +982,10 @@ function pitchLines(g, a, sp) {
     for (const r of a.rings) { g.beginPath(); g.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) g.lineTo(r[i], r[i + 1]); g.closePath(); g.stroke(); }
     g.restore(); return;
   }
+  if (sp === 7) return; // 경기장 그라운드: 표면만(야구장 내야는 drawGround 가 점 26 으로)
   const o = orientedRect(a.rings[0]); if (!o || o.W < 6) return;
-  g.save(); g.translate(o.cx, o.cy); g.transform(o.ux, o.uy, -o.uy, o.ux, 0, 0); // 지역 좌표: x = 긴 축, y = 짧은 축
+  g.save(); g.beginPath(); for (const r of a.rings) { g.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) g.lineTo(r[i], r[i + 1]); g.closePath(); } g.clip('evenodd'); // 선은 면 안에만(최소 사각형이 면 밖으로 나가 흰 선이 삐져나왔다)
+  g.translate(o.cx, o.cy); g.transform(o.ux, o.uy, -o.uy, o.ux, 0, 0); // 지역 좌표: x = 긴 축, y = 짧은 축
   g.strokeStyle = 'rgba(255,255,255,.88)'; g.lineWidth = Math.max(0.45, o.W / 60);
   const rect = (x, y, w, h) => g.strokeRect(x - w / 2, y - h / 2, w, h), line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
   const L = o.L - 2, W = o.W - 2;
@@ -1028,7 +1032,28 @@ function drawGround(T) {
     if (!byKind[k]) continue; g.fillStyle = AREA_COL[k];
     for (const a of byKind[k]) { g.beginPath(); for (const r of a.rings) ringPath(r); g.fill('evenodd'); }
   }
-  for (const k in byKind) if (k >= 40) for (const a of byKind[k]) pitchLines(g, a, (k - 40) >> 2);
+  const BB = T.pts.filter((p) => p.kind === 26); // 야구장 홈플레이트(build: 그라운드 대칭축, 값 = 2루 쪽 방향°×100)
+  for (const k in byKind) if (k >= 40) for (const a of byKind[k]) {
+    const sp = (k - 40) >> 2;
+    if (sp === 5 && BB.some((p) => Math.hypot(p.x - a.rings[0][0], p.y - a.rings[0][1]) < 220)) continue; // 경기장 안 야구 면은 아래 내야 그림으로
+    pitchLines(g, a, sp);
+  }
+  if (BB.length && byKind) { // 규격 내야(베이스 27.43m, 마운드 18.44m, 흙 반경 29m): 흙 부채꼴·잔디 내야·홈 원·마운드·베이스·파울선 — 그라운드 면 안에만
+    g.save(); g.beginPath(); for (const k in byKind) if (k >= 40) for (const a of byKind[k]) for (const r of a.rings) ringPath(r); g.clip();
+    for (const p of BB) {
+      g.save(); g.translate(p.x, p.y); g.rotate(p.h / 100 * Math.PI / 180); // x = 2루 쪽, y = 3루 쪽
+      const DIRT = '#b98b5f', GRS = AREA_COL[69], b = 27.43 / Math.SQRT2;
+      g.fillStyle = DIRT; g.beginPath(); g.moveTo(0, 0); g.lineTo(60, -60); g.lineTo(60, 60); g.closePath(); g.save(); g.clip(); g.beginPath(); g.arc(18.44, 0, 29, 0, 7); g.fill(); g.restore();
+      g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill();
+      const ins = 0.86, cx = b; g.fillStyle = GRS; g.beginPath(); g.moveTo(cx - b * ins, 0); g.lineTo(cx, -b * ins); g.lineTo(cx + b * ins, 0); g.lineTo(cx, b * ins); g.closePath(); g.fill();
+      g.fillStyle = DIRT; g.beginPath(); g.arc(18.44, 0, 2.74, 0, 7); g.fill();
+      for (const [bx, by] of [[b, -b], [2 * b, 0], [b, b]]) { g.beginPath(); g.arc(bx, by, 2.2, 0, 7); g.fill(); }
+      g.fillStyle = '#f4f2ea'; for (const [bx, by] of [[0, 0], [b, -b], [2 * b, 0], [b, b]]) g.fillRect(bx - 0.4, by - 0.4, 0.8, 0.8);
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(150, -150); g.moveTo(0, 0); g.lineTo(150, 150); g.stroke();
+      g.restore();
+    }
+    g.restore();
+  }
   { // 질감(물·도로 제외 전체), 큰 얼룩은 8배 확대
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply';
     g.fillStyle = g.createPattern(GRAIN.fine, 'repeat'); g.globalAlpha = 0.55; g.fillRect(0, 0, GT, GT);
@@ -1122,7 +1147,7 @@ function drawGround(T) {
 const MAP_BG = '#f2efe9';
 const MAP_AREA = { 25: '#dedcd6', 26: '#cfc6ba', 1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9', 9: '#eef0d9',
   10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc', 18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc', 23: '#cfe8cf', 24: '#efe3c4' };
-for (let k = 40; k < 68; k++) MAP_AREA[k] = ['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(k - 40) % 4]; // 운동장(흙·초록·빨강·포장)
+for (let k = 40; k < 72; k++) MAP_AREA[k] = ['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(k - 40) % 4]; // 운동장(흙·초록·빨강·포장)
 // [채움, 테두리, 폭(m)] — 실제 폭보다 굵게(작은 배율에서도 길이 보이게)
 const MAP_ROAD = { 1: ['#f8a35b', '#d9823f', 22], 2: ['#fbbd6e', '#dc9a4b', 20], 3: ['#ffd98c', '#e0b35c', 18], 4: ['#fff6d6', '#dccb98', 14],
   5: ['#ffffff', '#d4cec4', 11], 6: ['#ffffff', '#d8d2c8', 8], 7: ['#ffffff', '#dad4ca', 7], 8: ['#ffffff', '#dcd6cc', 6], 9: ['#ffffff', '#dcd6cc', 5.5],
@@ -1422,6 +1447,7 @@ function buildBuildings(t, grp) {
   const B = { pos: [], col: [], idx: [], nor: [], win: [] }, PT = { pos: [], uv: [], col: [], nor: [], idx: [] };
   const V2 = THREE.Vector2;
   let bi = 0;
+  t._passes = gatePasses(t.data.blds); // 성문 홍예 통로(타일 좌표) — 문루·옹성 벽을 실제로 뚫는다
   for (const b of t.data.blds) {
     bi++;
     const p = b.p, n = p.length / 2; if (n < 3) continue;
@@ -1430,19 +1456,13 @@ function buildBuildings(t, grp) {
     if (area < 0) pts.reverse();
     let gmin = 1e9, gsum = 0, minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
     for (const [x, y] of pts) { const h = H(ox + x, oy + y); gmin = Math.min(gmin, h); gsum += h; minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
-    const gavg = gsum / n, base = gmin - 2.5, top = Math.max(gavg + b.h, gmin + 2.5), top0 = top;
+    const gavg = gsum / n, base = b.lift ? gavg + b.lift : gmin - 2.5, top = Math.max(gavg + b.h, b.lift ? base + 3 : gmin + 2.5), top0 = top; // 공중 건물은 바닥이 떠 있다
     if (b.kind === 9) { // 전통 건축(문화재): 돌 기단 + 붉은 벽 + 기와지붕
-      const rt = buildHanok(B, pts, b, base, gavg, bi);
+      const rt = buildHanok(B, pts, b, base, gavg, bi, t._passes);
       const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
       const pass = b.pass ? { ux: b.pass.ux, uy: b.pass.uy, cu: b.pass.cu + ox * b.pass.ux + oy * b.pass.uy, hw: b.pass.hw } : null; // 성문 통로(월드 좌표)
       const ent = { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top: rt, pass };
       hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, ent, t.bkeys);
-      if (b.pass || b.ring) { // 성문 ↔ 옹성: 먼저 나온 쪽을 기억했다가 짝이 나오면 잇는다(80m 안)
-        const gw = t._gw || (t._gw = { gates: [], rings: [] }), me = { pass: b.pass, lp: pts, g: gavg, zx: (5 + (bi * 37) % 90) / 100, e: ent, cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 };
-        const near = (o) => Math.hypot(o.cx - me.cx, o.cy - me.cy) < 80;
-        if (b.pass) { gw.gates.push(me); for (const r of gw.rings) if (near(r)) gateLink(B, me, r, ox, oy); }
-        else { gw.rings.push(me); for (const g of gw.gates) if (near(g)) gateLink(B, g, me, ox, oy); }
-      }
       continue;
     }
     if (b.name && b.name.startsWith('R|')) { rampRoof(B, pts, t, +b.name.slice(2) || 4, gmin); continue; } // 지하주차장 경사로 지붕(실제 데이터): 차가 드나드니 충돌 해시에 안 넣는다
@@ -1475,7 +1495,8 @@ function buildBuildings(t, grp) {
     let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, holes.map((q) => q.map(([x, y]) => new V2(x, y)))); } catch (e) { tris = []; }
     const k0 = B.pos.length / 3, SEAT = [0.42, 0.47, 0.55];
     const bigS = bowl && b.h >= 35, seatTop = bigS ? gavg + Math.max(12, b.h * 0.55) : top; // 지붕 있는 큰 경기장(상암·올림픽 주경기장 높이 = 지붕): 관중석은 낮게, 위에 지붕 고리
-    allP.forEach(([x, y], i) => { const hz = bowl ? (i >= pts.length ? inTop : seatTop) : top; B.pos.push(x, hz, -y); B.nor.push(0, 1, 0); B.col.push(...(bowl ? SEAT : rc)); B.win.push(0, 0, rtype); });
+    const rowH = bowl ? Math.max(0.25, 0.85 * (seatTop - inTop) / Math.max(10, Math.sqrt(Math.abs(area) / 2) * 0.35)) : 1; // 관중석 한 줄(깊이 0.85m)이 오르는 높이
+    allP.forEach(([x, y], i) => { const hz = bowl ? (i >= pts.length ? inTop : seatTop) : top; B.pos.push(x, hz, -y); B.nor.push(0, 1, 0); B.col.push(...(bowl ? SEAT : rc)); if (bowl) B.win.push(-1, (hz - gavg) / rowH, rtype); else B.win.push(0, 0, rtype); });
     for (const [a, b2, c] of tris) {
       const cr = (allP[b2][0] - allP[a][0]) * (allP[c][1] - allP[a][1]) - (allP[b2][1] - allP[a][1]) * (allP[c][0] - allP[a][0]);
       if (cr >= 0) B.idx.push(k0 + a, k0 + b2, k0 + c); else B.idx.push(k0 + a, k0 + c, k0 + b2);
@@ -1501,12 +1522,16 @@ function buildBuildings(t, grp) {
         for (let v = 0; v < 4; v++) { B.nor.push((by - ay) / L, 0, (bx - ax) / L); B.col.push(...RF); B.win.push(0, 9, zx); } B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
       }
     }
+    if (b.lift) { // 공중 건물 밑면(아래를 봄, 조금 어둡게) — 밑으로 선로·길이 지나가니 충돌 해시에 안 넣는다
+      const k1 = B.pos.length / 3; allP.forEach(([x, y]) => { B.pos.push(x, base, -y); B.nor.push(0, -1, 0); B.col.push(wc[0] * 0.62, wc[1] * 0.62, wc[2] * 0.62); B.win.push(0, 9, zx); });
+      for (const [a, b2, c] of tris) { const cr = (allP[b2][0] - allP[a][0]) * (allP[c][1] - allP[a][1]) - (allP[b2][1] - allP[a][1]) * (allP[c][0] - allP[a][0]); if (cr >= 0) B.idx.push(k1 + a, k1 + c, k1 + b2); else B.idx.push(k1 + a, k1 + b2, k1 + c); }
+    }
     if (!bowl && !(fs && fs.f.roofBoxes === false)) roofBoxes(B, pts, b, top, wc, rc, zx, bi); // 표에 roofBoxes: false 면 옥상 계단탑 없이(사진대로)
     if (apt && b.h > 14) aptCrownPaint(B, PT, pts, b, apt, top, wc, zx, hc);
     if (b.name === 'G') guardHouse(B, pts, gavg, top, zx);
     const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
     const hpoly = holes.length ? holes.map((q) => { const f = new Float32Array(q.length * 2); q.forEach(([x, y], i) => { f[2 * i] = ox + x; f[2 * i + 1] = oy + y; }); return f; }) : null;
-    hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, holes: hpoly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top }, t.bkeys);
+    if (!b.lift) hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, holes: hpoly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top }, t.bkeys);
   }
   const g = toGeo(B);
   if (g) { const m = new THREE.Mesh(g, matBld); m.castShadow = true; m.receiveShadow = true; grp.add(m); }
@@ -1610,29 +1635,76 @@ const CITY_GATES = new Set(['숭례문', '흥인지문', '광화문', '돈의문
   '장안문', '팔달문', '화서문', '창룡문', '남한산성 남문', '지화문']); // 수원화성 4대문·남한산성 남문(지화문): 석축 위 문루
 const HANOK = { stone: C('#b8b1a3'), wall: C('#8f3326'), band: C('#3f6e57'), roof: C('#3b3f46'), roof2: C('#2e3238'), soffit: C('#5e4a3c'), wallH: C('#ebe5d8'), wood: C('#6e4f36') }; // wallH·wood: 한옥마을 살림집(이름 'H', 흰 회벽·나무 기둥 띠)
 // 세로 벽면(점 cx,cy · 벽 방향 단위 ex,ey)에 어두운 홍예 입구(폭 2hw, 아래 사각 + 반원) — 양면으로 그려 벽 두께 안팎 어느 쪽에서도 보이게
-function archAt(B, cx, cy, ex, ey, hw, g0, zx) {
-  const dark = C('#2b2723'), sp = g0 + 3.2, nx = -ey, ny = ex;
-  for (const off of [-0.07, 0.07]) {
-    const A = (a, h) => [cx + ex * a + nx * off, h, -(cy + ey * a + ny * off)];
-    const tri = (p0, p1, p2) => { for (const [q0, q1, q2] of [[p0, p1, p2], [p0, p2, p1]]) { const k = B.pos.length / 3; B.pos.push(...q0, ...q1, ...q2);
-      for (let m = 0; m < 3; m++) { B.nor.push(0, 1, 0); B.col.push(...dark); B.win.push(0, 0, zx); } B.idx.push(k, k + 1, k + 2); } };
-    tri(A(-hw, g0 - 1), A(hw, g0 - 1), A(hw, sp)); tri(A(-hw, g0 - 1), A(hw, sp), A(-hw, sp));
-    for (let k = 0; k < 8; k++) { const a0 = Math.PI * k / 8, a1 = Math.PI * (k + 1) / 8; tri(A(0, sp), A(hw * Math.cos(a0), sp + hw * Math.sin(a0)), A(hw * Math.cos(a1), sp + hw * Math.sin(a1))); }
+// 성문 홍예(실제로 뚫린 통로): 문루 발자국의 최소 둘레 직사각형(u = 긴 축) 가운데를 짧은 쪽(v)으로 꿰뚫는 폭 5m·높이 3.2m+반원 아치.
+// 문루 석축과 같은 통로선이 지나는 옹성 벽에 같은 구멍을 내고(벽을 띠로 나눠 아치 위만 남김), 구멍 사이는 어두운 통로 벽·둥근 천장으로 잇는다 — 반대편이 비쳐 보인다.
+const ARCH_HW = 2.5, ARCH_SP = 3.2;
+function hanokRect(pts) {
+  const n = pts.length; let best = null;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], L = Math.hypot(bx - ax, by - ay); if (L < 0.5) continue;
+    const ux = (bx - ax) / L, uy = (by - ay) / L; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, y] of pts) { const pu = x * ux + y * uy, pv = -x * uy + y * ux; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
+    const ar = (u1 - u0) * (v1 - v0); if (!best || ar < best.ar) best = { ar, ux, uy, u0, u1, v0, v1 };
+  }
+  if (!best) return null;
+  let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; best.fill = Math.abs(area) / 2 / best.ar;
+  if (best.u1 - best.u0 < best.v1 - best.v0) { const { ux, uy, u0, u1, v0, v1 } = best; Object.assign(best, { ux: -uy, uy: ux, u0: v0, u1: v1, v0: -u1, v1: -u0 }); } // u 를 긴 쪽으로
+  return best;
+}
+const isGateName = (b) => CITY_GATES.has(b.name) || (b.name && /문$/.test(b.name) && b.h >= 14);
+function isGateRing(pts) { // 옹성: 얇고 긴 고리(둘레 60m↑, 평균 두께 9m 미만, 최소 둘레 직사각형이 넓이의 2.5배↑)
+  const n = pts.length; let per = 0, ar = 0;
+  for (let i = 0; i < n; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n]; per += Math.hypot(bx - ax, by - ay); ar += ax * by - bx * ay; }
+  ar = Math.abs(ar) / 2; const R = hanokRect(pts);
+  return per > 60 && 2 * ar / per < 9 && R && R.ar > 2.5 * ar;
+}
+function bldPts(b) { const p = b.p, n = p.length / 2, q = []; for (let i = 0; i < n; i++) q.push([p[2 * i], p[2 * i + 1]]); return q; }
+function gatePasses(blds) {
+  const out = [];
+  for (const b of blds) {
+    if (b.kind !== 9 || !isGateName(b) || b.p.length < 6) continue;
+    const pts = bldPts(b); if (isGateRing(pts)) continue;
+    const R = hanokRect(pts); if (!R || R.fill <= 0.72 || R.v1 - R.v0 <= 6) continue;
+    out.push({ b, ux: R.ux, uy: R.uy, cu: (R.u0 + R.u1) / 2, v0: R.v0, v1: R.v1, hw: ARCH_HW, cx: ((R.u0 + R.u1) / 2) * R.ux - ((R.v0 + R.v1) / 2) * R.uy, cy: ((R.u0 + R.u1) / 2) * R.uy + ((R.v0 + R.v1) / 2) * R.ux });
+  }
+  return out;
+}
+// 벽 한 면(a→b, 높이 h0~h1). cut(통로: ux,uy,cu,hw,sp)의 띠를 지나면 그 부분은 아치 위만 남긴다
+function wallCut(B, ax, ay, bx, by, h0, h1, col, zx, cut) {
+  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) return;
+  const nx = dy / L, nz = dx / L;
+  const q = (x0, y0, x1, y1, za, zb, z1) => { if (za >= z1 && zb >= z1) return; const k = B.pos.length / 3; B.pos.push(x0, Math.min(za, z1), -y0, x1, Math.min(zb, z1), -y1, x1, z1, -y1, x0, z1, -y0);
+    for (let m = 0; m < 4; m++) { B.nor.push(nx, 0, nz); B.col.push(...col); B.win.push(0, 0, zx); } B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  let t0 = 1, t1 = 0;
+  if (cut) {
+    const ua = ax * cut.ux + ay * cut.uy - cut.cu, ub = bx * cut.ux + by * cut.uy - cut.cu;
+    if (Math.abs(ub - ua) > 1e-6) { let s0 = (-cut.hw - ua) / (ub - ua), s1 = (cut.hw - ua) / (ub - ua); if (s0 > s1) [s0, s1] = [s1, s0]; t0 = Math.max(0, s0); t1 = Math.min(1, s1); }
+  }
+  if (t1 <= t0) { q(ax, ay, bx, by, h0, h0, h1); return; }
+  const P = (t) => [ax + dx * t, ay + dy * t];
+  if (t0 > 0) { const [x, y] = P(t0); q(ax, ay, x, y, h0, h0, h1); }
+  if (t1 < 1) { const [x, y] = P(t1); q(x, y, bx, by, h0, h0, h1); }
+  const ah = (t) => { const [x, y] = P(t), du = x * cut.ux + y * cut.uy - cut.cu; return cut.sp + Math.sqrt(Math.max(0, cut.hw * cut.hw - du * du)); };
+  for (let i = 0, N = 12; i < N; i++) { const ta = t0 + (t1 - t0) * i / N, tb = t0 + (t1 - t0) * (i + 1) / N, [x0, y0] = P(ta), [x1, y1] = P(tb); q(x0, y0, x1, y1, ah(ta), ah(tb), h1); }
+}
+// 통로 안(v = va~vb): 양옆 벽 + 반원 천장(어두운 돌, 양면)
+function passLining(B, cut, va, vb, zx) {
+  const col = HANOK.stone.map((v) => v * 0.5), g0 = cut.sp - ARCH_SP - 1.2;
+  const W = (u, v, h) => [u * cut.ux - v * cut.uy, h, -(u * cut.uy + v * cut.ux)];
+  const face = (a, b2, c, d) => {
+    const e1 = [b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    for (const sg of [1, -1]) { const k = B.pos.length / 3; B.pos.push(...a, ...b2, ...c, ...d);
+      for (let m = 0; m < 4; m++) { B.nor.push(nx * sg, ny * sg, nz * sg); B.col.push(...col); B.win.push(0, 0, zx); }
+      if (sg > 0) B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); else B.idx.push(k, k + 2, k + 1, k, k + 3, k + 2); }
+  };
+  for (const sd of [-1, 1]) { const u = cut.cu + sd * cut.hw; face(W(u, va, g0), W(u, vb, g0), W(u, vb, cut.sp), W(u, va, cut.sp)); }
+  for (let k = 0; k < 8; k++) {
+    const a0 = Math.PI * k / 8, a1 = Math.PI * (k + 1) / 8, u0 = cut.cu + cut.hw * Math.cos(a0), u1 = cut.cu + cut.hw * Math.cos(a1), h0 = cut.sp + cut.hw * Math.sin(a0), h1 = cut.sp + cut.hw * Math.sin(a1);
+    face(W(u0, va, h0), W(u0, vb, h0), W(u1, vb, h1), W(u1, va, h1));
   }
 }
-// 성문 통로(gate.pass, 타일 좌표) 선이 옹성 고리(ring)를 지나는 곳마다 아치를 그리고, 옹성 충돌 항목에도 같은 통로를 준다(장안문 옹성 정면 홍예)
-function gateLink(B, gate, ring, ox, oy) {
-  const P = gate.pass, ux = P.ux, uy = P.uy, pts = ring.lp; let hit = false;
-  for (let i = 0; i < pts.length; i++) {
-    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], da = ax * ux + ay * uy - P.cu, db = bx * ux + by * uy - P.cu;
-    if ((da < 0) === (db < 0)) continue;
-    const f = da / (da - db), cx = ax + (bx - ax) * f, cy = ay + (by - ay) * f, L = Math.hypot(bx - ax, by - ay); if (L < 0.01) continue;
-    const ex = (bx - ax) / L, ey = (by - ay) / L, w = (P.hw + 0.4) / Math.max(0.35, Math.abs(ex * ux + ey * uy));
-    archAt(B, cx, cy, ex, ey, Math.min(w, 4), ring.g, ring.zx); hit = true;
-  }
-  if (hit) ring.e.pass = { ux, uy, cu: P.cu + ox * ux + oy * uy, hw: P.hw };
-}
-function buildHanok(B, pts, b, base, gavg, bi) {
+function buildHanok(B, pts, b, base, gavg, bi, passes) {
   const zx = (5 + (bi * 37) % 90) / 100, n = pts.length;
   // 성문(숭례문·흥인지문·광화문 등)은 높은 돌 석축 위에 문루가 앉는다
   const gate = CITY_GATES.has(b.name) || (b.name && /문$/.test(b.name) && b.h >= 14);
@@ -1648,14 +1720,15 @@ function buildHanok(B, pts, b, base, gavg, bi) {
       rect = Math.min(rect, (u1 - u0) * (v1 - v0));
     }
     if (per > 60 && 2 * ar / per < 9 && rect > 2.5 * ar) {
-      const top = gavg + 7, st = HANOK.stone; b.ring = true; // 옹성: 같은 타일의 성문 통로선이 지나면 아치 입구를 낸다(gateLink)
+      const top = gavg + 7, st = HANOK.stone; b.ring = true; // 옹성: 80m 안 성문 통로선이 지나는 곳은 같은 아치로 뚫는다
+      let cx = 0, cy = 0; for (const [x, y] of pts) { cx += x; cy += y; } cx /= n; cy /= n;
+      const P0 = (passes || []).find((q) => Math.hypot(q.cx - cx, q.cy - cy) < 80), cut = P0 ? { ...P0, sp: gavg + ARCH_SP } : null, vs = [];
       for (let i = 0; i < n; i++) {
-        const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
-        const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
-        B.pos.push(ax, base, -ay, bx, base, -by, bx, top, -by, ax, top, -ay);
-        for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(...st); B.win.push(0, 0, zx); }
-        B.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+        const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n];
+        wallCut(B, ax, ay, bx, by, base, top, st, zx, cut);
+        if (cut) { const da = ax * cut.ux + ay * cut.uy - cut.cu, db = bx * cut.ux + by * cut.uy - cut.cu; if ((da < 0) !== (db < 0)) { const f = da / (da - db); vs.push(-(ax + (bx - ax) * f) * cut.uy + (ay + (by - ay) * f) * cut.ux); } }
       }
+      if (cut && vs.length >= 2) { vs.sort((a, c) => a - c); for (let i = 0; i + 1 < vs.length; i += 2) passLining(B, cut, vs[i], vs[i + 1], zx); b.pass = { ux: cut.ux, uy: cut.uy, cu: cut.cu, hw: cut.hw - 0.4 }; }
       const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []), k0 = B.pos.length / 3;
       for (const [x, y] of pts) { B.pos.push(x, top, -y); B.nor.push(0, 1, 0); B.col.push(...[...st].map((v) => v * 0.92)); B.win.push(0, 0, zx); }
       for (const [i0, i1, i2] of tris) B.idx.push(k0 + i0, k0 + i2, k0 + i1);
@@ -1674,8 +1747,10 @@ function buildHanok(B, pts, b, base, gavg, bi) {
   };
   const quad = (a, c, d, e, col, down) => { tri(a, c, d, col, down); tri(a, d, e, col, down); };
   // 벽: 기단(돌) → 몸체(붉은 벽) → 처마 밑 띠(단청 녹색)
-  const house = b.name === 'H';
-  for (const [h0, h1, col] of [[base, plinth, HANOK.stone], [plinth, wallTop - 0.5, house ? HANOK.wallH : HANOK.wall], [wallTop - 0.5, wallTop, house ? HANOK.wood : HANOK.band]]) {
+  const house = b.name === 'H', myPass = gate && (passes || []).find((q) => q.b === b), cut = myPass ? { ...myPass, sp: gavg + ARCH_SP } : null;
+  if (cut) { for (let i = 0; i < n; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n]; wallCut(B, ax, ay, bx, by, base, plinth, HANOK.stone, zx, cut); } // 석축: 홍예 자리 뚫음
+    passLining(B, cut, cut.v0 - 0.05, cut.v1 + 0.05, zx); b.pass = { ux: cut.ux, uy: cut.uy, cu: cut.cu, hw: cut.hw - 0.4 }; }
+  for (const [h0, h1, col] of [...(cut ? [] : [[base, plinth, HANOK.stone]]), [plinth, wallTop - 0.5, house ? HANOK.wallH : HANOK.wall], [wallTop - 0.5, wallTop, house ? HANOK.wood : HANOK.band]]) {
     for (let i = 0; i < n; i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
       const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
@@ -1697,20 +1772,6 @@ function buildHanok(B, pts, b, base, gavg, bi) {
     let { ux, uy, u0, u1, v0, v1 } = best; if (u1 - u0 < v1 - v0) { [ux, uy] = [-uy, ux]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // u 를 긴 쪽으로
     const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
     const at = (pu, pv, h) => P(pu * ux - pv * uy, h, pu * uy + pv * ux); // (u, v) → 타일 좌표
-    if (gate && v1 - v0 > 6 && plinth - gavg > 6) { // 홍예문: 석축 가운데 짧은 쪽을 꿰뚫는 아치(폭 5m, 높이 5.5m) — 앞뒤 면에 어두운 입구, 통로는 충돌 없음(b.pass)
-      const hw = 2.5, sp = gavg + 3.2, dark = C('#2b2723'); // base 는 땅속 기초까지라 높이는 평균 지면 기준
-      for (const [vv, out] of [[v0, -0.06], [v1, 0.06]]) {
-        const A = (du, h) => at(cu + du, vv + out, h), both = (q, w, e, r) => { quad(q, w, e, r, dark); quad(q, r, e, w, dark); };
-        both(A(-hw, base), A(hw, base), A(hw, sp), A(-hw, sp));
-        const raw = (p0, p1, p2) => { // 세로 면 삼각형을 양면으로(tri 는 거의 세로인 면의 방향을 위로 뒤집어 한쪽만 남았다)
-          for (const [q0, q1, q2] of [[p0, p1, p2], [p0, p2, p1]]) { const k = B.pos.length / 3; B.pos.push(...q0, ...q1, ...q2);
-            for (let m = 0; m < 3; m++) { B.nor.push(0, 1, 0); B.col.push(...dark); B.win.push(0, 0, zx); } B.idx.push(k, k + 1, k + 2); }
-        };
-        for (let k = 0; k < 8; k++) { const a0 = Math.PI * k / 8, a1 = Math.PI * (k + 1) / 8;
-          raw(A(0, sp), A(hw * Math.cos(a0), sp + hw * Math.sin(a0)), A(hw * Math.cos(a1), sp + hw * Math.sin(a1))); }
-      }
-      b.pass = { ux, uy, cu, hw: hw - 0.4 };
-    }
     const hip = (a, bb, e0, rTop) => {
       const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, r = Math.max(0, A - Bh * 1.05), lift = Math.min(0.9, 0.25 + bb * 0.05);
       const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), Rr = (su) => at(cu + su * r, cv, rTop);

@@ -224,9 +224,9 @@ log('water raster for bridges', water_r.mean())
 
 # ---------------------------------------------------------------- tile store
 class Tile:
-    __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts', 'ext')  # ext: {길 번호: 점별 넓힘} (한강 다리)
+    __slots__ = ('roads', 'blds', 'areas', 'lines', 'pts', 'ext', 'lift')  # ext: {길 번호: 점별 넓힘} (한강 다리)
     def __init__(self):
-        self.roads = []; self.blds = []; self.areas = []; self.lines = []; self.pts = []; self.ext = {}
+        self.roads = []; self.blds = []; self.areas = []; self.lines = []; self.pts = []; self.ext = {}; self.lift = {}  # lift: blds 번호 → 바닥 높이(공중 건물)
 tiles = collections.defaultdict(Tile)
 def tkey(x, y): return (int(math.floor(x / TS)), int(math.floor(y / TS)))
 search = []  # [name, kind, x, y, extra]
@@ -547,6 +547,7 @@ def gis_kind(use, fl):
 def gis_height(use, fl, hg):
     per = 2.9 if use == '공동주택' else 3.2 if use == '단독주택' else 3.8
     return float(hg) if 2.2 * fl <= hg <= 6 * fl + 8 else fl * per + 1.0
+ELEV_GIS = set()  # GIS 실측으로 바꿀 공중 Overture 건물 번호
 if GIS_PATH.exists():
     _G = pq.read_table(GIS_PATH)
     gis_g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj_xy)
@@ -567,7 +568,11 @@ if GIS_PATH.exists():
     _o = np.argsort(_ia); _k = _o[((_fr[_o] > 0.4) & (_ar[_o] > 0.4) & (_ar[_o] < 2.5)) | _big[_o]]  # 면적 차이 2.5배 안(또는 큰 GIS 가 덮음)
     log('gis pairs by big cover', int(_big.sum()))
     gis_of[_a[_k]] = _b[_k]  # 겹침이 큰 짝이 나중에 덮어써서 남는다
-    gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[_fr > 0.05]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
+    # 공중 Overture 건물(바닥 3m↑)을 층수 있는 GIS 건물이 40% 넘게 덮으면 GIS 실측을 쓴다(영등포역: Overture 6~24m 판 하나 ↔ GIS 민자역사 10층 60m + 2층 역사)
+    _lift = np.array([float(r['min_height'] or 0) for r in rows]); _el = (_lift[_a] > 3) & (gis_fl[_b] > 0)
+    _ecov = collections.Counter(); [_ecov.update({int(a_): float(ia)}) for a_, ia in zip(_a[_el], _ia[_el])]
+    ELEV_GIS.update(a_ for a_, v in _ecov.items() if v > 0.4 * shapely.area(_gv[a_]))
+    gis_touched = np.zeros(len(gis_g), bool); gis_touched[_b[(_fr > 0.05) & ~np.isin(_a, list(ELEV_GIS))]] = True  # Overture 와 조금이라도 겹치면 따로 추가하지 않음
     # 큰 Overture 발자국 하나가 GIS 여러 동을 품은 경우(코엑스: Overture 6.5만㎡ '3층' ↔ GIS 2만㎡ 39m·8천㎡ 28.5m … 짝이 안 돼 10.5m 로 낮았다):
     # 짝이 없고 안에 든 GIS(2층 이상, 공동주택 제외)가 발자국의 40% 넘게 덮으면 그 높이를 겹친 면적으로 가중 평균해 쓴다(자기 높이보다 높을 때만)
     _cov = {}
@@ -659,7 +664,7 @@ log('hanok villages', len(HVIL))
 # 공원(land_use park) 안 높이·층수·용도를 모르는 작은 건물(400m² 미만)은 화장실·매점·관리소 같은 단층(4~5m) — 북악팔각정 공원 화장실이 빌라 3층으로 솟던 문제
 APT_REC = []; napt_small = 0; SMALL_REC = []  # 단지 안 45m² 미만 단층 → 정문 옆이면 경비실  # 아파트 동(kind 1) 기록: (타일, blds 번호, 단지 번호, GIS 번호, Overture 이름) — 단지 정보가 모인 뒤 이름 칸에 동 번호·연대·브랜드를 쓴다
 PARKP = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'park' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon')]; park_tree = STRtree(PARKP); npark_low = 0
-nb = 0
+nb = 0; nlift = 0
 # 길을 덮는 지붕(톨게이트·주유소 캐노피 등)은 원본에 벽 있는 건물로 들어와 도로를 막는 벽이 된다(남군포TG, 금천TG).
 # class 'roof'(벽 없는 지붕)와, 지면 큰길(주·보조간선 이상)이 8m 넘게 지나가는 건물은 뺀다
 _brl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 4 and not (fl & 3) and len(pts) >= 2]
@@ -684,7 +689,7 @@ for g, r in zip(geoms, rows):
     nm_ = pick_name(r['names'])
     if r['class'] in ('stadium', 'grandstand') or (nm_ and STADIUM_NM.search(nm_)):
         for k_, q in enumerate(g.interiors):
-            if shapely.Polygon(q).area >= 1500: _sh.append(shapely.Polygon(q)); STAD_GROUNDS.append((r['id'], k_, _sh[-1]))
+            if shapely.Polygon(q).area >= 1500: _sh.append(shapely.Polygon(q)); STAD_GROUNDS.append((r['id'], k_, _sh[-1], nm_ or ''))
 STAD_HOLE = STRtree(_sh) if _sh else None; nstadin = 0; del _sh
 def in_stad_hole(pt): return STAD_HOLE is not None and len(STAD_HOLE.query(pt, predicate='within')) > 0
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
@@ -715,8 +720,13 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
     if g is None or g.is_empty: continue
     polys = [g] if g.geom_type == 'Polygon' else (list(g.geoms) if g.geom_type == 'MultiPolygon' else [])
     nm = pick_name(r['names'])
-    if r['is_underground'] or (r['min_height'] or 0) > 3 or (nm and UNDER.search(nm)):
+    # 공중 건물(바닥 min_height 가 3m 넘음): 선로 위 역사(영등포역 6~24m)·건물 사이 다리·필로티 위 몸체. 예전엔 통째로 버려 영등포역이 빈 터였다.
+    # 벽 없는 지붕(class roof)·높이가 바닥보다 3m 안 높은 것은 그대로 뺀다. 화면은 그 높이에 떠 있게 그리고 땅 충돌은 안 한다
+    lift = float(r['min_height'] or 0)
+    if r['is_underground'] or (nm and UNDER.search(nm)) or (lift > 3 and (r['class'] == 'roof' or not r['height'] or r['height'] < lift + 3)):
         nskip += 1; continue
+    if lift <= 3: lift = 0.0
+    elif i in ELEV_GIS: nskip += 1; continue  # 그 자리는 GIS 건물(아래 'GIS 에만 있는 건물')로
     rnd = h32(r['id']) / 2 ** 32
     if r['class'] == 'roof' and not any(herit_of(pp, nm, r) for pp in polys):  # 궁궐 행각(회랑)은 살린다
         nroof += 1; ROOF_L.extend((pp, r['height']) for pp in polys if 15 < pp.area < 900); continue  # 지하주차장 경사로 지붕 후보(아래에서 고른다)
@@ -731,7 +741,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             nlmskip += 1
             if any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_FILL): LM_FILL_POLYS.append(p)
             continue
-        ri = big_road_tree.query(p, predicate='intersects')
+        ri = big_road_tree.query(p, predicate='intersects') if not lift else []  # 공중 건물 밑은 길·선로가 지나간다
         if len(ri) and sum(_brl[j].intersection(p).length for j in ri) > 8: ncover += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
         if len(ext) < 3: continue
@@ -749,7 +759,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         is_tower = (in_apt[i] and a > 220) or (numeric and a > 250) or (kind == 1 and a > 450)
         if is_tower: kind = 1
         elif kind == 1: kind = 2  # small "apartments" are 빌라
-        gj = gis_of[i]
+        gj = gis_of[i] if not lift else -1  # 공중 건물은 Overture 높이(지붕)·바닥 그대로(GIS 층수는 땅에서 센 값)
         if gj >= 0 and gj in LM_GIS: gj = -1  # 직접 만든 랜드마크의 GIS(63빌딩 저층부 4,887㎡)는 옆 부속동이 탑 높이 249m 를 받지 않게 버린다
         if gj >= 0 and gis_fl[gj] > 0:  # 국가 건물 정보의 실제 층수·용도가 있으면 그걸 쓴다
             fl = int(gis_fl[gj]); h = gis_height(gis_use[gj], fl, gis_h[gj]); measured = True; gis_n += 1
@@ -821,6 +831,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             fk_ = next((f['key'] for f in FAC_STYLES if any(m in nm.replace(' ', '') for m in f.get('match_building', []))), None)
         if fk_: nfac_at[fk_] += 1
         tiles[tk].blds.append((h, kind | (int(shop_of[i]) << 4) | (0 if measured else 0x80), f'F|{fk_}|{(nm or "").strip()}' if fk_ else lab, ext))
+        if lift: tiles[tk].lift[len(tiles[tk].blds) - 1] = lift; nlift += 1
         if kind == 1: APT_REC.append((tk, len(tiles[tk].blds) - 1, int(apt_id[i]), int(gj), nm))
         elif in_apt[i] and not lab and ((a < 45 and h <= 4.5) or (nm and '경비' in nm and a < 150)): SMALL_REC.append((tk, len(tiles[tk].blds) - 1, c.x, c.y, bool(nm and '경비' in nm)))
         # 안뜰(구멍): 60m² 넘는 안쪽 고리는 바로 뒤 이름 '' 레코드로(화면이 앞 건물의 구멍으로 붙인다). 예전엔 바깥 고리만 써서
@@ -905,7 +916,7 @@ if PALACES:
             nwall += ln.length
     log('palace walls m', round(nwall), 'palaces', len(PALACES))
 log('building courtyards (holes)', nhole, 'stadium bowls', nstad, 'removed inside grounds', nstadin, 'hanok village houses', nhv)
-log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low, 'apt small facilities', napt_small)
+log('building polys', nb, 'skipped underground/elevated', nskip, 'lifted', nlift, 'elevated→GIS', len(ELEV_GIS), 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low, 'apt small facilities', napt_small)
 del geoms, rows, cent
 
 # ---------------------------------------------------------------- areas
@@ -1006,13 +1017,43 @@ for g, r in zip(lu_geoms, lu_rows):
 # 경기장 그라운드(건물 안쪽 고리): land_use 운동장 면이 절반 넘게 덮지 않으면 항공사진 판별 표면(pitch_surface.json 'S:id:k')으로 칠한다
 # (수원kt위즈파크는 운동장 면 데이터가 없어 그라운드가 경기장 부지 맨땅색이었다). 아주 흰 것(돔 지붕)·포장은 칠하지 않음
 _ptt = STRtree(_PITCH_G) if _PITCH_G else None; nground = 0
-for bid, k_, hp in STAD_GROUNDS:
+# 종목 7(면 68~71) = 경기장 그라운드: 표면만 칠하고 규격선은 안 그린다(부채꼴에 직사각형 테두리를 그리면 관중석 밖으로 흰 선이 삐져나왔다)
+from shapely import affinity as _aff
+BB_NM = re.compile(r'(야구장|위즈파크|랜더스필드|볼파크|베이스볼|라이온즈파크|챔피언스필드)', re.I)
+def home_plate(hp):
+    # 야구장 그라운드(부채꼴)의 대칭축: 무게중심을 지나는 축 0~179°(1° 간격) 중 접어서 겹침(IoU)이 가장 큰 것.
+    # 축 양 끝 20% 지점 폭이 좁은 쪽이 홈(내야), 그 끝에서 18m(백스톱, 짧으면 13%) 안쪽이 홈플레이트. 잠실·KT위즈파크 항공사진과 5m·7° 안
+    c = hp.centroid; best = (-1.0, 0.0)
+    for d in range(180):
+        th = math.radians(d); c2, s2 = math.cos(2 * th), math.sin(2 * th)
+        q = _aff.affine_transform(hp, [c2, s2, s2, -c2, c.x - c2 * c.x - s2 * c.y, c.y - s2 * c.x + c2 * c.y])
+        iou = hp.intersection(q).area / max(1e-9, hp.union(q).area)
+        if iou > best[0]: best = (iou, th)
+    ux, uy = math.cos(best[1]), math.sin(best[1])
+    P = np.asarray(hp.exterior.coords)[:, :2]; sv = P @ [ux, uy]; s0, s1 = sv.min(), sv.max(); L = s1 - s0
+    def width(v_):
+        px_, py_ = ux * v_, uy * v_
+        return hp.intersection(shapely.LineString([(px_ - uy * 1e3, py_ + ux * 1e3), (px_ + uy * 1e3, py_ - ux * 1e3)])).length
+    off = min(18.0, 0.13 * L); cs = c.x * ux + c.y * uy
+    if width(s0 + 0.2 * L) < width(s1 - 0.2 * L): hs = s0 + off; dx, dy = ux, uy
+    else: hs = s1 - off; dx, dy = -ux, -uy
+    return c.x + ux * (hs - cs), c.y + uy * (hs - cs), math.degrees(math.atan2(dy, dx)) % 360, best[0]
+nbb = []
+for bid, k_, hp, snm in STAD_GROUNDS:
     v = PITCH_SURF.get(f'S:{bid}:{k_}')
-    if not v or v[0] not in (0, 1, 2): continue
-    try: cov = sum(shapely.make_valid(_PITCH_G[j]).intersection(hp).area for j in _ptt.query(hp, predicate='intersects')) if _ptt is not None else 0
-    except Exception: cov = 0
-    if cov < 0.5 * hp.area: add_area(hp, 40 + v[0]); nground += 1
-log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area left to forest m2', int(nmil_forest), 'stadium grounds painted', nground)
+    if v and v[0] in (0, 1, 2):
+        try: cov = sum(shapely.make_valid(_PITCH_G[j]).intersection(hp).area for j in _ptt.query(hp, predicate='intersects')) if _ptt is not None else 0
+        except Exception: cov = 0
+        if cov < 0.5 * hp.area: add_area(hp, 68 + v[0]); nground += 1
+    # 야구장: 홈플레이트 점 26(값 = 2루 쪽 방향°×100)을 그라운드가 걸친 타일마다 — 화면 drawGround 가 흙 내야·잔디 내야·마운드·파울선을 그라운드 안에만 그린다
+    if BB_NM.search(snm) and v and v[0] == 1 and 6000 < hp.area < 20000:
+        hx, hy, hd, iou = home_plate(hp)
+        if iou < 0.9: continue
+        x0_, y0_, x1_, y1_ = hp.bounds
+        for tx_ in range(int(x0_ // TS), int(x1_ // TS) + 1):
+            for ty_ in range(int(y0_ // TS), int(y1_ // TS) + 1): tiles[(tx_, ty_)].pts.append((26, '', hx, hy, int(hd * 100)))
+        nbb.append((snm, round(hx), round(hy), round(hd)))
+log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area left to forest m2', int(nmil_forest), 'stadium grounds painted', nground, 'baseball diamonds', nbb)
 
 # ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
 # 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.
@@ -1698,6 +1739,7 @@ def _in_ext(x, y): return XMIN <= x < XMAX and YMIN <= y < YMAX
 npt = nspan = 0
 for g, r in zip(g_pw, r_pw):
     if r['class'] != 'power_line' or g is None or g.geom_type != 'LineString': continue
+    if dict(r['source_tags'] or []).get('line') in ('bay', 'busbar'): continue  # 변전소 안 짧은 연결선·모선(낮은 철구) — 송전탑을 세우면 변전소 안에 45m 탑이 섰다
     v = str(dict(r['source_tags'] or []).get('voltage') or '')
     H_ = 70 if ('345' in v and '154' in v) else 65 if '345' in v else 45 if '154' in v else 40
     c = np.asarray(g.coords)[:, :2]
@@ -1849,13 +1891,14 @@ for pk, tl in packs.items():
         b += struct.pack('<I', len(recs)) + b''.join(recs)
         recs = []
         last_ok = False
-        for h, kind, lab, ext in t.blds:
+        for bi_, (h, kind, lab, ext) in enumerate(t.blds):
             if lab == '' and not last_ok: continue  # 앞 건물이 빠졌으면 그 구멍도 뺀다(다른 건물에 붙지 않게)
             e = enc_pts(b, ext, ox, oy)
             if e is None or len(e[0]) < 3:
                 if lab != '': last_ok = False
                 continue
             if lab != '': last_ok = True
+            if bi_ in t.lift: lab = f'\x02{t.lift[bi_]:.1f}|{lab}'  # 공중 건물: 이름 앞 '\x02바닥높이|'(parseTile 이 떼어 b.lift)
             recs.append(struct.pack('<HBIH', min(65535, int(h * 10)), kind, nid(lab), len(e[0])) + e[0].tobytes())
         b += struct.pack('<I', len(recs)) + b''.join(recs)
         recs = []
@@ -1915,8 +1958,8 @@ dr = ImageDraw.Draw(img)
 COL = {k: hx(v) for k, v in {1: '#aad3f2', 2: '#cfe6c0', 3: '#dcefd2', 4: '#c4e5b4', 5: '#eeeae3', 6: '#f6e9e4', 7: '#ebe8ef', 8: '#bfe3b9',
        9: '#eef0d9', 10: '#d6e5cc', 11: '#f6eed6', 12: '#f7e3e3', 13: '#e5e2da', 14: '#cdeabc', 15: '#ebe8e3', 16: '#e6e3de', 17: '#e9e5dc',
        18: '#f3ead0', 19: '#ebe5d9', 20: '#d5e8c6', 21: '#d3eac4', 22: '#e2e0dc', 23: '#cfe8cf', 24: '#efe3c4'}.items()}
-for _k in range(40, 64): COL[_k] = hx(['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(_k - 40) % 4])  # 운동장: 흙·초록·빨강·포장
-ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24] + [40 + s * 4 + f for s in (2, 0, 5, 1, 3, 4) for f in range(4)] + [1]
+for _k in range(40, 72): COL[_k] = hx(['#e6d5b4', '#bfe3b9', '#e8c3b4', '#dde1e6'][(_k - 40) % 4])  # 운동장: 흙·초록·빨강·포장
+ORDER = [17, 9, 20, 3, 2, 5, 21, 22, 6, 7, 16, 13, 19, 11, 12, 15, 10, 14, 4, 8, 23, 24] + [40 + s * 4 + f for s in (7, 2, 0, 5, 1, 3, 4) for f in range(4)] + [1]
 def P(xy):
     return [((x - XMIN) / MPP, (YMAX - y) / MPP) for x, y in xy]
 for kind in ORDER:
