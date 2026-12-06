@@ -4474,7 +4474,12 @@ function busRideStop(a) { // 탄 버스가 정류장에 섰다
 function busAlight(a, s) {
   const r = BUS.ride; if (!r) return; s = s || BUS.stops[a.R.stops[Math.min(a.nextK, a.R.stops.length - 1)]];
   busStopPlace(s); BUS.ride = null; camDist = r.prevCam; MODELS[veh].root.visible = true;
-  const c = Math.cos(s.hd), sn = Math.sin(s.hd); teleportSoft(s.px - c * 3, s.py - sn * 3, s.hd);
+  // 정류장 앞 차도 가장자리(오른쪽 끝 차로)에 따릉이로 — 보도 안쪽이면 카메라가 건물 벽에 막힌다
+  const ra = roadAt(s.x, s.y, 30), nx = Math.sin(s.hd), ny = -Math.cos(s.hd);
+  // 막 내린 버스가 그 자리에 서 있으니 버스 뒤 16m 에 세운다(겹치면 화면이 버스 안으로 들어간다)
+  const bx = -Math.cos(s.hd) * 16, by = -Math.sin(s.hd) * 16;
+  if (ra && ra.s.r.cls <= 9) { const o = s.kind === 1 ? 1.5 : Math.max(0.8, ra.s.hw - 1.0); teleportSoft(ra.px + nx * o + bx, ra.py + ny * o + by, s.hd); }
+  else teleportSoft(s.px, s.py, s.hd);
   const m = Math.round((busSec() - r.t0) / 60);
   toast(`${s.name}에서 내렸어요`, `${a.R.name}번 · 약 ${m}분 탑승${a.nextK >= a.R.stops.length - 1 ? ' · 종점' : ''}`);
 }
