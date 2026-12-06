@@ -932,7 +932,7 @@ function pip(poly, x, y) {
 function bldAt(x, y) {
   for (const s of LM_SOLID) { const dx = x - s.x, dy = y - s.y; if (dx * dx + dy * dy < s.r2) return s; }
   const a = bldHash.get(hk(Math.floor(x / CELL), Math.floor(y / CELL))); if (!a) return null;
-  for (const b of a) if (x >= b.minx && x <= b.maxx && y >= b.miny && y <= b.maxy && pip(b.poly, x, y) && !(b.holes && b.holes.some((h) => pip(h, x, y)))) return b;
+  for (const b of a) if (x >= b.minx && x <= b.maxx && y >= b.miny && y <= b.maxy && pip(b.poly, x, y) && !(b.holes && b.holes.some((h) => pip(h, x, y))) && !(b.pass && Math.abs(x * b.pass.ux + y * b.pass.uy - b.pass.cu) < b.pass.hw)) return b; // pass: 성문 홍예 통로
   return null;
 }
 function tileAt(x, y) { return tiles.get(Math.floor(x / TS) + '_' + Math.floor(y / TS)); }
@@ -1434,7 +1434,15 @@ function buildBuildings(t, grp) {
     if (b.kind === 9) { // 전통 건축(문화재): 돌 기단 + 붉은 벽 + 기와지붕
       const rt = buildHanok(B, pts, b, base, gavg, bi);
       const poly = new Float32Array(pts.length * 2); pts.forEach(([x, y], i) => { poly[2 * i] = ox + x; poly[2 * i + 1] = oy + y; });
-      hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top: rt }, t.bkeys);
+      const pass = b.pass ? { ux: b.pass.ux, uy: b.pass.uy, cu: b.pass.cu + ox * b.pass.ux + oy * b.pass.uy, hw: b.pass.hw } : null; // 성문 통로(월드 좌표)
+      const ent = { t, poly, minx: ox + minx, miny: oy + miny, maxx: ox + maxx, maxy: oy + maxy, top: rt, pass };
+      hashAdd(bldHash, ox + minx, oy + miny, ox + maxx, oy + maxy, ent, t.bkeys);
+      if (b.pass || b.ring) { // 성문 ↔ 옹성: 먼저 나온 쪽을 기억했다가 짝이 나오면 잇는다(80m 안)
+        const gw = t._gw || (t._gw = { gates: [], rings: [] }), me = { pass: b.pass, lp: pts, g: gavg, zx: (5 + (bi * 37) % 90) / 100, e: ent, cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 };
+        const near = (o) => Math.hypot(o.cx - me.cx, o.cy - me.cy) < 80;
+        if (b.pass) { gw.gates.push(me); for (const r of gw.rings) if (near(r)) gateLink(B, me, r, ox, oy); }
+        else { gw.rings.push(me); for (const g of gw.gates) if (near(g)) gateLink(B, g, me, ox, oy); }
+      }
       continue;
     }
     if (b.name && b.name.startsWith('R|')) { rampRoof(B, pts, t, +b.name.slice(2) || 4, gmin); continue; } // 지하주차장 경사로 지붕(실제 데이터): 차가 드나드니 충돌 해시에 안 넣는다
@@ -1597,10 +1605,33 @@ function aptCrownPaint(B, PT, pts, b, apt, top, wc, zx, hc) {
 // 전통 건축: 발자국을 감싸는 가장 작은 직사각형이 발자국과 비슷하면(72% 이상) 우진각 기와지붕(처마 내밀고 네 귀 살짝 들림,
 // 용마루 쪽이 가파른 오목한 경사). 아니면(ㄱ·ㄷ자 행각 등) 처마를 조금 내민 평평한 기와 덮개. 반환값은 지붕 꼭대기 높이(충돌용)
 // 지붕이 2층(중층)인 전각·문루: 아래 지붕 띠 → 2층 벽 → 위 우진각 지붕
-const DOUBLE_ROOF = new Set(['근정전', '인정전', '경회루', '숭례문', '흥인지문', '광화문', '돈화문']);
+const DOUBLE_ROOF = new Set(['근정전', '인정전', '경회루', '숭례문', '흥인지문', '광화문', '돈화문', '장안문', '팔달문']); // 장안문·팔달문: 수원화성 중층 문루
 const CITY_GATES = new Set(['숭례문', '흥인지문', '광화문', '돈의문', '혜화문', '창의문', '숙정문', '광희문', '대한문', '돈화문', '홍화문', '흥례문',
   '장안문', '팔달문', '화서문', '창룡문', '남한산성 남문', '지화문']); // 수원화성 4대문·남한산성 남문(지화문): 석축 위 문루
-const HANOK = { stone: C('#b8b1a3'), wall: C('#8f3326'), band: C('#3f6e57'), roof: C('#3b3f46'), roof2: C('#2e3238'), soffit: C('#5e4a3c') };
+const HANOK = { stone: C('#b8b1a3'), wall: C('#8f3326'), band: C('#3f6e57'), roof: C('#3b3f46'), roof2: C('#2e3238'), soffit: C('#5e4a3c'), wallH: C('#ebe5d8'), wood: C('#6e4f36') }; // wallH·wood: 한옥마을 살림집(이름 'H', 흰 회벽·나무 기둥 띠)
+// 세로 벽면(점 cx,cy · 벽 방향 단위 ex,ey)에 어두운 홍예 입구(폭 2hw, 아래 사각 + 반원) — 양면으로 그려 벽 두께 안팎 어느 쪽에서도 보이게
+function archAt(B, cx, cy, ex, ey, hw, g0, zx) {
+  const dark = C('#2b2723'), sp = g0 + 3.2, nx = -ey, ny = ex;
+  for (const off of [-0.07, 0.07]) {
+    const A = (a, h) => [cx + ex * a + nx * off, h, -(cy + ey * a + ny * off)];
+    const tri = (p0, p1, p2) => { for (const [q0, q1, q2] of [[p0, p1, p2], [p0, p2, p1]]) { const k = B.pos.length / 3; B.pos.push(...q0, ...q1, ...q2);
+      for (let m = 0; m < 3; m++) { B.nor.push(0, 1, 0); B.col.push(...dark); B.win.push(0, 0, zx); } B.idx.push(k, k + 1, k + 2); } };
+    tri(A(-hw, g0 - 1), A(hw, g0 - 1), A(hw, sp)); tri(A(-hw, g0 - 1), A(hw, sp), A(-hw, sp));
+    for (let k = 0; k < 8; k++) { const a0 = Math.PI * k / 8, a1 = Math.PI * (k + 1) / 8; tri(A(0, sp), A(hw * Math.cos(a0), sp + hw * Math.sin(a0)), A(hw * Math.cos(a1), sp + hw * Math.sin(a1))); }
+  }
+}
+// 성문 통로(gate.pass, 타일 좌표) 선이 옹성 고리(ring)를 지나는 곳마다 아치를 그리고, 옹성 충돌 항목에도 같은 통로를 준다(장안문 옹성 정면 홍예)
+function gateLink(B, gate, ring, ox, oy) {
+  const P = gate.pass, ux = P.ux, uy = P.uy, pts = ring.lp; let hit = false;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], da = ax * ux + ay * uy - P.cu, db = bx * ux + by * uy - P.cu;
+    if ((da < 0) === (db < 0)) continue;
+    const f = da / (da - db), cx = ax + (bx - ax) * f, cy = ay + (by - ay) * f, L = Math.hypot(bx - ax, by - ay); if (L < 0.01) continue;
+    const ex = (bx - ax) / L, ey = (by - ay) / L, w = (P.hw + 0.4) / Math.max(0.35, Math.abs(ex * ux + ey * uy));
+    archAt(B, cx, cy, ex, ey, Math.min(w, 4), ring.g, ring.zx); hit = true;
+  }
+  if (hit) ring.e.pass = { ux, uy, cu: P.cu + ox * ux + oy * uy, hw: P.hw };
+}
 function buildHanok(B, pts, b, base, gavg, bi) {
   const zx = (5 + (bi * 37) % 90) / 100, n = pts.length;
   // 성문(숭례문·흥인지문·광화문 등)은 높은 돌 석축 위에 문루가 앉는다
@@ -1617,7 +1648,7 @@ function buildHanok(B, pts, b, base, gavg, bi) {
       rect = Math.min(rect, (u1 - u0) * (v1 - v0));
     }
     if (per > 60 && 2 * ar / per < 9 && rect > 2.5 * ar) {
-      const top = gavg + 7, st = HANOK.stone;
+      const top = gavg + 7, st = HANOK.stone; b.ring = true; // 옹성: 같은 타일의 성문 통로선이 지나면 아치 입구를 낸다(gateLink)
       for (let i = 0; i < n; i++) {
         const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
         const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
@@ -1643,7 +1674,8 @@ function buildHanok(B, pts, b, base, gavg, bi) {
   };
   const quad = (a, c, d, e, col, down) => { tri(a, c, d, col, down); tri(a, d, e, col, down); };
   // 벽: 기단(돌) → 몸체(붉은 벽) → 처마 밑 띠(단청 녹색)
-  for (const [h0, h1, col] of [[base, plinth, HANOK.stone], [plinth, wallTop - 0.5, HANOK.wall], [wallTop - 0.5, wallTop, HANOK.band]]) {
+  const house = b.name === 'H';
+  for (const [h0, h1, col] of [[base, plinth, HANOK.stone], [plinth, wallTop - 0.5, house ? HANOK.wallH : HANOK.wall], [wallTop - 0.5, wallTop, house ? HANOK.wood : HANOK.band]]) {
     for (let i = 0; i < n; i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 0.01) continue;
       const nx = dy / L, nz = dx / L, k = B.pos.length / 3;
@@ -1665,6 +1697,20 @@ function buildHanok(B, pts, b, base, gavg, bi) {
     let { ux, uy, u0, u1, v0, v1 } = best; if (u1 - u0 < v1 - v0) { [ux, uy] = [-uy, ux]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; } // u 를 긴 쪽으로
     const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
     const at = (pu, pv, h) => P(pu * ux - pv * uy, h, pu * uy + pv * ux); // (u, v) → 타일 좌표
+    if (gate && v1 - v0 > 6 && plinth - gavg > 6) { // 홍예문: 석축 가운데 짧은 쪽을 꿰뚫는 아치(폭 5m, 높이 5.5m) — 앞뒤 면에 어두운 입구, 통로는 충돌 없음(b.pass)
+      const hw = 2.5, sp = gavg + 3.2, dark = C('#2b2723'); // base 는 땅속 기초까지라 높이는 평균 지면 기준
+      for (const [vv, out] of [[v0, -0.06], [v1, 0.06]]) {
+        const A = (du, h) => at(cu + du, vv + out, h), both = (q, w, e, r) => { quad(q, w, e, r, dark); quad(q, r, e, w, dark); };
+        both(A(-hw, base), A(hw, base), A(hw, sp), A(-hw, sp));
+        const raw = (p0, p1, p2) => { // 세로 면 삼각형을 양면으로(tri 는 거의 세로인 면의 방향을 위로 뒤집어 한쪽만 남았다)
+          for (const [q0, q1, q2] of [[p0, p1, p2], [p0, p2, p1]]) { const k = B.pos.length / 3; B.pos.push(...q0, ...q1, ...q2);
+            for (let m = 0; m < 3; m++) { B.nor.push(0, 1, 0); B.col.push(...dark); B.win.push(0, 0, zx); } B.idx.push(k, k + 1, k + 2); }
+        };
+        for (let k = 0; k < 8; k++) { const a0 = Math.PI * k / 8, a1 = Math.PI * (k + 1) / 8;
+          raw(A(0, sp), A(hw * Math.cos(a0), sp + hw * Math.sin(a0)), A(hw * Math.cos(a1), sp + hw * Math.sin(a1))); }
+      }
+      b.pass = { ux, uy, cu, hw: hw - 0.4 };
+    }
     const hip = (a, bb, e0, rTop) => {
       const o = Math.min(2.6, Math.max(0.9, bb * 0.3)), A = a + o, Bh = bb + o, r = Math.max(0, A - Bh * 1.05), lift = Math.min(0.9, 0.25 + bb * 0.05);
       const E = (su, sv) => at(cu + su * A, cv + sv * Bh, e0 + lift), Rr = (su) => at(cu + su * r, cv, rTop);

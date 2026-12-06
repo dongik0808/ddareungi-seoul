@@ -54,6 +54,7 @@ BRAND = [  # 영문 표기 → 실거래가 쪽 한글 표기
     (r'\blg', '엘지'), (r'\bgs', '지에스'), (r'\bkcc', '케이씨씨'), (r'\bkt', '케이티'), (r'\bsh', '에스에이치'), (r'\blh', '엘에이치'),
     (r'xi', '자이'), (r'the\s*#', '더샵'), (r'the\s*sharp', '더샵'), (r'prugio', '푸르지오'), (r'hillstate', '힐스테이트'),
     (r'raemian', '래미안'), (r'lotte\s*castle', '롯데캐슬'), (r'ipark', '아이파크'), (r'\bwe\'?ve', '위브'),
+    (r's\s*-?\s*클래스', '에스클래스'),  # 광교중흥S클래스 ↔ 광교중흥에스클래스
 ]
 DROP = re.compile(r'아파트|apt|apartment|주상복합|오피스텔|\s|[·.,\-_()\[\]{}~\'"]')
 NUM = re.compile(r'(\d+)\s*(차|단지|블럭|블록|BL)', re.I)
@@ -196,20 +197,21 @@ for g, r in zip(b_g, b_r):
     cands.append({'nm': re.sub(r'\s*(제?\d+|[A-Z])동$', '', nm), 'x': c.x, 'y': c.y, 'poly': None, 'src': 'bd', 'area': g.area})
 # 국가 GIS건물통합정보(raw/gis_building.parquet)의 필지번호(PNU)로 '시군구·법정동·지번' → 그 필지 건물들의 무게중심.
 # 실거래가의 지번과 바로 맞으므로 이름 대조보다 정확하다(단지 대표 지번에 선 건물들)
-JB_POS = {}
+JB_POS = {}; JB_BLD = collections.defaultdict(list); _g = None
 _gp = ROOT / 'raw' / 'gis_building.parquet'
 if _gp.exists():
     _G = pq.read_table(_gp, columns=['geometry', 'pnu', 'ldong', 'floors'])
     _g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj)
     _c = shapely.get_coordinates(shapely.centroid(_g)); _a = shapely.area(_g)
     acc = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0])
-    for pnu, ld, (x, y), ar, fl in zip(_G['pnu'].to_pylist(), _G['ldong'].to_pylist(), _c, _a, _G['floors'].to_numpy()):
+    for i_, (pnu, ld, (x, y), ar, fl) in enumerate(zip(_G['pnu'].to_pylist(), _G['ldong'].to_pylist(), _c, _a, _G['floors'].to_numpy())):
         if not pnu or len(pnu) != 19 or pnu[10] != '1' or ar < 20: continue
         bon, bu = int(pnu[11:15]), int(pnu[15:19])
         k = (pnu[:5], ld, f'{bon}' if bu == 0 else f'{bon}-{bu}')
         w = ar * max(1, fl); q = acc[k]; q[0] += x * w; q[1] += y * w; q[2] += w; q[3] += 1
+        if fl >= 3: JB_BLD[k].append(i_)  # 필지의 3층 넘는 건물 → 경계 없는 단지에 '건물 둘레' 경계로
     for k, (sx, sy, w, n) in acc.items(): JB_POS[k] = (sx / w, sy / w, n)
-    del _G, _g, _c, _a, acc
+    del _G, _c, _a, acc
     print('gis parcels', len(JB_POS))
 loc = where(np.array([[c['x'], c['y']] for c in cands]))
 by_gu = collections.defaultdict(list)
@@ -286,7 +288,25 @@ for c in cx.values():
                 if cand['src'] == 'lu' and abs(cand['x'] - pt.x) < 600 and abs(cand['y'] - pt.y) < 600 and cand['geom'].contains(pt):
                     c['pos'] = dict(best, poly=cand['poly']); break
     stat[c.get('how', 'none')] += 1
-n_t = lambda f: sum(len(c['t']) for c in cx.values() if f(c))
+# 경계 없는 단지(지번·장소 점만): 화면은 경계가 없으면 점 45m 안에서만 '단지 안'으로 쳐서, 점이 단지 가장자리에 찍힌 곳(광교 한국1 ↔ '한국 1차 아파트' 90m)은
+# 단지를 지나도 실거래가가 안 떴다. ① 300m 안 이름이 맞는(70점↑) 단지 경계를 빌리고 ② 없으면 같은 필지 3층↑ 건물들 둘레(12m 여유)를 경계로
+nfill = collections.Counter()
+for c in cx.values():
+    q = c.get('pos')
+    if not q or q.get('poly'): continue
+    pt = shapely.Point(q['x'], q['y']); best, bs = None, 0
+    for cand in lu_near(pt.buffer(300)):
+        if cand.get('gu') != c['lawd'] or cand['geom'].distance(pt) > 300: continue
+        s_ = score(c, cand)
+        if s_ > bs: best, bs = cand, s_
+    if best and bs >= 70: c['pos'] = dict(q, poly=best['poly']); nfill['lu'] += 1; continue
+    ix_ = JB_BLD.get((c['lawd'], c['umd'], c['jibun'])) if _g is not None else None
+    if ix_ and len(ix_) >= 2:
+        hull = shapely.convex_hull(shapely.union_all(_g[ix_])).buffer(12, join_style=2)
+        if hull.area < 250000 and hull.distance(pt) < 60:
+            c['pos'] = dict(q, poly=np.round(np.asarray(shapely.simplify(hull, 3).exterior.coords)[:-1, :2]).astype(int).ravel().tolist()); nfill['parcel'] += 1
+print('boundary filled', dict(nfill))
+n_t =lambda f: sum(len(c['t']) for c in cx.values() if f(c))
 print('match', dict(stat), f"trade coverage {n_t(lambda c: 'pos' in c) / max(1, n_t(lambda c: True)):.0%}")
 
 # ---------------------------------------------------------------- 3b. 공동주택관리정보(K-apt, raw/kapt ← tools/fetch_kapt.py)

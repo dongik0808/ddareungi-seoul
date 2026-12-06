@@ -45,6 +45,22 @@ for i in keep:
     tl = [(tx, ty) for tx in range(int(x0 // 256), int(x1 // 256) + 1) for ty in range(int(y0 // 256), int(y1 // 256) + 1)]
     if len(tl) > 12: continue  # 아주 큰 영역(경기장 단지)은 건너뜀
     need.update(tl); polys.append((i, g, tl))
+# 경기장 건물(class stadium·grandstand 또는 이름 …경기장·야구장·운동장·스타디움·위즈파크…)의 그라운드(안쪽 고리 1500㎡↑): land_use 운동장 면이 없는 곳(수원kt위즈파크)도
+# 표면을 칠하도록 키 'S:{건물 id}:{고리 번호}' 로 같이 판별(build.py STAD_GROUNDS)
+STADIUM_NM = re.compile(r'(경기장|야구장|운동장|스타디움|위즈파크|랜더스필드|볼파크)$', re.I)
+bt = pq.read_table(ROOT / 'raw' / 'building.parquet', columns=['id', 'geometry', 'class', 'names'])
+for bid, wkb, bc, bn in zip(bt['id'].to_pylist(), bt['geometry'].to_pylist(), bt['class'].to_pylist(), bt['names'].to_pylist()):
+    nm = (bn or {}).get('primary') or ''
+    if not (bc in ('stadium', 'grandstand') or STADIUM_NM.search(nm.strip())): continue
+    g = shapely.from_wkb(wkb)
+    if g is None or g.geom_type != 'Polygon': continue
+    for k_, q in enumerate(g.interiors):
+        hp = shapely.Polygon(q)
+        if hp.area * 111000 * 88000 < 1500: continue
+        x0, y1 = px(hp.bounds[0], hp.bounds[1]); x1, y0 = px(hp.bounds[2], hp.bounds[3])
+        tl = [(tx, ty) for tx in range(int(x0 // 256), int(x1 // 256) + 1) for ty in range(int(y0 // 256), int(y1 // 256) + 1)]
+        if len(tl) <= 12: need.update(tl); polys.append((f'S:{bid}:{k_}', hp, tl))
+del bt
 print('영역', len(polys), '사진 조각', len(need), '(캐시 있는 것 제외하고 받음)', flush=True)
 with cf.ThreadPoolExecutor(4) as ex:
     got = dict(zip(need, ex.map(lambda k: tile(*k), need)))
@@ -60,8 +76,9 @@ def classify(r, g, b):  # 색상·채도로: 무채색(채도 9% 미만) 포장,
     return 0
 out, n_osm = {}, 0
 for i, g, tl in polys:
-    st = dict(tags[i] or []).get('surface')
-    if st in OSM_SURF: out[ids[i]] = [OSM_SURF[st], -1, -1, -1]; n_osm += 1; continue
+    key = i if isinstance(i, str) else ids[i]
+    st = None if isinstance(i, str) else dict(tags[i] or []).get('surface')
+    if st in OSM_SURF: out[key] = [OSM_SURF[st], -1, -1, -1]; n_osm += 1; continue
     x0, y0 = min(tx for tx, _ in tl), min(ty for _, ty in tl)
     W = (max(tx for tx, _ in tl) - x0 + 1) * 256; Hh = (max(ty for _, ty in tl) - y0 + 1) * 256
     im = Image.new('RGB', (W, Hh)); ok = True
@@ -78,7 +95,7 @@ for i, g, tl in polys:
     a = np.asarray(im, dtype=np.float32); mm = np.asarray(mk) > 0
     if mm.sum() < 20: continue
     r, gg, b = (float(np.median(a[..., c][mm])) for c in range(3))
-    out[ids[i]] = [classify(r, gg, b), round(r), round(gg), round(b)]
+    out[key] = [classify(r, gg, b), round(r), round(gg), round(b)]
 OUT.write_text(json.dumps(out), encoding='utf-8')
 from collections import Counter
 print('저장', OUT, len(out), '곳 (OSM 태그', n_osm, ') 표면별', dict(Counter(v[0] for v in out.values())))

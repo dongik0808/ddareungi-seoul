@@ -550,6 +550,7 @@ def gis_height(use, fl, hg):
 if GIS_PATH.exists():
     _G = pq.read_table(GIS_PATH)
     gis_g = shapely.transform(shapely.from_wkb(_G['geometry'].to_numpy(zero_copy_only=False)), proj_xy)
+    gis_wood = np.array(['목구조' in v for v in _G['strct'].to_pylist()]) if 'strct' in _G.column_names else np.zeros(_G.num_rows, bool)  # 구조명 목구조 → 한옥 살림집 후보
     gis_fl = _G['floors'].to_numpy(); gis_h = _G['height'].to_numpy(); gis_use = _G['use'].to_numpy(zero_copy_only=False); gis_yr = _G['year'].to_numpy(); gis_dong = _G['dong'].to_numpy(zero_copy_only=False)
     del _G
     _bad = ~shapely.is_valid(gis_g); gis_g[_bad] = shapely.make_valid(gis_g[_bad])
@@ -639,6 +640,22 @@ def fac_at(x, y):
 LM_DEL = [(10778.0, -6392.0, 14.0), (10826.0, -6411.0, 8.0), (10700.0, -6393.3, 13.0), (10753.1, -6464.1, 10.0), (4798.7, 2551.8, 12.0), (238.2, 3899.2, 10.0), (-313.7, 3579.5, 12.0), (853.1, -1646.7, 6.0), (1496.9, -6081.6, 14.0), (1587.9, -5998.6, 10.0), (1487.9, -5989.6, 8.0)]  # + 고려대 본관, 북악팔각정, 북악산로 숲속 빈 기록(항공사진에 건물 없음), 남산 팔각정, 세빛섬 3동
 # 놀이공원(land_use theme_park) 안 높이 모르는 건물은 낮은 놀이시설(6~11m, kind 7)로 — 매직아일랜드에 상가 4층이 서 있던 문제
 THEME = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'theme_park' and g is not None]; theme_tree = STRtree(THEME)
+# 한옥마을(land_use 이름에 '한옥마을': 은평·익선동·송도·남산골 등) 구역 안의 낮고 작은 집은 살림집 한옥(kind 9, 이름 'H')으로. 은평한옥마을이 빌라로 그려졌다
+# 좌표로 지정한 전통 건축 [x, y(무게중심 12m 안), 용마루 높이 m, 이름]: 신라호텔 영빈관(항공사진: 기와 한옥 두 동, GIS 는 큰 동을 '숙박시설 22층'으로 잘못 가짐)
+HANOK_AT = [(2494.0, -1118.0, 14.0, '영빈관'), (2497.0, -1153.0, 11.0, '')]
+HVIL = [g for g, r in zip(lu_geoms, lu_rows) if g is not None and g.geom_type in ('Polygon', 'MultiPolygon') and '한옥마을' in (pick_name(r['names']) or '')]
+HV_TREE = STRtree(HVIL) if HVIL else None; nhv = 0
+HV_NOUSE = ('공장', '창고', '동.식물', '동물', '식물', '위험물', '자동차')
+def hanok_house(j, c, a, nm):
+    """한옥 살림집: 국가 GIS 구조명이 '…목구조'인 2층 이하·700㎡ 미만 건물(공장·창고·축사 빼고). 1990년 이후 목조는 판교 등 현대 목조주택일 수 있어
+    한옥마을 구역(land_use 이름 '한옥마을': 은평·익선동·송도…) 안일 때만. GIS 구조 정보가 없는 곳(인천)은 한옥마을 구역 안 낮은 집만"""
+    if a >= 700 or (nm and MODERN.search(nm)): return False
+    in_v = HV_TREE is not None and len(HV_TREE.query(c, predicate='within')) > 0
+    if j < 0: return in_v
+    if gis_fl[j] > 2 or any(u in str(gis_use[j]) for u in HV_NOUSE): return False
+    if gis_wood[j]: return in_v or not (gis_yr[j] >= 1990)
+    return in_v and not GIS_PATH.exists()
+log('hanok villages', len(HVIL))
 # 공원(land_use park) 안 높이·층수·용도를 모르는 작은 건물(400m² 미만)은 화장실·매점·관리소 같은 단층(4~5m) — 북악팔각정 공원 화장실이 빌라 3층으로 솟던 문제
 APT_REC = []; napt_small = 0; SMALL_REC = []  # 단지 안 45m² 미만 단층 → 정문 옆이면 경비실  # 아파트 동(kind 1) 기록: (타일, blds 번호, 단지 번호, GIS 번호, Overture 이름) — 단지 정보가 모인 뒤 이름 칸에 동 번호·연대·브랜드를 쓴다
 PARKP = [g for g, r in zip(lu_geoms, lu_rows) if r['class'] == 'park' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon')]; park_tree = STRtree(PARKP); npark_low = 0
@@ -659,7 +676,17 @@ for t in tiles.values():
             if j > i: _brl.append(shapely.LineString(P[i:j + 1]))
             i = j + 1
 big_road_tree = STRtree(_brl); nroof = ncover = 0; ROOF_L = []; nhole = nstad = 0
-STADIUM_NM = re.compile(r'(경기장|야구장|운동장|스타디움)$')
+STADIUM_NM = re.compile(r'(경기장|야구장|운동장|스타디움|위즈파크|랜더스필드|볼파크)$', re.I)  # 수원kt위즈파크: 이름이 '…야구장' 이 아니라 평평한 지붕 고리로 그려졌다
+# 경기장 그라운드(구멍) 안의 이름·높이 없는 건물은 뺀다(항공사진: KT위즈파크 내야 302㎡·수원종합운동장 필드 904㎡ 상자 — 실제론 없음)
+_sh = []; STAD_GROUNDS = []  # (건물 id, 고리 번호, 그라운드 면) → 아래 운동장 면 칠하기
+for g, r in zip(geoms, rows):
+    if g is None or g.geom_type != 'Polygon' or not len(g.interiors): continue
+    nm_ = pick_name(r['names'])
+    if r['class'] in ('stadium', 'grandstand') or (nm_ and STADIUM_NM.search(nm_)):
+        for k_, q in enumerate(g.interiors):
+            if shapely.Polygon(q).area >= 1500: _sh.append(shapely.Polygon(q)); STAD_GROUNDS.append((r['id'], k_, _sh[-1]))
+STAD_HOLE = STRtree(_sh) if _sh else None; nstadin = 0; del _sh
+def in_stad_hole(pt): return STAD_HOLE is not None and len(STAD_HOLE.query(pt, predicate='within')) > 0
 # 문화재(raw/osm_heritage.json, tools/fetch_osm_heritage.py): 궁궐·종묘·성문·사찰·왕릉 구역 안 낮은 건물과 문화재로 표시된 건물은
 # 전통 건축(kind 9 — index.html 이 기단·붉은 벽·기와지붕으로 그림). 현대 건물(박물관·매표소 등, 3층 이상)은 제외
 HERIT = []
@@ -699,6 +726,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         cc = p.centroid
         if any(math.hypot(cc.x - lx, cc.y - ly) < lr for lx, ly, lr in LM_DEL): nlmskip += 1; continue
         if HB_TREE is not None and len(HB_TREE.query(cc, predicate='within')): nlmskip += 1; continue  # 한강버스 선착장 자리
+        if not nm and not (r['height'] or r['num_floors']) and a < 5000 and in_stad_hole(cc): nstadin += 1; continue  # 경기장 그라운드 안
         if a > 2000 and any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_SKIP):
             nlmskip += 1
             if any(math.hypot(cc.x - lx, cc.y - ly) < 12 for lx, ly in LM_FILL): LM_FILL_POLYS.append(p)
@@ -759,13 +787,18 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             else:
                 f0 = 2 if a < 150 else 3 if a < 300 else 4 if a < 800 else 6
                 h = (f0 + jit) * 3.3
-        c = p.centroid
-        if herit_of(p, nm, r):
+        c = p.centroid; hv_house = False
+        _ha = next((q for q in HANOK_AT if math.hypot(c.x - q[0], c.y - q[1]) < 12), None)
+        if _ha:  # 좌표로 지정한 전통 건축(데이터 높이·용도가 틀린 곳)
+            kind = 9; h = _ha[2]; nm = nm or _ha[3]; nherit += 1; HERIT_BLD.append(p); measured = True
+        elif herit_of(p, nm, r):
             # 전통 건축 높이(용마루까지): 실측이 있으면 쓰고, 없으면 면적으로(전각 18 · 큰 건물 13 · 9 · 작은 건물 6.5m), 문은 12m 이상
             kind = 9; nherit += 1; HERIT_BLD.append(p)
             if not (r['height'] and 0 < r['height'] <= 32): h = 18.0 if a >= 800 else 13.0 if a >= 300 else 9.0 if a >= 120 else 6.5
             if nm and nm.endswith('문') and a >= 150: h = max(h, 12.0)
             if r['class'] == 'roof' and not r['height']: h = 6.0
+        elif kind not in (1, 8) and h <= 10 and hanok_house(gj, c, a, nm):
+            kind = 9; h = 6.0 if a < 150 else 7.0; hv_house = True; nhv += 1  # 한옥 살림집(목구조): 낮은 기단·흰 벽·기와(화면 이름 'H')
         # 남산 정상 광장 건물은 낮다(타워는 index.html 이 따로 그림). Overture 높이만 있는 건물도(송신소 건물에 안테나 높이 60m 가 붙어 유리 빌딩처럼 솟았다 — 항공사진은 2층 건물)
         if not (gj >= 0 and gis_fl[gj] > 0) and math.hypot(c.x - NSEOUL[0], c.y - NSEOUL[1]) < 120: h = min(h, 9.0)
         if not measured and kind != 9 and len(theme_tree.query(c, predicate='within')): h = 6.0 + rnd * 5; kind = 7  # 놀이공원 안 놀이시설
@@ -779,8 +812,9 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if fh_at: h = fh_at
         tk = tkey(c.x, c.y)
         lab = ''
-        if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
+        if nm and (numeric and kind == 1 or (not numeric and (a > 900 or (kind == 9 and not hv_house and a > 60)))):  # 문화재는 작아도 이름(근정전·경회루)
             lab = nm.strip()
+        if hv_house: lab = 'H'  # 살림집 한옥은 이름표 없이(익선동 카페 이름이 다 뜨지 않게)
         # 표 기반 외벽(web/facades.json): 건물 이름 칸만 'F|key|이름'(이름표·검색은 그대로 lab). 아파트·문화재는 제외
         fk_ = fk_at if fk_at and kind not in (1, 9) else None
         if not fk_ and nm and kind not in (1, 9):
@@ -799,7 +833,8 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
             for q in hl_: tiles[tk].blds.append((h, 0, '', np.asarray(q.coords)[:-1, :2])); nhole += 1
         if apt_id[i] >= 0: apt_blds[int(apt_id[i])].append(p); apt_tw[int(apt_id[i])] += kind == 1
         nb += 1
-        if lab and not numeric:
+        if lab == 'H': pass  # 한옥마을 살림집 표시(글씨 아님)
+        elif lab and not numeric:
             tiles[tk].pts.append((10, lab, c.x, c.y, min(65535, int(h * 10))))
             if a > 2500 or kind == 9: search.append([lab, 'bldg', round(c.x), round(c.y)])
         elif lab:
@@ -824,6 +859,7 @@ if GIS_PATH.exists():
         if any(math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15 for lx, ly in LM_GIS_SKIP): continue
         if any(p.distance(_lmpt) < 5 for _lmpt in _LM_OWN): nlm_gis += 1; continue  # index.html 이 직접 만드는 랜드마크 자리(63빌딩: GIS 발자국 중심이 37m 비켜 249m 상자가 하나 더 섰다)
         if HB_TREE is not None and len(HB_TREE.query(_ct[k], predicate='within')): continue
+        if in_stad_hole(_ct[k]): continue
         ri = _art.query(p, predicate='intersects')
         if len(ri) and sum(_arl[q].intersection(p).length for q in ri) > 3: ngis_road += 1; continue
         ext = np.asarray(p.exterior.coords)[:-1, :2]
@@ -834,7 +870,9 @@ if GIS_PATH.exists():
         if h > 120 and kind != 1: kind = 8
         c = p.centroid
         if fk_at and kind != 1: nfac_at[fk_at] += 1
-        tiles[tkey(c.x, c.y)].blds.append((h, kind, f'F|{fk_at}|' if fk_at and kind != 1 else '', ext)); ngis_add += 1; nb += 1
+        hv_ = kind != 1 and hanok_house(int(j), c, p.area, None)  # 한옥 살림집(목구조)
+        if hv_: kind = 9; h = 6.0 if p.area < 150 else 7.0; nhv += 1
+        tiles[tkey(c.x, c.y)].blds.append((h, kind, 'H' if hv_ else f'F|{fk_at}|' if fk_at and kind != 1 else '', ext)); ngis_add += 1; nb += 1
         if kind == 1: APT_REC.append((tkey(c.x, c.y), len(tiles[tkey(c.x, c.y)].blds) - 1, int(_apt[k]), int(j), None))
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
@@ -866,7 +904,7 @@ if PALACES:
                 if tk[i] != tk[st] or i == len(pts) - 1: tiles[tk[st]].lines.append((3, 45, pts[st:i + 1])); st = i
             nwall += ln.length
     log('palace walls m', round(nwall), 'palaces', len(PALACES))
-log('building courtyards (holes)', nhole, 'stadium bowls', nstad)
+log('building courtyards (holes)', nhole, 'stadium bowls', nstad, 'removed inside grounds', nstadin, 'hanok village houses', nhv)
 log('building polys', nb, 'skipped underground/elevated', nskip, 'roof', nroof, 'over big roads', ncover, 'heritage areas', len(HERIT), 'traditional', nherit, 'landmark replaced', nlmskip, 'park low', npark_low, 'apt small facilities', napt_small)
 del geoms, rows, cent
 
@@ -933,7 +971,7 @@ _PS = ROOT / 'raw' / 'pitch_surface.json'; PITCH_SURF = json.loads(_PS.read_text
 SPORT_IDX = {'soccer': 1, 'futsal': 1, 'football': 1, 'american_football': 1, 'rugby': 1, 'running': 2, 'athletics': 2, 'tennis': 3,
              'basketball': 4, 'volleyball': 4, 'badminton': 4, '족구': 4, 'handball': 4, 'baseball': 5, 'softball': 5, 'horse_racing': 6}
 DEF_SURF = {0: 0, 1: 0, 2: 2, 3: 1, 4: 3, 5: 0, 6: 0}
-npitch = collections.Counter()
+npitch = collections.Counter(); _PITCH_G = []
 for g, r in zip(lu_geoms, lu_rows):
     k = LU.get((r['subtype'], r['class'])) or LU.get(r['class'])
     if r['class'] == 'playground' and g is not None and g.geom_type in ('Polygon', 'MultiPolygon'): PLAYG.append(g); k = None  # 단지 준공연도를 안 뒤 바닥(고무·모래)으로
@@ -951,6 +989,7 @@ for g, r in zip(lu_geoms, lu_rows):
             if g.geom_type == 'GeometryCollection': g = shapely.union_all([q for q in shapely.get_parts(g) if q.geom_type in ('Polygon', 'MultiPolygon')])
             nmil_forest += g0 - g.area
     if k: add_area(g, k)
+    if r['class'] in ('pitch', 'track') and g is not None: _PITCH_G.append(g)
     nm = pick_name(r['names'])
     if not nm or g is None or g.geom_type not in ('Polygon', 'MultiPolygon'): continue
     rp = g.point_on_surface(); a = g.area
@@ -964,7 +1003,16 @@ for g, r in zip(lu_geoms, lu_rows):
     if pk and dedupe_add(seen[pk], pk, nm, rp.x, rp.y, 150):
         tiles[tkey(rp.x, rp.y)].pts.append((pk, nm, rp.x, rp.y, imp))
         search.append([nm, {3: 'apt', 4: 'school', 5: 'univ', 6: 'park', 7: 'hospital'}[pk], round(rp.x), round(rp.y)])
-log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area left to forest m2', int(nmil_forest))
+# 경기장 그라운드(건물 안쪽 고리): land_use 운동장 면이 절반 넘게 덮지 않으면 항공사진 판별 표면(pitch_surface.json 'S:id:k')으로 칠한다
+# (수원kt위즈파크는 운동장 면 데이터가 없어 그라운드가 경기장 부지 맨땅색이었다). 아주 흰 것(돔 지붕)·포장은 칠하지 않음
+_ptt = STRtree(_PITCH_G) if _PITCH_G else None; nground = 0
+for bid, k_, hp in STAD_GROUNDS:
+    v = PITCH_SURF.get(f'S:{bid}:{k_}')
+    if not v or v[0] not in (0, 1, 2): continue
+    try: cov = sum(shapely.make_valid(_PITCH_G[j]).intersection(hp).area for j in _ptt.query(hp, predicate='intersects')) if _ptt is not None else 0
+    except Exception: cov = 0
+    if cov < 0.5 * hp.area: add_area(hp, 40 + v[0]); nground += 1
+log('land_use done; pitches by (sport, surface)', dict(npitch), 'military area left to forest m2', int(nmil_forest), 'stadium grounds painted', nground)
 
 # ---------------------------------------------------------------- 단지 녹지(21)·주차장(22)
 # 아파트 단지 경계에서 건물 둘레(통로)·단지 안 도로·주차장을 뺀 나머지를 잔디로 칠한다. index.html 이 여기에 나무를 촘촘히 심는다.
