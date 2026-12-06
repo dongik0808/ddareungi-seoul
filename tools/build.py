@@ -534,7 +534,7 @@ apt_blds = collections.defaultdict(list)  # 단지 번호 → 단지 안 건물 
 GIS_PATH = ROOT / 'raw' / 'gis_building.parquet'
 gis_of = np.full(len(geoms), -1, np.int64); gis_n = 0
 HANGARS = []  # 격납고 바닥(공항 여객기 놓기)
-GIS_MULTI = {}  # Overture 큰 발자국 → 안에 든 GIS 여러 동의 가중 평균 높이
+GIS_MULTI = {}; LM_GIS = set()  # Overture 큰 발자국 → 안에 든 GIS 여러 동의 가중 평균 높이
 USE_KIND = {}
 for u in ('단독주택',): USE_KIND[u] = 2
 for u in ('제1종근린생활시설', '제2종근린생활시설', '판매시설', '업무시설', '숙박시설', '위락시설', '관광휴게시설'): USE_KIND[u] = 3
@@ -627,6 +627,9 @@ for g, r in zip(_ft, _fr):
 HB_TREE = STRtree([g.buffer(6) for g, _ in HB_TERM]) if HB_TERM else None
 del _ft, _fr, _hbn
 LM_FILL = {(10611.6, -6136.8), (5715.3, -11331.0)}; LM_FILL_POLYS = []; LM_GIS_SKIP = [(10617.8, -6154.1)]
+if GIS_PATH.exists():  # index.html 이 직접 만드는 랜드마크(LM_SKIP 중 GIS 로 채우지 않는 것) 자리의 초고층 GIS: 짝지어진 옆 Overture 조각이 그 높이를 받지 않게
+    _gt = STRtree(gis_g); LM_GIS = {int(j) for lx, ly in LM_SKIP if (lx, ly) not in LM_FILL for j in _gt.query(shapely.Point(lx, ly).buffer(40), predicate='intersects') if gis_fl[j] >= 11}  # 63빌딩 GIS 는 모델 중심에서 31m; del _gt
+    log('landmark gis', len(LM_GIS))
 # 크기와 상관없이 빼는 자리(index.html 이 직접 만드는 작은 랜드마크): (x, y, 반경) — 매직아일랜드 매직캐슬·자이로드롭
 # 사진·항공사진 기준 외벽(본사·랜드마크·대학 …)은 web/facades.json 의 at(게임 좌표 무게중심 15m 안, 세 번째 값은 높이 보정)·match_building(이름)으로 찾는다
 nfac_at = collections.Counter(); TREE_XY = []  # 실측 나무 점(주차 칸에서 뺀다)
@@ -719,6 +722,7 @@ for i, (g, r) in enumerate(zip(geoms, rows)):
         if is_tower: kind = 1
         elif kind == 1: kind = 2  # small "apartments" are 빌라
         gj = gis_of[i]
+        if gj >= 0 and gj in LM_GIS: gj = -1  # 직접 만든 랜드마크의 GIS(63빌딩 저층부 4,887㎡)는 옆 부속동이 탑 높이 249m 를 받지 않게 버린다
         if gj >= 0 and gis_fl[gj] > 0:  # 국가 건물 정보의 실제 층수·용도가 있으면 그걸 쓴다
             fl = int(gis_fl[gj]); h = gis_height(gis_use[gj], fl, gis_h[gj]); measured = True; gis_n += 1
             k2 = gis_kind(gis_use[gj], fl)
@@ -807,6 +811,7 @@ if GIS_PATH.exists():
     _arl = [shapely.LineString(pts) for t in tiles.values() for cls, fl, nm, pts, z in t.roads if cls <= 10 and not (fl & 3) and len(pts) >= 2]
     _art = STRtree(_arl)
     for _lp in LM_FILL_POLYS: gis_touched[STRtree(gis_g).query(_lp, predicate='intersects')] = False  # 뺀 랜드마크 덩어리 자리는 GIS 건물로
+    _LM_OWN = [shapely.Point(lx, ly) for lx, ly in LM_SKIP if (lx, ly) not in LM_FILL]; nlm_gis = 0
     _cand = np.where(~gis_touched & (gis_fl > 0) & (shapely.area(gis_g) >= 30))[0]
     _gs = shapely.simplify(gis_g[_cand], 0.4, preserve_topology=True)
     _ct = shapely.centroid(_gs)
@@ -817,6 +822,7 @@ if GIS_PATH.exists():
     for k, (j, p) in enumerate(zip(_cand, _gs)):
         if _skip[k] or p is None or p.geom_type != 'Polygon': continue
         if any(math.hypot(_ct[k].x - lx, _ct[k].y - ly) < 15 for lx, ly in LM_GIS_SKIP): continue
+        if any(p.distance(_lmpt) < 5 for _lmpt in _LM_OWN): nlm_gis += 1; continue  # index.html 이 직접 만드는 랜드마크 자리(63빌딩: GIS 발자국 중심이 37m 비켜 249m 상자가 하나 더 섰다)
         if HB_TREE is not None and len(HB_TREE.query(_ct[k], predicate='within')): continue
         ri = _art.query(p, predicate='intersects')
         if len(ri) and sum(_arl[q].intersection(p).length for q in ri) > 3: ngis_road += 1; continue
@@ -832,7 +838,7 @@ if GIS_PATH.exists():
         if kind == 1: APT_REC.append((tkey(c.x, c.y), len(tiles[tkey(c.x, c.y)].blds) - 1, int(_apt[k]), int(j), None))
         if _apt[k] >= 0: apt_blds[int(_apt[k])].append(p); apt_tw[int(_apt[k])] += kind == 1
     del _cand, _gs, _ct, _arl, _art
-log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road)
+log('gis floors used', gis_n, 'gis-only added', ngis_add, 'skipped on roads', ngis_road, 'landmark spots', nlm_gis if GIS_PATH.exists() else 0)
 log('facade styles (at/match_building)', dict(nfac_at))
 # 궁장: 구역 테두리 0.8m 안쪽, 차 길(보도 포함 폭)·전통 건물(문루·행각) 자리는 비운다. 선 kind 3, wdm = 높이×10
 if PALACES:
