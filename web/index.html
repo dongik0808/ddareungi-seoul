@@ -101,6 +101,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 body.compact #mapbar .t2 { display: none; }
 #mapbar .fb { white-space: nowrap; pointer-events: auto; margin-left: auto; margin-right: 8px; box-shadow: var(--shadow); background: var(--ink-2); }
 #imj { width: 316px; box-sizing: border-box; max-height: max(240px, calc(100vh - 425px - var(--safe-t) - var(--safe-b))); overflow: auto; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 14px; padding: 11px 12px 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 8px; font-size: 12.5px; overscroll-behavior: contain; }
+#bstop { width: 300px; box-sizing: border-box; max-height: max(220px, calc(100vh - 440px - var(--safe-t) - var(--safe-b))); overflow: auto; background: var(--ink-2); box-shadow: var(--shadow); border-radius: 14px; padding: 10px 11px 9px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; gap: 7px; font-size: 12.5px; overscroll-behavior: contain; pointer-events: auto; }
+#bstop .bh { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; } #bstop .bn { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 18px; line-height: 1.25; }
+#bstop .bs { font-size: 11.5px; color: var(--muted); } #bstop .bl { display: grid; gap: 3px; }
+#bstop .br { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 5px 6px; border-radius: 9px; border: 0; background: rgba(16,24,32,.04); font: inherit; color: inherit; cursor: pointer; }
+#bstop .br.on { background: #e7f0ff; outline: 2px solid #2d6cdf; } #bstop .br.ride { cursor: default; }
+#bstop .bb { display: inline-block; min-width: 38px; text-align: center; font-weight: 800; font-size: 13px; padding: 2px 7px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(16,24,32,.12); }
+#bstop .bd { font-weight: 700; line-height: 1.25; } #bstop .bd small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
+#bstop .be { font-weight: 800; color: #c2255c; font-variant-numeric: tabular-nums; white-space: nowrap; } #bstop .bdot { width: 9px; height: 9px; border-radius: 50%; background: #2d6cdf; margin: 0 4px; }
+#bstop .bf { font-size: 11.5px; color: var(--muted); } #bstop .lk { border: 0; background: none; color: #1f56a6; font: inherit; font-weight: 700; padding: 0; cursor: pointer; text-decoration: underline; }
+#bstop .x { border: 0; background: none; font-size: 15px; cursor: pointer; color: var(--muted); }
+#busAct { left: 50%; transform: translateX(-50%); bottom: calc(26px + var(--safe-b)); pointer-events: auto; border: 0; border-radius: 999px; background: #2d6cdf; color: #fff; font: 800 15px var(--f-display); padding: 11px 18px; box-shadow: var(--shadow); cursor: pointer; }
+body.compact #bstop { margin-right: 50px; width: min(280px, calc(100vw - 74px)); max-height: 40vh; } body.compact.touch #busAct { bottom: calc(30px + var(--safe-b)); }
 #imj .ih { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
 #imj .in { font-family: var(--f-display); font-weight: 800; letter-spacing: -.03em; font-size: 20px; line-height: 1.2; }
 #imj .is { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
@@ -319,7 +331,9 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
   <div id="route" hidden aria-live="polite"></div>
   <div id="iso" hidden aria-live="polite"></div>
   <div id="imj" hidden aria-live="polite"></div>
+  <div id="bstop" hidden aria-live="polite"></div>
 </div>
+<button class="hud" id="busAct" hidden>버스 타기 (E)</button>
 
 <div class="hud" id="bl">
   <div id="veh" role="radiogroup" aria-label="탈것">
@@ -436,10 +450,11 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
     <div class="setrow"><div>아파트 시세<small>단지 위 실거래가 라벨과 임장 카드 (I 키)</small></div><div class="seg" data-set="price"><button data-v="1">보이기</button><button data-v="0">숨기기</button></div></div>
     <div class="setrow"><div>지도 표시 필터<small>역·학교·병원·마트 등 종류별로 끔·가까이·멀리 (P 키)</small></div><button class="btn" id="setPoi">열기</button></div>
     <div class="setrow"><div>교통량<small>차·버스·보행자·신호등. 느리면 줄이세요</small></div><div class="seg" data-set="traffic"><button data-v="0">없음</button><button data-v="1">보통</button><button data-v="2">많이</button></div></div>
+    <div class="setrow"><div>노선 버스·정류장<small>서울·경기·인천 실제 노선과 정류장. 정류장에서 E 로 타요</small></div><div class="seg" data-set="bus"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
-    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템</small></div></div>
+    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
   </div>
 </div>
 
@@ -454,7 +469,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1,
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1, bus: 1,
   // 표시 필터(P 키): 0 끔 · 1 가까이(근처에서만 이름표) · 2 멀리(멀리서도 핀). 기본은 지하철만 멀리
   poi_subway: 2, poi_school: 1, poi_hosp: 1, poi_shop: 1, poi_kinder: 1, poi_lib: 1, poi_park: 1, poi_wed: 0, poi_apt: 1, poi_bike: 1, poi_peak: 1, poi_lm: 1 }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
@@ -3021,6 +3036,7 @@ const LST = {
   landmark: { size: 16, bg: '#fff', fg: '#a51d1d', border: '#c92a2a', weight: 800, pad: 9, r: 8, icon: 'tower', depth: false },
   toll: { size: 15, bg: '#0b6a4c', fg: '#fff', border: '#ffffff', weight: 800, pad: 9, r: 4, depth: true },
   gate: { size: 14, bg: '#3c4249', fg: '#f4ead2', border: '#b89a5a', weight: 800, pad: 8, r: 3, depth: true },
+  busstop: { size: 12, bg: '#ffffff', fg: '#13324f', border: '#2d6cdf', weight: 700, pad: 7, r: 6, icon: 'bus', depth: true },
   exit: { size: 15, bg: '#f5c400', fg: '#1d2125', border: '#ffffff', weight: 800, pad: 7, r: 4, depth: true },
   fav: { size: 15, bg: '#fff6cc', fg: '#6b4a00', border: '#f5b400', weight: 800, pad: 9, r: 12, depth: false },
   pin: { depth: false },
@@ -3069,6 +3085,9 @@ const ICON = {
     g.fillRect(x - r * 0.05, y - r * 0.78, r * 0.1, r * 0.34); g.fillRect(x - r * 0.12, y - r * 0.46, r * 0.24, r * 0.2);
     g.beginPath(); g.roundRect(x - r * 0.4, y - r * 0.28, r * 0.8, r * 0.26, r * 0.1); g.fill();
     g.beginPath(); g.moveTo(x - r * 0.14, y - r * 0.04); g.lineTo(x + r * 0.14, y - r * 0.04); g.lineTo(x + r * 0.22, y + r * 0.62); g.lineTo(x - r * 0.22, y + r * 0.62); g.closePath(); g.fill(); } },
+  bus: { bg: '#2d6cdf', draw(g, x, y, r) { // 버스 앞모습
+    g.beginPath(); g.roundRect(x - r * 0.5, y - r * 0.62, r, r * 1.08, r * 0.16); g.fill(); g.fillRect(x - r * 0.42, y + r * 0.42, r * 0.2, r * 0.22); g.fillRect(x + r * 0.22, y + r * 0.42, r * 0.2, r * 0.22);
+    g.fillStyle = '#2d6cdf'; g.fillRect(x - r * 0.38, y - r * 0.42, r * 0.76, r * 0.44); g.beginPath(); g.arc(x - r * 0.26, y + r * 0.22, r * 0.08, 0, 7); g.arc(x + r * 0.26, y + r * 0.22, r * 0.08, 0, 7); g.fill(); g.fillStyle = '#fff'; } },
   M: { bg: '#1f56a6', draw(g, x, y, r) { g.font = `700 ${r * 1.36}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('M', x, y + r * 0.06); g.textAlign = 'left'; } },
   hosp: { bg: '#e03131', draw(g, x, y, r) { const a = r * 0.6, b = r * 0.2; g.fillRect(x - a, y - b, a * 2, b * 2); g.fillRect(x - b, y - a, b * 2, a * 2); } },
   school: { bg: '#e0a800', draw(g, x, y, r) { // 학사모
@@ -3157,6 +3176,10 @@ function updateLabels() {
     for (const [name, [d, a]] of best) cand.push([d / (a.cls <= 5 ? 1.8 : 1.1), { k: 'r' + name, text: name, st: 'road', x: a.x, y: a.y, z: H(a.x, a.y) + 4.5 }]);
   }
   rtLabelCands(bx, by, cand);
+  if (BUS.st === 2 && settings.bus !== 0 && veh !== 'plane' && !BUS.ride) for (const s of BUS.nearStops || []) { // 버스 정류장 이름(150m 안)
+    const d = Math.hypot(s.x - bx, s.y - by); if (d > 150) continue; busStopPlace(s);
+    cand.push([d / 0.9, s.lb || (s.lb = { k: 'bs' + s.i, text: s.name, st: 'busstop', x: s.px, y: s.py, z: s.pz + (s.kind === 1 ? 3.6 : 3.3) })]);
+  }
   cand.sort((a, b) => a[0] - b[0]);
   const want = new Map(); for (const [, L] of cand.slice(0, 34)) if (!want.has(L.k)) want.set(L.k, L);
   { const lm = settings.poi_lm ?? 1; // 랜드마크 이름: 멀리(원래 거리) · 가까이(1.2km, 높은 탑은 2.5km) · 끔. 3D 모형은 늘 보인다
@@ -3625,7 +3648,10 @@ function updateCamera(dt) {
     for (const k in M.limbs) if (k.startsWith('ua') || k.startsWith('fa')) M.limbs[k].visible = !fp;
   } else MODELS[veh].root.visible = !fp;
   let want, look;
-  if (fp) {
+  if (fp && BUS.ride) { // 버스 맨 앞자리 눈높이(바닥 0.9m + 앉은 눈 1.1m)에서 앞 유리 너머로
+    want = bpos.clone().add(new THREE.Vector3(0, 1.1, 0)).addScaledVector(fwd, 4.4);
+    const yaw = bike.h + camYaw; look = want.clone().add(new THREE.Vector3(Math.cos(yaw), -0.1 - camPitch * 0.4, -Math.sin(yaw)).multiplyScalar(10));
+  } else if (fp) {
     want = bpos.clone().add(new THREE.Vector3(0, VC.eye, 0)).addScaledVector(fwd, veh === 'bike' ? 0.05 : veh === 'car' ? 0.3 : 0.6);
     const yaw = bike.h + camYaw; look = want.clone().add(new THREE.Vector3(Math.cos(yaw), -0.12 - camPitch * 0.6 + 0.15 + (veh === 'plane' ? Math.tan(bike.pitch) : 0), -Math.sin(yaw)).multiplyScalar(10));
   } else {
@@ -3784,7 +3810,7 @@ function buildStreetLights(t, grp) {
 }
 const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp, geoSLPole, geoSLHead, geoSLGlow]);
 function buildSignals(t, grp) {
-  const sigNodes = detectSignals(t); t.heads = []; t.stops = [];
+  const sigNodes = detectSignals(t); t.heads = []; t.stops = []; t.sigN = sigNodes; // 노선 버스(BUS)도 이 신호를 지킨다
   if (!sigNodes.length) return;
   const ox = t.tx * TS, oy = t.ty * TS;
   const CW = { pos: [], col: [], idx: [] };
@@ -3960,11 +3986,11 @@ const CAR_COLS = ['#f2f2ee', '#f2f2ee', '#1d1f22', '#1d1f22', '#9ba1a6', '#c2c6c
 const BUS_COLS = ['#3d5bab', '#5bb025', '#5bb025', '#e60012'].map((h) => new THREE.Color(h)); // 간선 · 지선 · 광역
 const PED_COLS = ['#2f4a6e', '#2b2b30', '#8a3b3b', '#c9a227', '#e8e6df', '#4c6b4a', '#6b4f7a', '#b46a3c'].map((h) => new THREE.Color(h));
 const TRAF = { cars: [], peds: [], max: [0, 70, 140], maxPed: [0, 60, 120] };
-TRAF.carMesh = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, 150); TRAF.busMesh = new THREE.InstancedMesh(NPC_BUS_GEO, matNpc, 16);
+TRAF.carMesh = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, 150); TRAF.busMesh = new THREE.InstancedMesh(NPC_BUS_GEO, matNpc, 64);
 TRAF.pedBody = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.78, 3, 8).translate(0, 0.95, 0), new THREE.MeshLambertMaterial(), 128);
 TRAF.pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.67, 0), new THREE.MeshLambertMaterial({ color: 0xe0b896 }), 128);
 for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.pedBody, TRAF.pedHead]) { m.count = 0; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
-TRAF.carLamp = new THREE.InstancedMesh(NPC_CAR_LAMP, matNpcLamp, 150); TRAF.busLamp = new THREE.InstancedMesh(NPC_BUS_LAMP, matNpcLamp, 16); TRAF.beam = new THREE.InstancedMesh(NPC_BEAM, matBeam, 166);
+TRAF.carLamp = new THREE.InstancedMesh(NPC_CAR_LAMP, matNpcLamp, 150); TRAF.busLamp = new THREE.InstancedMesh(NPC_BUS_LAMP, matNpcLamp, 64); TRAF.beam = new THREE.InstancedMesh(NPC_BEAM, matBeam, 220);
 for (const m of [TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 const VCLS = { 1: 24, 2: 20, 3: 15, 4: 13, 5: 11, 6: 8, 7: 7, 8: 5, 9: 5 };
 function nearbyEdges(pred) {
@@ -3982,7 +4008,8 @@ function spawnCar(minD) {
   const es = TRAF.carEdges; if (!es || !es.length) return;
   for (let tries = 0; tries < 10; tries++) {
     const e = pickEdge(es), dir = e.ow || Math.random() < 0.5 ? 1 : -1, s = Math.random() * e.len;
-    const bus = e.busOnly || (e.cls >= 3 && e.cls <= 4 && Math.random() < 0.14);
+    const realBus = BUS.st === 2 && settings.bus !== 0; if (realBus && e.busOnly) continue; // 실제 노선 버스가 다니면 무작위 버스는 안 만든다
+    const bus = !realBus && (e.busOnly || (e.cls >= 3 && e.cls <= 4 && Math.random() < 0.14));
     const c = { e, dir, s, lane: (Math.random() * 4) | 0, v: 0, bus, len: bus ? 11 : 4.3, wid: bus ? 2.5 : 1.8 };
     c.vmax = (VCLS[e.cls] || 6) * (0.8 + Math.random() * 0.3) * (bus ? 0.8 : 1);
     const P = edgePos(e, s, dir, laneOff(e, c.lane)), d = Math.hypot(P.x - bike.x, P.y - bike.y);
@@ -4019,6 +4046,7 @@ function updateCars(dt, now) {
       if (o === c) continue; const dx = o.x - c.x, dy = o.y - c.y, a = dx * cx + dy * cy; if (a <= 0 || a > 40) continue;
       if (Math.abs(-dx * cy + dy * cx) < 2.2 && Math.cos(o.h - c.h) > 0) gap = Math.min(gap, a - (o.len + c.len) / 2);
     }
+    for (const o of BUS.agents) { const dx = o.x - c.x, dy = o.y - c.y, a = dx * cx + dy * cy; if (a > 0 && a < 40 && Math.abs(-dx * cy + dy * cx) < 2.2 && Math.cos(o.h - c.h) > 0) gap = Math.min(gap, a - (o.len + c.len) / 2); }
     if (fwdOK) { const dx = bike.x - c.x, dy = bike.y - c.y, a = dx * cx + dy * cy; if (a > 0 && a < 30 && Math.abs(-dx * cy + dy * cx) < 2.4) gap = Math.min(gap, a - c.len / 2 - 2); }
     // red light at the node we are driving into
     const node = c.dir > 0 ? c.e.b : c.e.a, rem = c.e.len - c.s;
@@ -4101,6 +4129,11 @@ function updateTraffic(dt) {
     if (matBeam.visible) TRAF.beam.setMatrixAt(nc + nb, _m4);
     if (c.bus) { TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col); } else { TRAF.carMesh.setMatrixAt(nc, _m4); TRAF.carLamp.setMatrixAt(nc, _m4); TRAF.carMesh.setColorAt(nc++, c.col); }
   }
+  for (const c of BUS.agents) { // 노선 버스
+    if (nb >= 64) break; _m4.compose(_pv.set(c.x, c.z, -c.y), _q.setFromAxisAngle(_yax, c.h), _sv);
+    if (matBeam.visible) TRAF.beam.setMatrixAt(nc + nb, _m4);
+    TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col);
+  }
   TRAF.carMesh.count = TRAF.carLamp.count = nc; TRAF.busMesh.count = TRAF.busLamp.count = nb; TRAF.beam.count = matBeam.visible ? nc + nb : 0;
   for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   let np = 0;
@@ -4114,12 +4147,404 @@ function updateTraffic(dt) {
 }
 // the player bumping into an NPC car (local OBB test)
 function npcAt(x, y, z) {
-  for (const c of TRAF.cars) {
+  for (const c of BUS.ride ? TRAF.cars : TRAF.cars.concat(BUS.agents)) {
     if (Math.abs(c.z - z) > 3) continue;
     const dx = x - c.x, dy = y - c.y, cs = Math.cos(c.h), sn = Math.sin(c.h);
     if (Math.abs(dx * cs + dy * sn) < c.len / 2 + 0.2 && Math.abs(-dx * sn + dy * cs) < c.wid / 2 + 0.2) return c;
   }
   return null;
+}
+
+// ------------------------------------------------------------------ 버스: 실제 노선·정류장 (data/bus.bin + data/bus/c_*.bin ← tools/build_bus.py)
+// 정류장(서울 열린데이터·경기 BMS·인천·국토부 위치)은 가까이(350m) 쉘터·중앙차로 섬·표지판으로 세우고, 노선마다 첫차~막차를 배차 간격으로 나눈 운행표에서
+// 지금 시각 버스 위치를 구해 근처(450m)에 나타나면 실제 차처럼 몬다(정류장 정차, 신호·앞차, 가로변/중앙 차로). 서울은 노선 기본정보의 실제 배차·첫막차,
+// 경기·인천은 파일이 없어 유형별 추정. 정류장 근처에서 E(또는 '타기')로 타고, 탄 동안 E 로 하차 벨, '다음 정류장으로'로 시간을 건너뛴다.
+const BUS_COL = { trunk: '#3d5bab', branch: '#5bb025', wide: '#e60012', circ: '#f2b70a', night: '#3d5bab', town: '#5bb025', express: '#7d3c98',
+  seat: '#dfe3e8', gg: '#dfe3e8', other: '#dfe3e8', tour: '#dfe3e8', airport: '#dfe3e8' }; // 경기 일반·좌석·공항 도색은 사진 확인 전이라 흰색
+const BUS_TNAME = { trunk: '간선', branch: '지선', wide: '광역', circ: '순환', night: '심야', town: '마을', express: '급행간선', seat: '좌석', gg: '일반', other: '기타', tour: '관광', airport: '공항' };
+const BUS_V = { trunk: 4.7, branch: 4.4, wide: 7.5, circ: 4.0, night: 6.5, town: 4.0, express: 6.0, seat: 5.5, gg: 5.0, other: 5.0, tour: 4.0, airport: 8.0 }; // 정차 포함 평균 속도 추정(m/s)
+const BUS = { st: 0, agents: [], cells: new Map(), off: store.get('busOff', 0), ride: null, near: null, want: null, stopGrp: null, stopC: null, lastT: 0, sigT: 0, sigs: [] };
+const busCol = (r) => BUS_COL[r.type] || '#dfe3e8';
+function busSec() { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000 + BUS.off; }
+function loadBus() {
+  if (BUS.st) return; BUS.st = 1;
+  fetchBin('data/bus.bin').then((buf) => {
+    const dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+    const T = { '<i4': Int32Array, '<u4': Uint32Array, '<f4': Float32Array, '<i2': Int16Array, '<u2': Uint16Array, '|u1': Uint8Array };
+    let o = 4 + hl; const A = {};
+    for (const [k, dt, n] of h.arrays) { const Ct = T[dt]; A[k] = new Ct(buf, o, n); o += n * Ct.BYTES_PER_ELEMENT; o += (4 - (o % 4)) % 4; }
+    const ns = A.sx.length; BUS.h = h; BUS.A = A; BUS.ns = ns;
+    BUS.stops = []; for (let i = 0; i < ns; i++) BUS.stops.push({ i, x: A.sx[i] / 10, y: A.sy[i] / 10, hd: A.sh[i] / 10 * Math.PI / 180, kind: A.sk[i], name: h.names[A.sn[i]], ars: h.ars[i], routes: [] });
+    BUS.routes = h.routes.map((r, ri) => {
+      const a = A.roff[ri], b = A.roff[ri + 1], stops = Array.from(A.rstop.subarray(a, b)), segs = Array.from(A.rseg.subarray(a, b - 1)), cum = new Float64Array(stops.length);
+      for (let k = 1; k < stops.length; k++) cum[k] = cum[k - 1] + A.seglen[segs[k - 1]];
+      const type = h.types[r[1]], R = { ri, name: r[0], type, reg: r[2], hw: Math.max(2, r[3]), f0: r[4], f1: r[5], real: r[6], from: h.names[r[7]], to: h.names[r[8]], id: r[9], stops, segs, cum, L: cum[cum.length - 1] };
+      R.v = BUS_V[type] || 5; if (r[10] > 20 && R.L > 3000) R.v = clamp(R.L / (r[10] * 60), 2.5, 12); // 서울: 운행시간(분)으로 평균 속도
+      return R;
+    });
+    for (const R of BUS.routes) R.stops.forEach((s, k) => BUS.stops[s].routes.push([R.ri, k]));
+    BUS.grid = new Map(); for (const s of BUS.stops) { const k = Math.floor(s.x / 250) + ',' + Math.floor(s.y / 250); let a = BUS.grid.get(k); if (!a) BUS.grid.set(k, (a = [])); a.push(s); }
+    BUS.cellSegs = new Map(); A.segcell.forEach((c, si) => { let a = BUS.cellSegs.get(c); if (!a) BUS.cellSegs.set(c, (a = [])); a.push(si); });
+    BUS.segUse = new Map(); for (const R of BUS.routes) R.segs.forEach((si, k) => { let a = BUS.segUse.get(si); if (!a) BUS.segUse.set(si, (a = [])); a.push([R.ri, k]); });
+    BUS.cellIdx = new Map(h.cells.map(([cx, cy], i) => [cx + ',' + cy, i]));
+    // 검색 항목: 노선(번호·지역마다 하나, 가장 긴 조각) · 정류장(이름+번호마다 하나)
+    const rl = new Map(); for (const R of BUS.routes) { const k = R.name + '|' + R.reg; if (!rl.has(k) || rl.get(k).L < R.L) rl.set(k, R); }
+    const sl = new Map(); for (const st of BUS.stops) { const k = st.name + '|' + st.ars; if (!sl.has(k)) sl.set(k, st); }
+    BUS.sitems = [...[...rl.values()].map((R) => { const s0 = BUS.stops[R.stops[0]]; return [R.name, 'busroute', s0.x, s0.y, R.ri, R.name + R.reg]; }),
+      ...[...sl.values()].map((st) => [st.name, 'busstop', st.x, st.y, st.ars])];
+    BUS.st = 2; searchIdx = null; console.log('bus', BUS.routes.length, 'routes', ns, 'stops');
+  }).catch((e) => { console.error(e); BUS.st = -1; });
+}
+// 경로 조각 칸(2km) — 처음 쓸 때 받는다. seg id → {x, y, z(NaN = 땅), cum}
+function busCell(ci) {
+  let c = BUS.cells.get(ci); if (c) return c.ready ? c : null;
+  c = { ready: false, segs: new Map() }; BUS.cells.set(ci, c);
+  const [cx, cy] = BUS.h.cells[ci];
+  fetchBin(`data/bus/c_${cx}_${cy}.bin`).then((buf) => {
+    const dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+    const T = { '<i4': Int32Array, '<u4': Uint32Array, '<i2': Int16Array, '<u2': Uint16Array }; let o = 4 + hl; const A = {};
+    for (const [k, dt, n] of h.arrays) { const Ct = T[dt]; A[k] = new Ct(buf, o, n); o += n * Ct.BYTES_PER_ELEMENT; o += (4 - (o % 4)) % 4; }
+    let p = 0, q = 0;
+    for (let i = 0; i < h.n; i++) {
+      const n = A.np[i], x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), cum = new Float32Array(n);
+      let X = A.xy[p] + cx * h.cell * 10, Y = A.xy[p + 1] + cy * h.cell * 10; p += 2;
+      for (let k = 0; k < n; k++) {
+        if (k) { X += A.xy[p]; Y += A.xy[p + 1]; p += 2; }
+        x[k] = X / 10; y[k] = Y / 10; const zz = A.z[q++]; z[k] = zz === -32768 ? NaN : zz / 10;
+        if (k) cum[k] = cum[k - 1] + Math.hypot(x[k] - x[k - 1], y[k] - y[k - 1]);
+      }
+      c.segs.set(A.id[i], { x, y, z, cum });
+    }
+    c.ready = true;
+  }).catch((e) => { console.error(e); BUS.cells.delete(ci); });
+  return null;
+}
+const busSeg = (si) => { const c = busCell(BUS.A.segcell[si]); return c && c.segs.get(si); };
+// 노선 R 의 거리 s 위치: [x, y, z, 방향, 정류장 순번 k]
+function busPos(R, s) {
+  const cum = R.cum; let lo = 0, hi = cum.length - 1; s = clamp(s, 0, R.L);
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+  const sg = busSeg(R.segs[Math.min(lo, R.segs.length - 1)]); if (!sg) return null;
+  const L = sg.cum[sg.cum.length - 1], sc = L / Math.max(1e-6, cum[lo + 1] - cum[lo]), d = (s - cum[lo]) * (isFinite(sc) ? sc : 1);
+  let i = 1; while (i < sg.x.length - 1 && sg.cum[i] < d) i++;
+  const f = clamp((d - sg.cum[i - 1]) / Math.max(1e-6, sg.cum[i] - sg.cum[i - 1]), 0, 1);
+  const x = sg.x[i - 1] + (sg.x[i] - sg.x[i - 1]) * f, y = sg.y[i - 1] + (sg.y[i] - sg.y[i - 1]) * f;
+  const za = sg.z[i - 1], zb = sg.z[i], z = isNaN(za) || isNaN(zb) ? NaN : za + (zb - za) * f;
+  return [x, y, z, Math.atan2(sg.y[i] - sg.y[i - 1], sg.x[i] - sg.x[i - 1]), lo];
+}
+// 운행표: 첫차부터 배차 간격마다 출발, 평균 속도로 노선 끝까지. t 초에 달리는 차들 [출발 번호 j, 거리 s]
+function busTrips(R, t) {
+  const out = [], hw = R.hw * 60, dur = R.L / R.v; let f0 = R.f0 * 60, f1 = R.f1 * 60; if (f1 < f0) f1 += 86400;
+  for (const day of [0, -86400]) {
+    const tt = t - day, j0 = Math.max(0, Math.ceil((tt - dur - f0) / hw)), j1 = Math.floor((Math.min(tt, f1) - f0) / hw);
+    for (let j = j0; j <= j1; j++) { const e = tt - (f0 + j * hw); if (e >= 0 && e <= dur) out.push([j + (day ? 100000 : 0), e * R.v]); }
+  }
+  return out;
+}
+// 정류장 k 에 다음 차가 올 때까지 초(없으면 -1). 근처에서 달리는 실제 차가 있으면 그 차 기준
+function busEta(R, k, t) {
+  const sk = R.cum[k]; let best = -1;
+  for (const a of BUS.agents) if (a.R === R && a.s <= sk + 1) { const e = a.dwell > 0 && Math.abs(a.s - sk) < 15 ? 0 : (sk - a.s) / Math.max(4, R.v * 1.4); if (best < 0 || e < best) best = e; }
+  if (best >= 0) return best;
+  const hw = R.hw * 60, dur = R.L / R.v, arr = sk / R.v; let f0 = R.f0 * 60, f1 = R.f1 * 60; if (f1 < f0) f1 += 86400;
+  for (const day of [-86400, 0, 86400]) { // 어제 시작한 운행(심야·막차 뒤)·오늘·내일 중 이 정류장에 가장 먼저 닿는 차
+    const tt = t - day, j = Math.max(0, Math.ceil((tt - arr - f0) / hw)), dep = f0 + j * hw;
+    if (dep <= f1) { const e = dep + arr - tt; if (e >= 0 && (best < 0 || e < best)) best = e; }
+  }
+  return best;
+}
+// 정류장 근처 신호 교차로(교통 그래프 노드) — 1초마다 모은다
+function busSignals() {
+  const cx = Math.floor(bike.x / TS), cy = Math.floor(bike.y / TS), out = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const t = tiles.get((cx + dx) + '_' + (cy + dy)); if (t && t.state === 'ready' && t.sigN) for (const n of t.sigN) out.push(n); }
+  BUS.sigs = out;
+}
+function busSpawn(t) {
+  const lvl = settings.traffic | 0, cap = settings.bus === 0 ? 0 : [0, 22, 40][lvl] * (matchMedia('(pointer:coarse)').matches ? 0.6 : 1);
+  if (BUS.agents.length >= cap) return;
+  const cs = BUS.h.cell, pcx = Math.floor(bike.x / cs), pcy = Math.floor(bike.y / cs), RS = 430, seen = new Set(), have = new Set(BUS.agents.map((a) => a.key));
+  const rset = new Set();
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    const ci = BUS.cellIdx.get((pcx + dx) + ',' + (pcy + dy)); if (ci === undefined) continue;
+    busCell(ci); for (const si of BUS.cellSegs.get(ci) || []) for (const [ri] of BUS.segUse.get(si) || []) rset.add(ri);
+  }
+  const cand = [];
+  for (const ri of rset) {
+    const R = BUS.routes[ri];
+    for (const [j, s] of busTrips(R, t)) {
+      const key = ri + ':' + j; if (have.has(key) || seen.has(key)) continue; seen.add(key);
+      const P = busPos(R, s); if (!P) continue;
+      const d = Math.hypot(P[0] - bike.x, P[1] - bike.y); if (d > RS || (d < 60 && BUS.lastT > 0)) continue;
+      cand.push([d, R, j, s, P, key]);
+    }
+  }
+  cand.sort((a, b) => a[0] - b[0]);
+  for (const [, R, j, s, P, key] of cand) {
+    if (BUS.agents.length >= cap) break;
+    if (BUS.agents.some((o) => Math.hypot(o.x - P[0], o.y - P[1]) < 14) || TRAF.cars.some((o) => Math.hypot(o.x - P[0], o.y - P[1]) < 10)) continue;
+    const a = { R, j, key, s, v: 6, x: P[0], y: P[1], z: isNaN(P[2]) ? H(P[0], P[1]) + 0.25 : P[2] + 0.05, h: P[3], off: 0, offT: 0, hw: 4, dwell: 0, nextK: P[4] + 1, len: 11, wid: 2.5, col: new THREE.Color(busCol(R)), bus: true, rb: true, sign: busSign(R) };
+    BUS.agents.push(a);
+  }
+}
+// 행선판(LED): 앞 위·오른쪽 옆에 노선 번호. 노선별 캔버스 텍스처를 나눠 쓴다
+const busSignTex = new Map(), busSignGeoF = new THREE.PlaneGeometry(2.1, 0.42), busSignGeoS = new THREE.PlaneGeometry(1.6, 0.36);
+function busSign(R) {
+  let tx = busSignTex.get(R.name);
+  if (!tx) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 52; const g = c.getContext('2d');
+    g.fillStyle = '#111'; g.fillRect(0, 0, 256, 52); g.fillStyle = '#ffb21e'; g.font = `800 40px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = g.measureText(R.name).width; g.save(); g.translate(128, 28); if (w > 240) g.scale(240 / w, 1); g.fillText(R.name, 0, 0); g.restore();
+    tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; busSignTex.set(R.name, tx);
+  }
+  const m = new THREE.MeshBasicMaterial({ map: tx }), g = new THREE.Group();
+  const f = new THREE.Mesh(busSignGeoF, m); f.position.set(5.52, 2.55, 0); f.rotation.y = Math.PI / 2; g.add(f);
+  const s = new THREE.Mesh(busSignGeoS, m); s.position.set(3.4, 2.45, 1.27); g.add(s);
+  const b = new THREE.Mesh(busSignGeoS, m); b.position.set(-5.52, 2.5, 0); b.rotation.y = -Math.PI / 2; g.add(b);
+  scene.add(g); return g;
+}
+function busDrop(a) { scene.remove(a.sign); a.sign.children[0].material.dispose(); a.dead = true; }
+const _bp = [0, 0, 0, 0, 0];
+function busStep(a, dt, now) {
+  const R = a.R, ride = BUS.ride && BUS.ride.a === a;
+  // 앞 정류장
+  while (a.nextK < R.stops.length && R.cum[a.nextK] < a.s - 0.5) a.nextK++;
+  const stopS = a.nextK < R.stops.length ? R.cum[a.nextK] : R.L, toStop = stopS - a.s;
+  // 도로 폭·등급(1/6초마다)
+  if ((frame + a.j) % 10 === 0) { const ra = roadAt(a.x, a.y, 4, a.z); if (ra && ra.d < 3) { a.hw = ra.s.hw; a.cls = ra.s.r.cls; a.ow = !!(ra.s.r.fl & 4); } }
+  let gap = 80;
+  for (const o of TRAF.cars) gap = Math.min(gap, busGap(a, o));
+  for (const o of BUS.agents) if (o !== a) gap = Math.min(gap, busGap(a, o));
+  if (!ride && veh !== 'plane') { const dx = bike.x - a.x, dy = bike.y - a.y, c = Math.cos(a.h), s = Math.sin(a.h), f = dx * c + dy * s; if (f > 0 && f < 30 && Math.abs(-dx * s + dy * c) < 2.4) gap = Math.min(gap, f - a.len / 2 - 2); }
+  // 적신호
+  for (const n of BUS.sigs) {
+    const dx = n.x - a.x, dy = n.y - a.y, c = Math.cos(a.h), s = Math.sin(a.h), f = dx * c + dy * s; if (f < 2 || f > 70 || Math.abs(-dx * s + dy * c) > (a.hw || 4) + 6) continue;
+    const grp = Math.abs(Math.cos(a.h - n.sig.axis)) > 0.7071 ? 0 : 1, st = sigState(n.sig, grp, now), d = f - n.sig.stop - a.len / 2;
+    if (st === 2 || (st === 1 && d > a.v * 1.2)) if (d > -1.5) gap = Math.min(gap, d);
+  }
+  // 정차: 마지막 정류장(종점)과 하차 벨·탈 사람이 있는 곳 + 그 밖엔 정류장마다(서울 버스는 대부분 서고 간다)
+  if (a.dwell > 0) { a.dwell -= dt; a.v = 0; if (a.dwell <= 0) { a.dwell = 0; a.nextK++; } }
+  else {
+    const vmax = Math.min(a.cls ? (VCLS[a.cls] || 8) * 0.85 : 11, a.R.type === 'wide' || a.R.type === 'airport' ? 22 : 15);
+    let vt = Math.min(vmax, Math.sqrt(Math.max(0, 2 * 2.2 * (gap - 2))));
+    if (a.nextK < R.stops.length) vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 1.3 * toStop)) + 0.3);
+    a.v += clamp(vt - a.v, -4 * dt, 1.3 * dt); if (a.v < 0) a.v = 0;
+    a.s += a.v * dt;
+    if (a.nextK < R.stops.length && a.s >= stopS - 0.3) {
+      a.s = stopS; a.v = 0;
+      const last = a.nextK >= R.stops.length - 1;
+      a.dwell = last ? 40 : 14 + ((a.j * 7 + a.nextK * 13) % 12);
+      if (ride) busRideStop(a);
+      if (last && !ride) { a.dead = true; return; }
+    }
+  }
+  if (a.s >= R.L - 0.1 && !a.dwell) { if (ride) busAlight(a); a.dead = true; return; }
+  const P = busPos(R, a.s); if (!P) { a.v = 0; return; }
+  // 차로: 가로변 정류장은 맨 오른쪽, 중앙차로 정류장 구간은 가운데 차로
+  const ns = a.nextK < R.stops.length ? BUS.stops[R.stops[a.nextK]] : null, central = ns && ns.kind === 1 && toStop < 400;
+  const hw = a.hw || 4; let off = central ? (a.ow ? -(hw - 1.7) : 1.8) : Math.max(1.6, hw - 1.6);
+  if (hw < 3.2 && !a.ow) off = Math.max(1.2, hw * 0.5);
+  a.off += clamp(off - a.off, -1.1 * dt, 1.1 * dt);
+  const x = P[0] + Math.sin(P[3]) * a.off, y = P[1] - Math.cos(P[3]) * a.off;
+  const z = isNaN(P[2]) ? H(x, y) + (RLIFT[a.cls] || 0.3) : P[2] + 0.05;
+  let dh = P[3] - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); a.h += dh * Math.min(1, dt * 6);
+  a.x = x; a.y = y; a.z += (z - a.z) * Math.min(1, dt * 10);
+  if (!ride && Math.hypot(a.x - bike.x, a.y - bike.y) > 520) a.dead = true;
+}
+function busGap(a, o) {
+  const c = Math.cos(a.h), s = Math.sin(a.h), dx = o.x - a.x, dy = o.y - a.y, f = dx * c + dy * s;
+  if (f <= 0 || f > 45 || Math.abs(-dx * s + dy * c) > 2.3 || Math.cos(o.h - a.h) < 0.3) return 80;
+  return f - (o.len + a.len) / 2;
+}
+function updateBus(dt) {
+  if (settings.bus === 0) { if (BUS.agents.length) { for (const a of BUS.agents) busDrop(a); BUS.agents = []; } return; }
+  if (!BUS.st && started && DEM) loadBus();
+  if (BUS.st !== 2) return;
+  const t = busSec(), now = performance.now();
+  if (now - BUS.sigT > 1000) { BUS.sigT = now; busSignals(); }
+  if (now - BUS.lastT > 700) { busSpawn(t); BUS.lastT = now; }
+  if (!openOv) for (const a of BUS.agents) busStep(a, dt * (BUS.ride ? 1 : 1), now);
+  for (const a of BUS.agents) if (a.dead) busDrop(a);
+  BUS.agents = BUS.agents.filter((a) => !a.dead);
+  for (const a of BUS.agents) { a.sign.position.set(a.x, a.z, -a.y); a.sign.rotation.y = a.h; }
+  if (frame % 6 === 0) { busStopsNear(); busPanel(t); }
+  if (BUS.ride) busRideFollow();
+}
+// ---- 정류장 모형: 가까운 정류장(350m)을 묶어 한 덩어리로. 서울 표준 쉘터(지붕·뒤 유리·의자·안내 단말) / 중앙차로 섬(긴 지붕) / 표지판 기둥(마을·작은 정류장)
+const matStop = new THREE.MeshLambertMaterial({ vertexColors: true }), matStopGlass = new THREE.MeshLambertMaterial({ color: 0xbfd6e2, transparent: true, opacity: 0.35, depthWrite: false });
+function busStopsNear() {
+  const cx = Math.floor(bike.x / 120), cy = Math.floor(bike.y / 120), key = cx + ',' + cy;
+  if (BUS.stopKey === key) return; BUS.stopKey = key;
+  if (BUS.stopGrp) { scene.remove(BUS.stopGrp); BUS.stopGrp.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+  const G = { pos: [], nor: [], col: [], idx: [] }, GL = { pos: [], nor: [], col: [], idx: [] }, near = busStopsIn(bike.x, bike.y, 350);
+  const STEEL = [0.55, 0.58, 0.6], ROOF = [0.32, 0.36, 0.4], BENCH = [0.62, 0.5, 0.38], BLUE = [0.12, 0.36, 0.72], WH = [0.95, 0.95, 0.93], CURB = [0.72, 0.72, 0.7], BIT = [0.08, 0.09, 0.1];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), yax = new THREE.Vector3(0, 1, 0);
+  const box = (T, lx, ly, lz, sx, sy, sz, col, s) => { // s: 정류장(위치·방향), 로컬 x = 차 진행 방향, z = 오른쪽(길 반대편)
+    const tmp = { pos: [], nor: [], col: [], idx: [] }; boxInto(tmp, sx, sy, sz, 0, 0, 0, col);
+    m.compose(v.set(s.px, s.pz, -s.py), q.setFromAxisAngle(yax, s.hd), sc.set(1, 1, 1)); const m2 = new THREE.Matrix4().makeTranslation(lx, ly, lz); m.multiply(m2);
+    const b = T.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(m);
+    for (let i = 0; i < tmp.pos.length; i += 3) { v.set(tmp.pos[i], tmp.pos[i + 1], tmp.pos[i + 2]).applyMatrix4(m); T.pos.push(v.x, v.y, v.z); v.set(tmp.nor[i], tmp.nor[i + 1], tmp.nor[i + 2]).applyMatrix3(nm).normalize(); T.nor.push(v.x, v.y, v.z); }
+    T.col.push(...tmp.col); for (const k of tmp.idx) T.idx.push(b + k);
+  };
+  for (const s of near) {
+    busStopPlace(s);
+    const nr = s.routes.length;
+    if (s.kind === 1) { // 중앙차로 섬 정류장: 보도 높이 섬(28×3.2m) + 기둥 지붕 + 뒤쪽 유리 난간
+      box(G, 0, 0.09, 0, 28, 0.18, 3.2, CURB, s);
+      for (const u of [-12, -6, 0, 6, 12]) box(G, u, 1.55, 0.9, 0.16, 2.9, 0.16, STEEL, s);
+      box(G, 0, 3.05, 0.2, 26, 0.14, 3.4, ROOF, s); box(GL, 0, 1.0, 1.5, 26, 1.0, 0.06, WH, s);
+      box(G, 4, 2.6, -0.4, 1.6, 0.5, 0.12, BIT, s);
+    } else if (s.kind === 3 || nr < 2) { // 표지판 기둥
+      box(G, 0, 1.3, 0.6, 0.09, 2.6, 0.09, STEEL, s); box(G, 0, 2.45, 0.6, 0.7, 0.5, 0.05, BLUE, s); box(G, 0, 2.05, 0.6, 0.55, 0.32, 0.05, WH, s);
+    } else { // 서울형 쉘터 약 7×1.6m
+      box(G, 0, 2.62, 0.55, 7.2, 0.16, 1.8, ROOF, s);
+      for (const u of [-3.4, 3.4]) { box(G, u, 1.3, 1.25, 0.12, 2.6, 0.12, STEEL, s); box(GL, u, 1.35, 0.6, 0.05, 2.1, 1.2, WH, s); }
+      box(GL, 0, 1.4, 1.27, 6.8, 2.2, 0.05, WH, s); box(G, -0.6, 0.45, 0.95, 3.4, 0.08, 0.45, BENCH, s);
+      box(G, 2.3, 2.3, 0.05, 1.5, 0.42, 0.14, BIT, s); box(G, 0, 2.86, 0.55, 3.0, 0.32, 0.08, BLUE, s);
+    }
+  }
+  const grp = new THREE.Group();
+  if (G.idx.length) { const me = new THREE.Mesh(geoFrom(G), matStop); me.castShadow = me.receiveShadow = true; grp.add(me); }
+  if (GL.idx.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(GL.pos, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(GL.nor, 3)); g2.setIndex(GL.idx); grp.add(new THREE.Mesh(g2, matStopGlass)); }
+  scene.add(grp); BUS.stopGrp = grp; BUS.nearStops = near;
+}
+function busStopsIn(x, y, r) {
+  const out = [], c0 = Math.floor((x - r) / 250), c1 = Math.floor((x + r) / 250), d0 = Math.floor((y - r) / 250), d1 = Math.floor((y + r) / 250);
+  for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) for (const s of BUS.grid.get(i + ',' + j) || []) if (Math.hypot(s.x - x, s.y - y) < r) out.push(s);
+  return out;
+}
+// 정류장 모형 자리: 데이터 위치가 차도 안이면 길 오른쪽 보도로 민다(중앙차로는 그대로). 방향은 차 진행 방향
+function busStopPlace(s) {
+  if (s.px !== undefined) return;
+  let x = s.x, y = s.y; const ra = roadAt(x, y, 30);
+  if (s.kind !== 1 && ra && ra.s.r.cls <= 9 && ra.d < 1.2) {
+    const nx = Math.sin(s.hd), ny = -Math.cos(s.hd); // 진행 방향 오른쪽
+    const side = (x - ra.px) * nx + (y - ra.py) * ny >= 0 ? 1 : 1, push = ra.s.hw + 1.6;
+    x = ra.px + nx * push * side; y = ra.py + ny * push * side;
+  }
+  s.px = x; s.py = y; s.pz = H(x, y) + (s.kind === 1 ? 0.3 : 0.12);
+}
+// ---- 정류장 카드·타기
+function busNearStop() {
+  if (BUS.st !== 2 || BUS.ride || veh === 'plane' || veh === 'boat') return null;
+  let best = null, bd = 22;
+  for (const s of BUS.nearStops || []) { busStopPlace(s); const d = Math.hypot(s.px - bike.x, s.py - bike.y); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function busToward(R, k, nm) { // '○○ 방향': 다음 정류장 중 이름이 다른 첫 곳
+  for (let j = k + 1; j < R.stops.length; j++) { const st = BUS.stops[R.stops[j]]; if (st.name !== nm) return st; }
+  return BUS.stops[R.stops[R.stops.length - 1]];
+}
+const fmtEta = (e) => e < 0 ? '운행 끝' : e < 45 ? '곧 도착' : e < 3600 ? Math.round(e / 60) + '분' : Math.floor(e / 3600) + '시간 ' + Math.round(e % 3600 / 60) + '분';
+function busPanel(t) {
+  const el = $('bstop'); if (!el) return;
+  if (BUS.ride) { busRidePanel(); return; }
+  const s = busNearStop(); BUS.near = s; if (!s) BUS.hideStop = null;
+  $('busAct').hidden = !s; if (s) $('busAct').textContent = (busBoardable(s) ? '버스 타기' : '정류장') + (TOUCH ? '' : ' (E)');
+  if (!s || s === BUS.hideStop) { el.hidden = true; return; }
+  el.hidden = false;
+  const rows = s.routes.map(([ri, k]) => { const R = BUS.routes[ri]; return [busEta(R, k, t), R, k]; }).filter(([, R, k]) => k < R.stops.length - 1);
+  const uniq = new Map(); for (const r of rows) { const k = r[1].name + r[1].reg; if (!uniq.has(k) || (uniq.get(k)[0] < 0 || (r[0] >= 0 && r[0] < uniq.get(k)[0]))) uniq.set(k, r); }
+  const list = [...uniq.values()].sort((a, b) => (a[0] < 0) - (b[0] < 0) || a[0] - b[0]);
+  const kindN = ['', '중앙차로', '가로변 버스차로', '마을버스', '선착장'][s.kind] || '';
+  let h = `<div class="bh"><div><div class="bn">${esc(s.name)}</div><div class="bs">${s.ars ? '정류장 번호 ' + esc(s.ars) : ''}${kindN ? ' · ' + kindN : ''} · ${list.length}개 노선</div></div><button class="x" id="bsX" aria-label="닫기">✕</button></div><div class="bl">`;
+  for (const [e, R, k] of list.slice(0, 14)) {
+    const nx = busToward(R, k, s.name), wait = BUS.want && BUS.want.R === R;
+    h += `<button class="br${wait ? ' on' : ''}" data-ri="${R.ri}" data-k="${k}"><span class="bb" style="background:${busCol(R)};color:${busCol(R) === '#dfe3e8' ? '#1d2125' : '#fff'}">${esc(R.name)}</span><span class="bd">${esc(nx ? nx.name : '')} 방향<small>${BUS_TNAME[R.type] || ''}${R.real ? '' : ' · 배차 추정'}</small></span><span class="be">${fmtEta(e)}</span></button>`;
+  }
+  h += `</div><div class="bf">${BUS.want ? `<b>${esc(BUS.want.R.name)}</b> 기다리는 중 · <button class="lk" id="bsSkip">올 때까지 시간 건너뛰기</button>` : '노선을 누르면 그 버스를 기다려 탑니다'}</div>`;
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+function busBoardable(s) { return BUS.agents.find((a) => a.dwell > 1 && Math.hypot(a.x - s.px, a.y - s.py) < 28 && a.nextK < a.R.stops.length && BUS.stops[a.R.stops[a.nextK]] === s && (!BUS.want || BUS.want.R === a.R)); }
+function busUse() { // E 키 / '타기' 버튼
+  if (BUS.ride) { BUS.ride.bell = !BUS.ride.bell; toast(BUS.ride.bell ? '하차 벨을 눌렀어요' : '하차 벨을 취소했어요', BUS.ride.bell ? '다음 정류장에서 내려요' : ''); busRidePanel(true); return; }
+  const s = BUS.near || busNearStop(); if (s && s === BUS.hideStop) { BUS.hideStop = null; return; } if (!s) { toast('근처에 버스 정류장이 없어요', '정류장 20m 안에서 탈 수 있어요'); return; }
+  const a = busBoardable(s); if (a) busBoard(a, s); else toast(s.name, '정차한 버스가 없어요 · 카드에서 노선을 고르면 그 버스를 기다려요');
+}
+function busBoard(a, s) {
+  if (AUTO.on) stopAuto();
+  BUS.ride = { a, from: s, t0: busSec(), bell: false, prevVeh: veh, prevCam: camDist }; BUS.want = null;
+  a.dwell = Math.max(a.dwell, 4); camDist = 15; snapCam = true; bike.v = 0;
+  toast(`${a.R.name}번 탔어요`, `${BUS_TNAME[a.R.type] || ''} · ${a.R.to ? a.R.to + ' 방향' : ''} · E 하차 벨`);
+  $('busAct').hidden = false; $('busAct').textContent = '하차 벨 (E)';
+}
+function busRideStop(a) { // 탄 버스가 정류장에 섰다
+  const R = a.R, s = BUS.stops[R.stops[a.nextK]];
+  if (BUS.ride.bell || a.nextK >= R.stops.length - 1) busAlight(a, s);
+}
+function busAlight(a, s) {
+  const r = BUS.ride; if (!r) return; s = s || BUS.stops[a.R.stops[Math.min(a.nextK, a.R.stops.length - 1)]];
+  busStopPlace(s); BUS.ride = null; camDist = r.prevCam; MODELS[veh].root.visible = true;
+  const c = Math.cos(s.hd), sn = Math.sin(s.hd); teleportSoft(s.px - c * 3, s.py - sn * 3, s.hd);
+  const m = Math.round((busSec() - r.t0) / 60);
+  toast(`${s.name}에서 내렸어요`, `${a.R.name}번 · 약 ${m}분 탑승${a.nextK >= a.R.stops.length - 1 ? ' · 종점' : ''}`);
+}
+function teleportSoft(x, y, h) { bike.x = x; bike.y = y; bike.h = bike.vh = h; bike.v = 0; bike.z = H(x, y); snapCam = true; }
+function busRideFollow() {
+  const a = BUS.ride.a; if (a.dead) { BUS.ride = null; MODELS[veh].root.visible = true; camDist = VEH[veh].cam; return; }
+  bike.x = a.x; bike.y = a.y; bike.z = a.z + 0.9; bike.h = bike.vh = a.h; bike.v = a.v; bike.onDeck = false;
+}
+function busRidePanel(force) {
+  const el = $('bstop'), r = BUS.ride; if (!r) return; const a = r.a, R = a.R; el.hidden = false;
+  let h = `<div class="bh"><div><div class="bn"><span class="bb" style="background:${busCol(R)};color:${busCol(R) === '#dfe3e8' ? '#1d2125' : '#fff'}">${esc(R.name)}</span> 타는 중</div><div class="bs">${esc(R.from || '')} ↔ ${esc(R.to || '')} · ${BUS_TNAME[R.type] || ''}${R.real ? '' : ' · 배차 추정'}</div></div></div><div class="bl">`;
+  for (let k = a.nextK; k < Math.min(R.stops.length, a.nextK + 6); k++) {
+    const s = BUS.stops[R.stops[k]], d = R.cum[k] - a.s;
+    h += `<div class="br ride${k === a.nextK ? ' on' : ''}"><span class="bdot"></span><span class="bd">${esc(s.name)}<small>${s.ars || ''}</small></span><span class="be">${d < 30 ? (a.dwell > 0 ? '정차 중' : '도착') : d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km'}</span></div>`;
+  }
+  h += `</div><div class="bf"><button class="lk" id="bsBell">${r.bell ? '하차 벨 취소' : '하차 벨 (E)'}</button> · <button class="lk" id="bsNext">다음 정류장으로 건너뛰기</button></div>`;
+  if (force || el._h !== h) { el._h = h; el.innerHTML = h; }
+  $('busAct').hidden = false; $('busAct').textContent = (r.bell ? '하차 벨 취소' : '하차 벨') + (TOUCH ? '' : ' (E)');
+}
+function busSkipNext() { // 탄 버스를 다음 정류장까지 바로 보내고 그만큼 시계를 앞당긴다
+  const r = BUS.ride; if (!r) return; const a = r.a, R = a.R; let k = a.nextK;
+  if (a.dwell > 0 || (k < R.stops.length && R.cum[k] - a.s < 5)) k++; // 지금 선 정류장이면 그다음
+  if (k >= R.stops.length) return;
+  const d = R.cum[k] - a.s; if (d > 1) { BUS.off += d / R.v; store.set('busOff', BUS.off); }
+  a.nextK = k; a.s = R.cum[k] - 0.2; a.v = 0; a.dwell = 0; const P = busPos(R, a.s); if (P) { a.x = P[0]; a.y = P[1]; a.h = P[3]; }
+  for (const o of BUS.agents) if (o !== a) o.dead = true; snapCam = true;
+}
+function busSkipWait() { // 기다리는 노선이 정류장 1분 전까지 오게 시계를 앞당긴다
+  const w = BUS.want, s = BUS.near; if (!w || !s) return;
+  const e = busEta(w.R, w.k, busSec()); if (e < 0) { toast('오늘 운행이 끝났어요'); return; }
+  if (e > 60) { BUS.off += e - 50; store.set('busOff', BUS.off); for (const o of BUS.agents) o.dead = true; BUS.lastT = 0; }
+  toast(`${w.R.name}번이 곧 와요`, BUS.off ? `게임 버스 시계 +${Math.round(BUS.off / 60)}분 (실제 시각과 다름)` : '');
+}
+const BUS_REG = { S: '서울', G: '경기', I: '인천' };
+function busRouteSub(R) { return `${BUS_REG[R.reg] || ''} ${BUS_TNAME[R.type] || ''} · ${R.from || ''}${R.to ? ' ↔ ' + R.to : ''}`; }
+// 노선 검색 결과: 지금 위치에서 가장 가까운 그 노선 정류장으로 가서 그 버스를 기다린다(같은 번호·지역의 모든 조각)
+function busGoRoute(R0) {
+  let best = null, bd = 1e18;
+  for (const R of BUS.routes) if (R.name === R0.name && R.reg === R0.reg) R.stops.forEach((si, k) => { if (k >= R.stops.length - 1) return; const st = BUS.stops[si], d = Math.hypot(st.x - bike.x, st.y - bike.y); if (d < bd) { bd = d; best = [R, k, st]; } });
+  if (!best) return; const [R, k, st] = best;
+  if (veh === 'plane' || veh === 'boat') setVehicle('bike', true);
+  teleport(st.x, st.y); BUS.stopKey = null; BUS.want = { R, k }; BUS.hideStop = null;
+  toast(`${R.name}번 · ${st.name}`, `${busRouteSub(R)} · 정류장에 서면 자동으로 타요`);
+}
+// 미니맵: 근처 정류장 점, 타는 중이면 남은 노선
+function drawBusMini(g, px, Rr) {
+  const lim = Rr / px * 1.5;
+  if (BUS.ride) {
+    const a = BUS.ride.a, R = a.R; g.save(); g.lineCap = g.lineJoin = 'round';
+    for (const pass of [0, 1]) {
+      g.strokeStyle = pass ? busCol(R) : '#ffffff'; g.lineWidth = (pass ? 5 : 8) / px; g.beginPath();
+      for (let k = Math.max(0, a.nextK - 1); k < R.segs.length; k++) {
+        const sg = busSeg(R.segs[k]); if (!sg) continue;
+        if (Math.abs(sg.x[0] - bike.x) > lim * 2 && Math.abs(sg.y[0] - bike.y) > lim * 2) break;
+        g.moveTo(sg.x[0] - bike.x, -(sg.y[0] - bike.y)); for (let i = 1; i < sg.x.length; i++) g.lineTo(sg.x[i] - bike.x, -(sg.y[i] - bike.y));
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+  if (miniMpp > 4 && !BUS.ride) return;
+  for (const st of BUS.nearStops || []) {
+    const dx = st.x - bike.x, dy = st.y - bike.y; if (Math.abs(dx) > lim || Math.abs(dy) > lim) continue;
+    g.fillStyle = st.kind === 1 ? '#c2255c' : '#2d6cdf'; g.strokeStyle = '#fff'; g.lineWidth = 1.2 / px;
+    g.beginPath(); g.arc(dx, -dy, 3 / px, 0, 7); g.fill(); g.stroke();
+  }
+}
+function busAutoBoard() { // 기다리던 노선이 정류장에 서면 탄다
+  const w = BUS.want; if (!w || BUS.ride) return; const s = BUS.near; if (!s) { BUS.want = null; return; }
+  const a = busBoardable(s); if (a && a.R === w.R) busBoard(a, s);
 }
 
 // ------------------------------------------------------------------ bridges (named footprints from data/bridges.bin)
@@ -4246,6 +4671,7 @@ function drawMini() {
   }
   if (ISO.on && ISO.cv) { mctx.globalAlpha = 0.34; mctx.drawImage(ISO.cv, ISO.x0 - bike.x, -(ISO.y1 - bike.y), ISO.w, ISO.h); mctx.globalAlpha = 1; }
   if (settings.rail) drawRail(mctx, (x) => x - bike.x, (y) => -(y - bike.y), 4.5 / px, R / px * 1.5, null, bike.x, bike.y);
+  if (BUS.st === 2 && settings.bus !== 0) drawBusMini(mctx, px, R);
   const RP = AUTO.on ? AUTO.P : NAV.routes && NAV.routes[NAV.mode];
   if (RP) { drawRouteOn(mctx, RP, (x) => x - bike.x, (y) => -(y - bike.y), 5 / px); mctx.fillStyle = '#e25546'; mctx.beginPath(); mctx.arc(NAV.dest.x - bike.x, -(NAV.dest.y - bike.y), 6 / px, 0, 7); mctx.fill(); }
   for (const t of tiles.values()) {
@@ -4981,26 +5407,27 @@ function stepAuto(dt) {
 }
 
 // ------------------------------------------------------------------ search
-const KIND = {
+const KIND = { busroute: ['버스 노선', '#2d6cdf', '버'], busstop: ['버스 정류장', '#2d6cdf', '정'],
   landmark: ['랜드마크', '#c92a2a', '탑'], subway: ['지하철역', '#1f56a6', 'M'], exit: ['지하철 출구', '#d9a400', '출'], dong: ['동네', '#0b6a4c', '동'], apt: ['아파트·주거단지', '#7a5c2e', '단'], road: ['도로', '#1f56a6', '길'],
   school: ['학교', '#a77d00', '학'], univ: ['대학교', '#a77d00', '대'], park: ['공원', '#2c7a45', '공'], bike: ['따릉이 대여소', '#1aa35a', '따'],
   hospital: ['병원', '#b3261e', '병'], peak: ['산', '#6b5136', '산'], bldg: ['건물', '#4f5a62', '건'],
   mart: ['대형마트', '#d9480f', '마'], dept: ['백화점·아울렛', '#5f3dc4', '백'], kinder: ['유치원·어린이집', '#e8590c', '유'], library: ['도서관', '#5c7cfa', '도'], wedding: ['웨딩홀·컨벤션', '#e64980', '웨'],
 };
-const KORD = { landmark: 0, subway: 0, exit: 0.6, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, wedding: 11.5, bike: 12, peak: 13, bldg: 14 };
+const KORD = { busroute: 0.3, busstop: 12.5, landmark: 0, subway: 0, exit: 0.6, dong: 1, apt: 2, road: 3, school: 4, univ: 5, park: 6, mart: 7, dept: 8, hospital: 9, kinder: 10, library: 11, wedding: 11.5, bike: 12, peak: 13, bldg: 14 };
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
 let searchIdx = null, selIdx = 0, lastRes = [];
 function runSearch(q) {
-  if (!searchIdx) searchIdx = SEARCH.map((e) => norm(e[0]));
+  const SRC = BUS.sitems ? SEARCH.concat(BUS.sitems) : SEARCH;
+  if (!searchIdx) searchIdx = SRC.map((e) => norm(e[0]));
   const nq = norm(q), out = [];
   if (!nq) { renderResults([]); return; }
-  for (let i = 0; i < SEARCH.length; i++) {
+  for (let i = 0; i < SRC.length; i++) {
     const p = searchIdx[i].indexOf(nq); if (p < 0) continue;
-    const e = SEARCH[i]; out.push([(p === 0 ? 0 : 100) + (searchIdx[i].length === nq.length ? -50 : 0) + KORD[e[1]] * 3 + Math.min(searchIdx[i].length, 30) * 0.1, e]);
+    const e = SRC[i]; out.push([(p === 0 ? 0 : 100) + (searchIdx[i].length === nq.length ? -50 : 0) + KORD[e[1]] * 3 + Math.min(searchIdx[i].length, 30) * 0.1, e]);
   }
   out.sort((a, b) => a[0] - b[0]);
   const seen = new Set(), res = [];
-  for (const [, e] of out) { const k = e[1] + e[0] + (e[1] === 'road' ? '' : (e[2] / 300 | 0) + '_' + (e[3] / 300 | 0)); if (seen.has(k) && e[1] !== 'road') continue; seen.add(k); res.push(e); if (res.length >= 40) break; }
+  for (const [, e] of out) { const k = e[1] + e[0] + (e[1] === 'road' || e[1] === 'busroute' ? (e[1] === 'busroute' ? e[5] : '') : (e[2] / 300 | 0) + '_' + (e[3] / 300 | 0)); if (seen.has(k) && e[1] !== 'road') continue; seen.add(k); res.push(e); if (res.length >= 40) break; }
   renderResults(res);
 }
 function renderResults(res) {
@@ -5011,7 +5438,8 @@ function renderResults(res) {
     const ic = document.createElement('span'); ic.className = 'ric'; ic.style.background = e[1] === 'subway' && e[4] ? lineCol(e[4]) : K[1]; ic.textContent = K[2];
     if (e[1] === 'subway' && e[4]) { const c0 = lineCodes(e[4])[0]; if (c0 && LINES[c0][0].length === 1) ic.textContent = LINES[c0][0]; }
     const nm = document.createElement('span'); nm.className = 'rn'; nm.textContent = e[0];
-    const sub = document.createElement('span'); sub.className = 'rs'; const ad = adminAt(e[2], e[3]); sub.textContent = e[1] === 'dong' || (e[1] === 'apt' && e[4]) ? e[4] : (ad ? ad.n : '서울 근교') + (e[1] === 'subway' && e[4] ? ' · ' + lineNames(e[4]) : ''); nm.append(sub);
+    if (e[1] === 'busroute') { const R = BUS.routes[e[4]]; ic.style.background = busCol(R); if (busCol(R) === '#dfe3e8') ic.style.color = '#1d2125'; }
+    const sub = document.createElement('span'); sub.className = 'rs'; const ad = adminAt(e[2], e[3]); sub.textContent = e[1] === 'busroute' ? busRouteSub(BUS.routes[e[4]]) : e[1] === 'busstop' ? (e[4] ? '정류장 번호 ' + e[4] + ' · ' : '') + (ad ? ad.n : '') : e[1] === 'dong' || (e[1] === 'apt' && e[4]) ? e[4] : (ad ? ad.n : '서울 근교') + (e[1] === 'subway' && e[4] ? ' · ' + lineNames(e[4]) : ''); nm.append(sub);
     const k = document.createElement('span'); k.className = 'rk'; k.textContent = K[0];
     b.append(ic, nm, k); if (i === 0) b.classList.add('act2');
     b.onclick = () => goResult(e);
@@ -5022,6 +5450,7 @@ function renderResults(res) {
 }
 function goResult(e) {
   closeOv();
+  if (e[1] === 'busroute') { busGoRoute(BUS.routes[e[4]]); return; }
   if (e[1] === 'road') teleport(e[2], e[3], e[4]); else teleport(e[2], e[3]);
   toast(e[0], (adminAt(e[2], e[3]) || {}).n || '');
 }
@@ -5150,6 +5579,18 @@ function syncPoiPreset() { for (const b of $('poiPreset').querySelectorAll('butt
 $('mpoi').onclick = () => showOv('poiOv');
 for (const id of ['searchOv', 'achOv', 'setOv', 'favOv', 'poiOv']) $(id).addEventListener('pointerdown', (e) => { if (e.target.id === id) closeOv(); });
 $('q').addEventListener('input', (e) => runSearch(e.target.value));
+$('bstop').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'bsX') { BUS.hideStop = BUS.near; $('bstop').hidden = true; return; }
+  if (b.id === 'bsSkip') { busSkipWait(); return; }
+  if (b.id === 'bsBell') { busUse(); return; }
+  if (b.id === 'bsNext') { busSkipNext(); return; }
+  if (b.dataset.ri) {
+    const R = BUS.routes[+b.dataset.ri]; BUS.want = BUS.want && BUS.want.R === R ? null : { R, k: +b.dataset.k }; $('bstop')._h = ''; busPanel(busSec());
+    if (BUS.want) toast(`${R.name}번 기다려요`, '정류장에 서면 자동으로 타요 · 카드 아래에서 시간을 건너뛸 수 있어요');
+  }
+});
+$('busAct').addEventListener('click', () => busUse());
 $('q').addEventListener('keydown', (e) => {
   const bs = $('results').querySelectorAll('button');
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!bs.length) return; bs[selIdx]?.classList.remove('act2'); selIdx = (selIdx + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length; bs[selIdx].classList.add('act2'); bs[selIdx].scrollIntoView({ block: 'nearest' }); }
@@ -5572,6 +6013,7 @@ addEventListener('keydown', (e) => {
     case 'KeyK': showOv('favOv'); break;
     case 'KeyP': showOv('poiOv'); break;
     case 'KeyJ': if (ISO.on) clearIso(); else showIso(bike.x, bike.y, curAdmin ? curAdmin.s : '현재 위치'); break;
+    case 'KeyE': busUse(); break;
     case 'KeyH': $('hint').style.opacity = $('hint').style.opacity === '0' ? '1' : '0'; break;
     case 'Digit1': setSetting('mult', 1); toast('1× 실제 속도'); break;
     case 'Digit2': setSetting('mult', 3); toast('3× 배속'); break;
@@ -5654,11 +6096,11 @@ function loop(now) {
         if (!isWater(bike.x, bike.y)) { const w = findWater(bike.x, bike.y, 3000); if (w) { bike.x = w[0]; bike.y = w[1]; bike.h = bike.vh = w[2]; snapCam = true; } else { setVehicle('bike', true); toast('근처에 물이 없어 따릉이로 바꿨어요'); } }
       } else if (veh !== 'plane') snapToRoad(60);
     }
-    if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
+    if (BUS.ride) { /* 버스 타는 중: 위치는 updateBus 가 버스에 맞춘다 */ } else if (AUTO.on) stepAuto(dt); else { STEP[veh](dt); checkViolations(); }
   }
   MONO.update(dt); HBUS.update(); RACE.update(Math.min(dt, 0.1)); for (const f of LM_ANIM) f(now / 1000);
-  if (started) { updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
-  placeVehicle(); updateCamera(dt);
+  if (started) { updateBus(dt); if (BUS.want) busAutoBoard(); updateTraffic(dt); achDt += dt; if (frame % 10 === 0) { achTick(achDt); achDt = 0; } }
+  placeVehicle(); updateCamera(dt); if (BUS.ride) MODELS[veh].root.visible = false;
   if (started) audioUpdate(dt);
   if (frame % 10 === 0) updateLabels();
   if (frame % 4 === 0) { updateHUD(); drawMini(); }
@@ -5771,7 +6213,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
