@@ -4202,7 +4202,7 @@ function loadBus() {
       const a = A.roff[ri], b = A.roff[ri + 1], stops = Array.from(A.rstop.subarray(a, b)), segs = Array.from(A.rseg.subarray(a, b - 1)), cum = new Float64Array(stops.length);
       for (let k = 1; k < stops.length; k++) cum[k] = cum[k - 1] + A.seglen[segs[k - 1]];
       const type = h.types[r[1]], R = { ri, name: r[0], type, reg: r[2], hw: Math.max(2, r[3]), f0: r[4], f1: r[5], real: r[6], from: h.names[r[7]], to: h.names[r[8]], id: r[9], stops, segs, cum, L: cum[cum.length - 1] };
-      R.v = BUS_V[type] || 5; if (r[10] > 20 && R.L > 3000) R.v = clamp(R.L / (r[10] * 60), 2.5, 12); // 서울: 운행시간(분)으로 평균 속도
+      R.hp = r[11] > 1 ? r[11] : 0; R.v = BUS_V[type] || 5; if (r[10] > 20 && R.L > 3000) R.v = clamp(R.L / (r[10] * 60), 2.5, 12); // 서울: 운행시간(분)으로 평균 속도
       return R;
     });
     for (const R of BUS.routes) R.stops.forEach((s, k) => BUS.stops[s].routes.push([R.ri, k]));
@@ -4255,12 +4255,20 @@ function busPos(R, s) {
   const za = sg.z[i - 1], zb = sg.z[i], z = isNaN(za) || isNaN(zb) ? NaN : za + (zb - za) * f;
   return [x, y, z, Math.atan2(sg.y[i] - sg.y[i - 1], sg.x[i] - sg.x[i - 1]), lo];
 }
-// 운행표: 첫차부터 배차 간격마다 출발, 평균 속도로 노선 끝까지. t 초에 달리는 차들 [출발 번호 j, 거리 s]
+// 운행표: 첫차부터 배차 간격마다 출발(출퇴근 배차 hp 가 있으면 07~09·17~19시 출발은 그 간격), 평균 속도로 노선 끝까지
+function busDeps(R) {
+  if (R.deps) return R.deps;
+  const out = []; let t = R.f0 * 60, f1 = R.f1 * 60; if (f1 < t) f1 += 86400;
+  while (t <= f1 && out.length < 2000) { out.push(t); const h = (t / 3600) % 24; t += 60 * (R.hp && ((h >= 7 && h < 9) || (h >= 17 && h < 19)) ? R.hp : R.hw); }
+  return (R.deps = out);
+}
+function busLB(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
+// t 초에 달리는 차들 [출발 번호 j, 거리 s]
 function busTrips(R, t) {
-  const out = [], hw = R.hw * 60, dur = R.L / R.v; let f0 = R.f0 * 60, f1 = R.f1 * 60; if (f1 < f0) f1 += 86400;
+  const out = [], D = busDeps(R), dur = R.L / R.v;
   for (const day of [0, -86400]) {
-    const tt = t - day, j0 = Math.max(0, Math.ceil((tt - dur - f0) / hw)), j1 = Math.floor((Math.min(tt, f1) - f0) / hw);
-    for (let j = j0; j <= j1; j++) { const e = tt - (f0 + j * hw); if (e >= 0 && e <= dur) out.push([j + (day ? 100000 : 0), e * R.v]); }
+    const tt = t - day;
+    for (let j = busLB(D, tt - dur); j < D.length && D[j] <= tt; j++) out.push([j + (day ? 100000 : 0), (tt - D[j]) * R.v]);
   }
   return out;
 }
@@ -4269,10 +4277,10 @@ function busEta(R, k, t) {
   const sk = R.cum[k]; let best = -1;
   for (const a of BUS.agents) if (a.R === R && a.s <= sk + 1) { const e = a.dwell > 0 && Math.abs(a.s - sk) < 15 ? 0 : (sk - a.s) / Math.max(4, R.v * 1.4); if (best < 0 || e < best) best = e; }
   if (best >= 0) return best;
-  const hw = R.hw * 60, dur = R.L / R.v, arr = sk / R.v; let f0 = R.f0 * 60, f1 = R.f1 * 60; if (f1 < f0) f1 += 86400;
+  const D = busDeps(R), arr = sk / R.v;
   for (const day of [-86400, 0, 86400]) { // 어제 시작한 운행(심야·막차 뒤)·오늘·내일 중 이 정류장에 가장 먼저 닿는 차
-    const tt = t - day, j = Math.max(0, Math.ceil((tt - arr - f0) / hw)), dep = f0 + j * hw;
-    if (dep <= f1) { const e = dep + arr - tt; if (e >= 0 && (best < 0 || e < best)) best = e; }
+    const tt = t - day, j = busLB(D, tt - arr);
+    if (j < D.length) { const e = D[j] + arr - tt; if (e >= 0 && (best < 0 || e < best)) best = e; }
   }
   return best;
 }
@@ -7109,7 +7117,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { SUB, subEnter, subExit, subPlan, subTripStart, subNext, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { SUB, subEnter, subExit, subPlan, subTripStart, subNext, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

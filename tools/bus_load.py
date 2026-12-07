@@ -4,7 +4,7 @@ stops: {sid: dict(name, ars, lon, lat, kind)}  kind: 'c' 중앙차로 · 'b' 가
 routes: [dict(id, name, region('S'|'G'|'I'), type, seq=[sid...], dist=[누적 m 또는 None])]
 type: 'trunk'(간선) 'branch'(지선) 'wide'(광역·직행좌석·M·G) 'circ'(순환) 'night'(심야) 'town'(마을) 'seat'(좌석) 'express'(급행간선) 'gg'(경기 일반)
 """
-import csv, collections, pathlib, re
+import csv, collections, json, math, pathlib, re
 import openpyxl
 D = pathlib.Path(__file__).resolve().parent.parent / 'raw' / 'bus'
 
@@ -71,16 +71,10 @@ def load():
             stops[sid] = dict(name=r['정류소명'], ars=str(r['ARS_ID'] or ''), lon=float(r['X좌표']), lat=float(r['Y좌표']), kind='')
     for rid, L in by.items():
         L.sort(); routes.append(dict(id='S%s' % rid, name=nm[rid], region='S', type=seoul_type(nm[rid]), seq=[s for _, s in L], dist=None))
-    # 경기 BMS
-    gname = {r['노선ID']: r['노선명'] for r in csv.DictReader(open(D / 'gg_routes.csv', encoding='cp949'))}
-    by = collections.defaultdict(list)
-    for r in csv.DictReader(open(D / 'gg_route_stops.csv', encoding='cp949')):
-        if r['사용구분'] not in ('', 'Y'): continue
-        by[r['노선아이디']].append((int(r['정류장순서']), r['정류장아이디'], float(r['누적거리'] or 0)))
-    for rid, L in by.items():
-        if rid not in gname: continue
-        L.sort(); n = gname[rid]
-        routes.append(dict(id='G' + rid, name=n, region='G', type=gg_type(n), seq=[s for _, s, _ in L], dist=[d for _, _, d in L]))
+    # 경기: GBIS 최신(tools/fetch_gg_routes.py) 노선은 그것. GBIS 목록에 있지만 정류소를 아직 못 받은 노선만 2023 BMS 로 채우고,
+    # GBIS 목록에 없는 BMS 노선(폐선·번호 변경)은 뺀다. GBIS 목록이 없으면 BMS 전부.
+    alive, got = load_gbis(routes, stops)
+    load_bms(routes, None if alive is None else alive - got)
     # 인천(상행·하행을 한 줄로)
     by = collections.defaultdict(list); nm = {}
     for r in csv.DictReader(open(D / 'incheon_route_stops.csv', encoding='utf-8-sig')):
@@ -91,6 +85,63 @@ def load():
         L.sort(); n = nm[rid]
         routes.append(dict(id='I' + rid, name=n, region='I', type=inc_type(n), seq=[s for *_, s, _ in L], dist=None))
     return routes, stops
+
+# GBIS routeTypeCd → 우리 유형. 11 직행좌석·14 광역급행(M)·21 직행좌석 농어촌 = 빨강, 12 좌석, 13·23 일반, 30 마을, 5x 공항, 43 시외
+GB_TYPE = {11: 'wide', 14: 'wide', 21: 'wide', 12: 'seat', 13: 'gg', 23: 'gg', 30: 'town', 51: 'airport', 52: 'airport', 53: 'airport', 43: 'other'}
+GB = D / 'gbis'
+
+def _gbis_dist(st, line):
+    """정류장마다 운행 경로(line) 위 누적 거리(m). 앞 정류장보다 뒤쪽에서만 찾는다(왕복 노선의 같은 길 반대편 방지)."""
+    if len(line) < 2: return None
+    k = 88347.05, 110988.26
+    P = [(p['x'] * k[0], p['y'] * k[1]) for p in line]
+    cum = [0.0]
+    for a, b in zip(P, P[1:]): cum.append(cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    out, i0 = [], 0
+    for s in st:
+        x, y = s['x'] * k[0], s['y'] * k[1]; best = (1e18, i0, 0.0)
+        for i in range(i0, min(len(P) - 1, i0 + 400)):  # 정류장 사이 경로 점은 수백 개를 넘지 않는다
+            (ax, ay), (bx, by) = P[i], P[i + 1]; dx, dy = bx - ax, by - ay; L2 = dx * dx + dy * dy
+            t = 0 if L2 == 0 else max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / L2))
+            d = math.hypot(x - ax - dx * t, y - ay - dy * t)
+            if d < best[0]: best = (d, i, t)
+        if best[0] > 80: return None  # 경로가 정류장에서 멀면 믿지 않는다
+        i0 = best[1]; out.append(cum[i0] + best[2] * (cum[i0 + 1] - cum[i0]))
+    return out
+
+def load_gbis(routes, stops):
+    p = GB / 'routes.json'
+    if not p.exists(): return None, set()
+    R = json.loads(p.read_text(encoding='utf-8'))['routes']; got = set()
+    for rid, r in R.items():
+        sp = GB / 'stations' / (rid + '.json')
+        if not sp.exists(): continue
+        st = sorted((s for s in json.loads(sp.read_text(encoding='utf-8')) if s.get('stationId')), key=lambda s: int(s['stationSeq']))
+        if len(st) < 2: continue
+        for s in st:
+            sid = str(s['stationId'])
+            if sid not in stops: stops[sid] = dict(name=s.get('stationName', ''), ars=str(s.get('mobileNo') or '').strip(), lon=float(s['x']), lat=float(s['y']), kind='')
+            if s.get('centerYn') == 'Y': stops[sid]['kind'] = 'c'
+        lp, ip = GB / 'line' / (rid + '.json'), GB / 'info' / (rid + '.json')
+        dist = _gbis_dist(st, json.loads(lp.read_text(encoding='utf-8'))) if lp.exists() else None
+        inf = json.loads(ip.read_text(encoding='utf-8')) if ip.exists() else None
+        name = str(r['routeName']); typ = GB_TYPE.get(r.get('routeTypeCd'), gg_type(name))
+        if name.startswith('N') or name.endswith('N') or '심야' in name: typ = 'night'
+        routes.append(dict(id='G' + rid, name=name, region='G', type=typ, seq=[str(s['stationId']) for s in st], dist=dist, gbis=inf,
+                           first=r.get('startStationName'), last=r.get('endStationName')))
+        got.add(rid)
+    return set(R), got
+
+def load_bms(routes, only=None):
+    gname = {r['노선ID']: r['노선명'] for r in csv.DictReader(open(D / 'gg_routes.csv', encoding='cp949'))}
+    by = collections.defaultdict(list)
+    for r in csv.DictReader(open(D / 'gg_route_stops.csv', encoding='cp949')):
+        if r['사용구분'] not in ('', 'Y'): continue
+        by[r['노선아이디']].append((int(r['정류장순서']), r['정류장아이디'], float(r['누적거리'] or 0)))
+    for rid, L in by.items():
+        if rid not in gname or (only is not None and rid not in only): continue
+        L.sort(); n = gname[rid]
+        routes.append(dict(id='G' + rid, name=n, region='G', type=gg_type(n), seq=[s for _, s, _ in L], dist=[d for _, _, d in L]))
 
 if __name__ == '__main__':
     import sys; sys.path.insert(0, str(pathlib.Path(__file__).parent)); import region

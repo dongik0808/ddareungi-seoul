@@ -207,11 +207,35 @@ def simplify(P, tol=0.4):
 
 # ---------------------------------------------------------------- 메인
 TYPES = ['trunk', 'branch', 'wide', 'circ', 'night', 'town', 'seat', 'express', 'gg', 'other', 'tour', 'airport']
-# 배차 간격(분)·첫차·막차 추정값: 서울은 노선 기본정보 실제 값, 경기·인천은 파일이 없어 유형별 추정(화면에 '추정' 표시)
+# 배차 간격(분)·첫차·막차 추정값: 서울은 노선 기본정보, 경기는 GBIS 실제 값. 인천·GBIS 없는 경기만 유형별 추정(화면에 '추정' 표시)
 EST = {'trunk': (12, '05:00', '23:00'), 'branch': (12, '05:00', '23:00'), 'wide': (20, '05:00', '23:00'), 'circ': (10, '06:00', '23:00'),
        'night': (40, '23:30', '03:30'), 'town': (12, '06:00', '23:00'), 'seat': (15, '05:00', '23:00'), 'express': (15, '05:00', '23:00'),
        'gg': (15, '05:00', '23:00'), 'other': (20, '06:00', '22:00'), 'tour': (30, '09:00', '18:00'), 'airport': (30, '05:00', '22:00')}
 SKIP = re.compile(r'한강버스|공항테스트')
+
+def _gi(g, k):
+    v = str(g.get(k) or '').strip(); return int(v) if v.isdigit() else 0
+
+def densify(P, step=3000.0):
+    """한 직선이 3km 를 넘으면(고속도로 광역버스 등) 중간점을 끼운다 — 칸 파일의 0.1m int16 델타가 넘치지 않게."""
+    if len(P) < 2: return P
+    out = [P[0]]
+    for a, b in zip(P[:-1], P[1:]):
+        L = float(np.hypot(*(b[:2] - a[:2]))); n = int(L // step)
+        for i in range(1, n + 1):
+            t = i / (n + 1); q = a + (b - a) * t
+            if np.isnan(a[2]) or np.isnan(b[2]): q[2] = np.nan
+            out.append(q)
+        out.append(b)
+    return np.array(out)
+
+def gb_hw(g):
+    """GBIS 평일 평시 배차(분). 평시가 비면 출퇴근 배차."""
+    return _gi(g, 'nPeekAlloc') or _gi(g, 'peekAlloc')
+
+def gb_hp(g):
+    """GBIS 평일 출퇴근 배차(분). 평시와 같거나 없으면 0(클라이언트가 07~09·17~19시 출발에만 쓴다)."""
+    p = _gi(g, 'peekAlloc'); return p if p and p != gb_hw(g) else 0
 
 def hm(s):
     try: h, m = str(s).split(':')[:2]; return int(h) * 60 + int(m)
@@ -325,7 +349,7 @@ def write(out_routes, seg_list, used, stops, xy, cands, info):
     cells = collections.defaultdict(list); seg_cell = np.zeros(len(seg_list), np.int32); seg_len = np.zeros(len(seg_list), np.float32)
     seg_pts = []
     for si, (a, b, ca, cb, path, L) in enumerate(seg_list):
-        P = simplify(seg_points(ca, cb, path)); seg_pts.append(P)
+        P = densify(simplify(seg_points(ca, cb, path))); seg_pts.append(P)
         seg_len[si] = float(np.hypot(*np.diff(P[:, :2], axis=0).T).sum()) if len(P) > 1 else 0
         cx, cy = int(math.floor(P[0, 0] / CELL)), int(math.floor(P[0, 1] / CELL))
         cells[(cx, cy)].append(si)
@@ -338,7 +362,7 @@ def write(out_routes, seg_list, used, stops, xy, cands, info):
         for si in lst:
             P = seg_pts[si]; ids.append(si); cnt.append(len(P))
             q = np.round(P[:, :2] * 10).astype(np.int64); d = np.diff(q, axis=0)
-            # 0.1m 간격 int16 델타가 넘치면(3.2km 넘는 한 직선) 중간점을 끼운다
+            # 0.1m 간격 int16 델타 — densify 가 3km 마다 점을 끼워 넘치지 않는다
             assert np.abs(d).max(initial=0) < 32000, 'long straight'
             xs.append(np.concatenate([[q[0, 0] - cx * CELL * 10, q[0, 1] - cy * CELL * 10], d.ravel()]).astype(np.int32))
             z = P[:, 2]; zs.append(np.where(np.isnan(z), -32768, np.round(z * 10)).astype(np.int16))
@@ -371,17 +395,22 @@ def write(out_routes, seg_list, used, stops, xy, cands, info):
             hw, f0, f1, real = int(inf['배차간격']), hm(inf['첫차시간']), hm(inf['막차시간']), 1
             if f0 < 0: f0 = hm(est[1])
             if f1 < 0: f1 = hm(est[2])
+        elif r.get('gbis') and gb_hw(r['gbis']):
+            g = r['gbis']; hw, f0, f1, real = gb_hw(g), hm(g.get('upFirstTime')), hm(g.get('upLastTime')), 1
+            if f0 < 0: f0 = hm(est[1])
+            if f1 < 0: f1 = hm(est[2])
         else:
             hw, f0, f1, real = est[0], hm(est[1]), hm(est[2]), 0
         tcount[typ] += 1
         first = stops.get(r['seq'][0], {}).get('name', ''); last = ''
         if r['region'] == 'S' and inf: first, last = inf['기점명'] or first, inf['종점명'] or ''
+        if r['region'] == 'G' and r.get('first'): first, last = r['first'], r.get('last') or ''
         R.append([n, TYPES.index(typ) if typ in TYPES else TYPES.index('other'), r['region'], hw, f0, f1, real, sid(first), sid(last or ''), r['id'],
-                  int(inf['운행시간']) if inf and inf.get('운행시간') else 0])
+                  int(inf['운행시간']) if inf and inf.get('운행시간') else 0, gb_hp(r['gbis']) if real and r.get('gbis') else 0])
         rs_stop += o['stops']; rs_seg += o['segs'] + [0xFFFFFFFF]; roff.append(len(rs_stop))
     log('route types', dict(tcount))
     hdr = dict(v=1, types=TYPES, cell=CELL, cells=[[cx, cy] for cx, cy in sorted(cells)], names=names, ars=sa,
-               routes=R, src=['서울 열린데이터광장 OA-1095·OA-15067·OA-15066', '경기데이터드림 BMS 노선 경유정류소·정류소·노선인가정보(2023-09)', '공공데이터포털 인천 버스노선별 정류장 현황·국토교통부 전국 버스정류장 위치정보'])
+               routes=R, src=['서울 열린데이터광장 OA-1095·OA-15067·OA-15066', '공공데이터포털 경기도_버스노선 조회(GBIS, 2026-12) — 없으면 경기데이터드림 BMS(2023-09)', '공공데이터포털 인천 버스노선별 정류장 현황·국토교통부 전국 버스정류장 위치정보'])
     arrs = [('sx', sx[:, 0].copy()), ('sy', sx[:, 1].copy()), ('sh', sh), ('sn', sn), ('sk', sk),
             ('roff', np.array(roff, np.uint32)), ('rstop', np.array(rs_stop, np.uint16 if len(used) < 65536 else np.uint32)),
             ('rseg', np.array(rs_seg, np.uint32)), ('segcell', seg_cell.astype(np.uint16)), ('seglen', seg_len)]
