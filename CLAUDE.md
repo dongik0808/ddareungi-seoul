@@ -173,6 +173,17 @@
   앞차·플레이어, 차로는 `roadAt` 폭으로 가로변 오른쪽/중앙차로 정류장 400m 앞부터 가운데). NPC 차 앞차 판정·충돌·버스 인스턴스(64)에 같이, 실제 버스가 있으면 무작위 NPC 버스는 안 만든다.
   정류장 모형 `busStopsNear`(350m, 120m 움직일 때마다 다시 묶음), 카드 `#bstop`·버튼 `#busAct`(E): 도착 예정 `busEta`, 노선 누르면 `BUS.want` 자동 탑승, 시간 건너뛰기는 `BUS.off`(버스 시계만, localStorage).
   타는 중 `BUS.ride`: 위치는 버스에 붙고 STEP 은 건너뜀, 하차 벨·다음 정류장 건너뛰기, 1인칭은 맨 앞자리. 설정 '노선 버스·정류장'(settings.bus). 확인 `.pw/busat.js 정류장이름`·`busride.js`·`busstuck.js`·`busperf.js`.
+- 지하철 역 안·열차·출퇴근(계획 `docs/transit_plan.md` 3·4단계): `tools/fetch_osm_subway.py`(Overpass → raw/osm_subway.json: 승강장 면·출입구·승강기·지하상가·광장(멀티폴리곤 포함, `out body geom`)·터널 선로)
+  + 서울 열린데이터 역사심도정보 OA-13305·역간거리 및 소요시간 OA-12034(raw/subway/, cp949) → `tools/build_subway.py` → `web/data/subway.bin`(gzip JSON: 역·노선별 축/길이/형식/깊이/층/선로 위치, 운행 계통 rel, 출구, 지하상가).
+  수도권 전체 규칙(새 지역도 데이터만 있으면 같은 규칙): OSM PTv2 계통(방향별)을 선로에 잇고, 좌·우측 통행은 반대 방향 정차점이 진행 왼쪽인지로 노선별 투표(1호선·경의중앙·경춘·수인분당·신분당·공항·GTX-A·서해·경강 = 좌측, 4호선은 구간마다 섞임).
+  내리는 문 = 그 방향 정차점에서 가장 가까운 평행 승강장 면의 쪽 → 없으면 승강장 형식+선로 위치 → 없으면 통행 규칙(섬식은 우측 통행 노선이면 왼쪽). 추정은 'L?'·'R?' → 화면 '(추정)'.
+  깊이·형식은 심도 파일(1~8호선) → 없으면 OSM layer(10+6·(|layer|−1)m)·노선 기본값(추정 표시). 역 사이 시간은 1~8호선 표 + 정차 30초, 나머지 선로 길이 ÷ 노선 평균 속도. 배차는 노선별 시간대(출퇴근·낮·밤) 추정.
+  출구 종류: Overture 건물 안 = 'bld'(건물 이름), 지하상가 면 30m 안 = 'mall', 광장·보행 광장 면 안 = 'plaza', 나머지 'street'. 지상 출구 지붕(`buildExits`)은 'bld' 면 안 그림.
+  화면 `SUB`(index.html, '지하철' 절): 출구 9m 안 E → `subBuild(역)`이 같은 틀로 역을 그때 지음(걷는 칸 `mkZone` 출구 계단 → 통로/지하상가 → 대합실(개찰구 줄 양쪽 비유료·가운데 유료) → 계단+에스컬레이터 → 승강장·안전문, 환승 통로),
+  길찾기 그래프 `R.N`(`subRoute` 다익스트라, 시작은 지금 칸 안 마디만). 그림은 레이어 1 — 지하면 카메라가 레이어 1만 보고(`subLayers`) 지상 이름표도 숨김(`SUB.under`).
+  열차: 운행표 `subDeps`(05:30~, 배차) → `subNext`·`subTrainAt`(가감속 0.9, 정차 25초), 역 안은 역 좌표계 선로에(`subStationTrains`, 안전문 문짝 같이 열림), 타면 `SUB.ride`(칸 안 모형, 터널 등 `subTunnel`, 다음 역 미리 지음).
+  카드는 `#bstop`·`#busAct` 재사용(`subPanel`, 역 안에선 busPanel 안 씀), 시계는 버스와 같은 `busSec`(BUS.off). 출퇴근 창 `#comOv`(Y): `subPlan`(도보 1.5km 안 출구 → 시각 따라 다익스트라, 진입 75+깊이·3.2초, 환승 90+깊이차·3.2+거리/1.2초)
+  → `subTripStart` 가 실제로 걷고·기다리고·타며 단계별 시간 기록(localStorage comLog). 확인 `.pw/subway.js 역 [출구]`·`subshot.js`·`commute.js 출발역 도착역`·`subperf.js`.
 - 신호위반: 타일별 `t.stops`(정지선) 를 적신호에 넘으면 `checkViolations()` 가 경고·카운트(차·따릉이). NPC 는 비신호 교차로에서 큰길·먼저 온 차에 양보.
 - 실거래가(`RT`): 서울 25개 구 + 경기 18개 시·구(fetch_rtms.py `ALL_GU`, 부천은 2023년 통합 코드 41190 → 법정동으로 원미·소사·오정에 붙임), 36개월.
   요청은 2스레드(`RTMS_THREADS`, 6이면 429). build_rtms.py 가 ① GIS건물통합정보 필지번호(PNU)로 '시군구·법정동·지번' → 그 필지 건물 무게중심(`JB_POS`, 이름 후보가 250m 안이면 그 단지 경계 사용)
