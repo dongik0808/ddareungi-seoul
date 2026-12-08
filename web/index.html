@@ -6193,9 +6193,40 @@ function subBuild(si) {
     if (Math.abs(zc - zp) < 4.6) zc = zp + (zc >= zp ? 4.6 : -4.6);
     const V = zc - zp; let Ls = Math.abs(V) * 1.75;
     const s0 = Math.max(2, Math.min(len * 0.2, len * 0.3 - 12)); if (s0 + Ls > len / 2 - 2) Ls = Math.max(Math.abs(V) * 1.05, len / 2 - 2 - s0);
+    // 방향별 선로·정차 위치·문(데이터의 문 열림 방향과 맞는 선로를 고른다)
+    const trk = {}, nd0 = LN.carL >= 17 ? 4 : 2;
+    for (const [ri, k] of s.rs) {
+      const r = d.rel[ri]; if (r.c !== c) continue;
+      const pp = subPathPos(r, r.s[k]), dirU = Math.cos(pp.h - A) >= 0 ? 1 : -1, side = (r.dr[k][0] === 'L' ? 1 : -1) * dirU;
+      let tv = typ === 'island' ? -side * (pw / 2 + 1.7) : typ === 'single' ? 0 : side * 1.9;
+      tv = tracks.reduce((b, t) => (Math.abs(t - tv) < Math.abs(b - tv) ? t : b));
+      const sd = typ === 'single' ? 1 : side, uStop = dirU * (len / 2 - 3), doors = [];
+      for (let ci = 0; ci < LN.cars; ci++) for (let j = 0; j < nd0; j++) { const u = uStop - dirU * (ci * LN.carL + LN.carL * (j + 0.5) / nd0); if (Math.abs(u) < len / 2 - 0.5) doors.push([u, ci, j]); }
+      trk[ri + ':' + k] = { r, k, dirU, v: tv, side: sd, uStop, doors, carSide: (r.dr[k][0] === 'L' ? -1 : 1), stand: tv + sd * 2.5 };
+    }
+    // 승강장 계단: 빠른하차(서울교통공사, 1~8호선 방향별 계단·에스컬레이터에 가장 가까운 칸-문)가 있으면 그 문 앞이 계단 발치, 없으면 양 끝 쪽 둘(추정)
+    const pDist = (p, v) => Math.min(Math.abs(v - p[0]), Math.abs(v - p[1])), stU = plats.map(() => []);
+    if (L.fx) {
+      const pts = plats.map(() => []);
+      for (const [nsi, car, door, kind] of L.fx) {
+        if (kind === 2) continue; const tk = Object.values(trk).find((t) => t.r.st[t.k + 1] === nsi); if (!tk) continue;
+        const u = tk.uStop - tk.dirU * ((car - 1) * LN.carL + LN.carL * (Math.min(door, nd0) - 0.5) / nd0); if (Math.abs(u) > len / 2 - 1) continue;
+        pts[plats.reduce((b, p, i) => (pDist(p, tk.v) < pDist(plats[b], tk.v) ? i : b), 0)].push([u, kind]);
+      }
+      pts.forEach((P, pi) => {
+        P.sort((a, b) => a[0] - b[0]); const cs = [];
+        for (const [u, kd] of P) { const q = cs[cs.length - 1]; if (q && u - q.u1 < Ls + 4) { q.u1 = u; q.s += u; q.n++; q.esc = q.esc || kd === 1; } else cs.push({ u1: u, s: u, n: 1, esc: kd === 1 }); }
+        for (const q of cs.sort((a, b) => b.n - a.n).slice(0, 4)) { // 발치에서 가운데 쪽으로 오르되, 가운데에 가까우면 바깥쪽으로 — 다른 계단과 겹치면 반대로, 그래도 겹치면 뺀다
+          const ub = clamp(q.s / q.n, -len / 2 + 2, len / 2 - 2), pref = Math.abs(ub) >= Ls + 3 ? Math.sign(ub) : -Math.sign(ub || 1);
+          for (const sg of [pref, -pref]) { const ut = ub - sg * Ls, lo = Math.min(ub, ut) - 2.5, hi = Math.max(ub, ut) + 2.5;
+            if (Math.abs(ut) > len / 2 - 1 || stU[pi].some((o) => hi > Math.min(o[0], o[1]) - 2.5 && lo < Math.max(o[0], o[1]) + 2.5)) continue; stU[pi].push([ub, ut, q.esc]); break; }
+        }
+      });
+    }
+    const topU = Math.max(0, ...stU.flat().map((o) => Math.abs(o[1])));
     const vmin = Math.min(...plats.map((p) => p[0])), vmax = Math.max(...plats.map((p) => p[1]));
-    const cl = Math.max(clamp(len * 0.6, 40, 130), 2 * (s0 + Ls + 11)), cw = Math.max(16, vmax - vmin + 4), cv = (vmin + vmax) / 2, g = cl / 2 - 10;
-    const F = { c, L, ax, ay, nx, ny, cx, cy, W, zg, zp, zc, len, LN, pw, typ, tracks, plats, cl, cw, cv, g, s0, Ls, col: LINES[c] ? LINES[c][1] : '#888', trk: {}, gaps: [], stairs: [] };
+    const cl = Math.max(clamp(len * 0.6, 40, 130), 2 * (s0 + Ls + 11), 2 * (topU + 13)), cw = Math.max(16, vmax - vmin + 4), cv = (vmin + vmax) / 2, g = cl / 2 - 10;
+    const F = { c, L, ax, ay, nx, ny, cx, cy, W, zg, zp, zc, len, LN, pw, typ, tracks, plats, cl, cw, cv, g, s0, Ls, col: LINES[c] ? LINES[c][1] : '#888', trk, gaps: [], stairs: [], fx: stU.some((o) => o.length) };
     R.lines[c] = F;
     for (const [v0, v1] of plats) {
       const [x0, y0] = W(-len / 2, (v0 + v1) / 2), [x1, y1] = W(len / 2, (v0 + v1) / 2);
@@ -6216,25 +6247,15 @@ function subBuild(si) {
       const nGi = node(...W(sg * (g - 1.6), gv[1]), zc), nGo = node(...W(sg * (g + 1.6), gv[1]), zc), nF = node(...W(sg * (g + 5), cv), zc, 'free');
       link(nPC, nGi); link(nGi, nGo); link(nGo, nF); F['nF' + sg] = nF;
     }
-    for (const [v0, v1] of plats) {
+    plats.forEach(([v0, v1], pi) => {
       const vc = typ === 'island' ? (v0 + v1) / 2 : (Math.abs(v0) > Math.abs(v1) ? v0 + 1.7 : v1 - 1.7), hw = typ === 'island' ? Math.min(2.8, (v1 - v0) / 2 - 1.3) : 1.4;
-      for (const sg of [1, -1]) {
-        const ub = sg * (s0 + Ls), ut = sg * s0, [x0, y0] = W(ub, vc), [x1, y1] = W(ut, vc);
-        const q = mkZone(x0, y0, x1, y1, hw, zp, zc, 'stair', { paid: true, line: c, esc: hw > 2 }); Z.push(q);
+      for (const [ub, ut, esc] of stU[pi].length ? stU[pi] : [[s0 + Ls, s0, 0], [-(s0 + Ls), -s0, 0]]) {
+        const sg = Math.sign(ub - ut), [x0, y0] = W(ub, vc), [x1, y1] = W(ut, vc);
+        const q = mkZone(x0, y0, x1, y1, hw, zp, zc, 'stair', { paid: true, line: c, esc: hw > 2 || (esc && hw > 1.3) }); Z.push(q);
         const nb = node(...W(ub + sg * 1.5, vc), zp, 'pfst'), nt = node(...W(ut - sg * 1.5, vc), zc); link(nb, nt); link(nt, nPC);
         nb.plat = [v0, v1]; nb.line = c; F.stairs.push({ q, nb, nt, vc, sg, v0, v1 });
       }
-    }
-    // 방향별 선로·정차 위치·문(데이터의 문 열림 방향과 맞는 선로를 고른다)
-    for (const [ri, k] of s.rs) {
-      const r = d.rel[ri]; if (r.c !== c) continue;
-      const pp = subPathPos(r, r.s[k]), dirU = Math.cos(pp.h - A) >= 0 ? 1 : -1, side = (r.dr[k][0] === 'L' ? 1 : -1) * dirU;
-      let tv = typ === 'island' ? -side * (pw / 2 + 1.7) : typ === 'single' ? 0 : side * 1.9;
-      tv = tracks.reduce((b, t) => (Math.abs(t - tv) < Math.abs(b - tv) ? t : b));
-      const sd = typ === 'single' ? 1 : side, uStop = dirU * (len / 2 - 3), nd = LN.carL >= 17 ? 4 : 2, doors = [];
-      for (let ci = 0; ci < LN.cars; ci++) for (let j = 0; j < nd; j++) { const u = uStop - dirU * (ci * LN.carL + LN.carL * (j + 0.5) / nd); if (Math.abs(u) < len / 2 - 0.5) doors.push([u, ci, j]); }
-      F.trk[ri + ':' + k] = { r, k, dirU, v: tv, side: sd, uStop, doors, carSide: (r.dr[k][0] === 'L' ? -1 : 1), stand: tv + sd * 2.5 };
-    }
+    });
   }
   // 환승 통로(유료 구역끼리)
   const Fs = Object.values(R.lines);

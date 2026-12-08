@@ -180,6 +180,7 @@
   깊이·형식은 심도 파일(1~8호선) → 없으면 OSM layer(10+6·(|layer|−1)m)·노선 기본값(추정 표시). 역 사이 시간은 1~8호선 표 + 정차 30초, 나머지 선로 길이 ÷ 노선 평균 속도.
   열차 시각: 실제 시간표 `tools/fetch_subway_tt.py`(DATA_GO_KR_KEY, 서울교통공사_열차시간표 — 수도권 24개 노선) → raw/subway_tt → `tools/subway_tt.py` 가 계통 `rel.tt`({w|e: [패턴[a, 오프셋…(-1 통과)], [D, 패턴, 급행]…]}).
   화면 `subTrips`(열차 {D, p{a,b,t}, x}) → `subNextTrip(r,k,T,board,to)`·`subTrainAt(r,D,T,p)`(지난 정차역 k·다음 정차역 j). 시간표 없는 노선만 배차 추정. 점검 `.pw/subtt.js 역`.
+  승강장 계단: 빠른하차 `L.fx`([다음 역, 칸, 문, 0 계단·1 에스컬·2 엘리베이터]) → subBuild 가 그 문 앞에 계단 발치(없으면 양 끝 둘). 점검 `.pw/substairs.js 역`.
   출구 종류: Overture 건물 안 = 'bld'(건물 이름), 지하상가 면 30m 안 = 'mall', 광장·보행 광장 면 안 = 'plaza', 나머지 'street'. 지상 출구 지붕(`buildExits`)은 'bld' 면 안 그림.
   화면 `SUB`(index.html, '지하철' 절): 출구 9m 안 E → `subBuild(역)`이 같은 틀로 역을 그때 지음(걷는 칸 `mkZone` 출구 계단 → 통로/지하상가 → 대합실(개찰구 줄 양쪽 비유료·가운데 유료) → 계단+에스컬레이터 → 승강장·안전문, 환승 통로),
   길찾기 그래프 `R.N`(`subRoute` 다익스트라, 시작은 지금 칸 안 마디만). 그림은 레이어 1 — 지하면 카메라가 레이어 1만 보고(`subLayers`) 지상 이름표도 숨김(`SUB.under`).

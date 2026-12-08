@@ -130,3 +130,30 @@ def attach(rels, st_alts, log=print, today=None):
     for r in rels:  # 시간표가 있는 노선의 나머지 OSM 계통(구간·급행 변형)은 열차를 따로 만들지 않는다 — 실제 열차는 다른 계통에 붙었다
         if r['c'] in have and 'tt' not in r: r['tt'] = {}
     log('timetable match', dict(stat), 'rels with tt', sum(1 for r in rels if 'tt' in r), '/', len(rels), 'trips', n_tr)
+
+
+def attach_exits(rels, out_st, st_alts, log=print):
+    """빠른하차(raw/subway_tt/fast_exit.json, 1~8호선)를 역·노선 L[c]['fx'] = [[다음 역 번호, 칸, 문, 종류 0 계단·1 에스컬레이터·2 엘리베이터]] 로.
+    방향은 drtnInfo(진행 방향 다음 역 이름)를 그 역 다음 정차역 이름과 맞춰 고른다. 칸·문 번호는 열차 진행 방향 앞에서부터."""
+    p = ROOT / 'raw' / 'subway_tt' / 'fast_exit.json'
+    if not p.exists(): return
+    rows = json.loads(p.read_text(encoding='utf-8'))
+    al = [a | {ALIAS[x] for x in a if x in ALIAS} for a in st_alts]
+    nxt = collections.defaultdict(set)  # (역, 노선) → 다음 정차역들
+    for r in rels:
+        for k in range(len(r['st']) - 1): nxt[(r['st'][k], r['c'])].add(r['st'][k + 1])
+    KIND = {'계단': 0, '에스컬레이터': 1, '엘리베이터': 2}
+    stat = collections.Counter(); seen = set()
+    for x in rows:
+        c = CODE.get(x['lineNm']); kind = KIND.get(x['plfmCmgFac'])
+        m = re.fullmatch(r'(\d+)-(\d+)', (x['qckgffVhclDoorNo'] or '').strip())
+        if not c or kind is None or not m: stat['bad'] += 1; continue
+        nm, dn = names(x['stnNm']), names(x['drtnInfo'] or '')
+        hit = [i for i, s in enumerate(out_st) if c in s['L'] and al[i] & nm]
+        if not hit: stat['no station'] += 1; continue
+        si = hit[0]; nn = [j for j in nxt[(si, c)] if al[j] & dn]
+        if not nn: stat['no dir'] += 1; continue
+        key = (si, c, nn[0], int(m[1]), int(m[2]), kind)
+        if key in seen: continue
+        seen.add(key); out_st[si]['L'][c].setdefault('fx', []).append(list(key[2:])); stat['ok'] += 1
+    log('fast exit', dict(stat), 'stations', len({k[:2] for k in seen}))

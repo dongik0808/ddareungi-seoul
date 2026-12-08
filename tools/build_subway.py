@@ -460,6 +460,7 @@ for rel in rels:
                   't': [round(v) for v in rel['t']], 'dr': rel['door'], 'p': [int(round(v * 2)) for xy in pts for v in xy], 'pf': ofl})
 import subway_tt  # 실제 시간표(raw/subway_tt) — 있으면 계통마다 열차별 정차 시각
 if (RAW / 'subway_tt' / 'tt').exists(): subway_tt.attach(R_OUT, [stations[s['i']]['alts'] for s in OUT_ST], log)
+subway_tt.attach_exits(R_OUT, OUT_ST, [stations[s['i']]['alts'] for s in OUT_ST], log)  # 빠른하차 → 승강장 계단 위치
 out = {'v': 1, 'made': __import__('datetime').date.today().isoformat(),
        'src': '노선·역·출구 OpenStreetMap 기여자 · 깊이·형식·역간 소요 서울교통공사(서울 열린데이터광장) · 열차 시간표 서울교통공사_열차시간표(공공데이터포털) · 건물 Overture Maps',
        'line': {c: {'cars': v[0], 'carL': v[1], 'hw': v[3], 'lh': int(v[4])} for c, v in LINE.items()},
