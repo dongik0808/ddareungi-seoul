@@ -6035,7 +6035,7 @@ const SUB_DW = 25, SUB_ACC = 0.9, SUB_WALK = 1.35;
 const subL = (o) => { o.traverse((x) => x.layers.enable(1)); return o; };
 const subT = () => ((busSec() % 86400) + 86400) % 86400;
 const subName = (si) => SUB.d.st[si].n;
-const subTo = (r, k = 0) => { if (r.st[0] !== r.st[r.st.length - 1]) return subName(r.st[r.st.length - 1]); const m = /([내외]선순환)/.exec(r.n || ''); return `${subName(r.st[Math.min(r.st.length - 1, k + 1)])}${m ? '(' + m[1] + ')' : ''}`; };
+const subTo = (r, k = 0) => { if (r.st[0] !== r.st[r.st.length - 1]) return subName(r.st[r.st.length - 1]); const m = /([내외]선순환)/.exec(r.nm || ''); return `${subName(r.st[Math.min(r.st.length - 1, k + 1)])}${m ? '(' + m[1] + ')' : ''}`; };
 function loadSubway() {
   if (SUB.st) return SUB.pr; SUB.st = 1;
   SUB.pr = fetchBin('data/subway.bin').then((buf) => {
@@ -6045,7 +6045,7 @@ function loadSubway() {
       r.ri = ri; const n = r.p.length / 2, xy = new Float64Array(n * 2), cum = new Float64Array(n);
       for (let i = 0; i < n * 2; i++) xy[i] = r.p[i] / 2;
       for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(xy[2 * i] - xy[2 * i - 2], xy[2 * i + 1] - xy[2 * i - 1]);
-      r.xy = xy; r.cum = cum; r.n = n; delete r.p;
+      r.nm = r.n; r.xy = xy; r.cum = cum; r.n = n; delete r.p; // r.n 은 경로 점 수(이름은 r.nm)
       r.st.forEach((si, k) => d.st[si].rs.push([ri, k]));
     });
     SUB.ex = []; SUB.exG = new Map();
@@ -6063,33 +6063,51 @@ function subExitNear(x, y, R) {
     for (const o of SUB.exG.get(gx + ',' + gy) || []) { const d = Math.hypot(o.x - x, o.y - y); if (d < bd) { bd = d; best = o; } }
   return best;
 }
-// ---- 운행표: 기점 출발 시각(하루 초) = 05:30 부터 시간대별 배차 간격(출퇴근·낮·밤, 주말은 낮 간격)
+// ---- 운행표: 실제 시간표(r.tt — 열차마다 정차 패턴 p{a, b, t[k] 도착 오프셋, 통과 NaN}과 기준 시각 D)가 있으면 그대로,
+// 없으면 기점 05:30 부터 시간대별 배차 간격(출퇴근·낮·밤, 주말은 낮 간격) 추정. 열차 = { D, p, x(급행) }, k 역 도착 = D + p.t[k]
 function subWeekend() { const w = new Date(Date.now() + BUS.off * 1000).getDay(); return w === 0 || w === 6; }
 function subHw(r, t, wk) { const h = (t / 3600) % 24, [pk, dy, nt] = r.hw; return 60 * (h >= 22 || h < 6.5 ? nt : !wk && ((h >= 7 && h < 9.5) || (h >= 17.5 && h < 20)) ? pk : dy); }
-function subDeps(r) {
-  const wk = subWeekend() ? 1 : 0; if (r.deps && r.wk === wk) return r.deps;
-  const out = []; let t = 5.5 * 3600 + (r.ri * 47) % 240; while (t < 24 * 3600) { out.push(t); t += subHw(r, t, wk); }
-  r.deps = out; r.wk = wk; return out;
+function subP0(r) { if (!r.p0) r.p0 = { a: 0, b: r.st.length - 1, t: Float64Array.from(r.t) }; return r.p0; }
+function subTrips(r) {
+  const wk = subWeekend() ? 1 : 0; if (r.trips && r.wk === wk) return r.trips;
+  const src = r.tt && (r.tt[wk ? 'e' : 'w'] || r.tt[wk ? 'w' : 'e']), out = [];
+  if (r.tt && !src) { r.real = true; r.trips = out; r.wk = wk; r.ak = []; return out; } // 시간표 있는 노선의 다른 계통: 열차 없음
+  if (src) {
+    const n = r.st.length, P = src[0].map((q) => { const a = q[0], t = new Float64Array(n).fill(NaN); for (let i = 1; i < q.length; i++) if (q[i] >= 0) t[a + i - 1] = q[i]; return { a, b: a + q.length - 2, t }; }), d = src[1];
+    for (let i = 0; i < d.length; i += 3) out.push({ D: d[i], p: P[d[i + 1]], x: d[i + 2] });
+  } else { const p0 = subP0(r); let t = 5.5 * 3600 + (r.ri * 47) % 240; while (t < 24 * 3600) { out.push({ D: t, p: p0, x: r.x }); t += subHw(r, t, wk); } }
+  r.real = !!src; r.trips = out; r.wk = wk; r.ak = []; return out;
 }
-function subNext(r, k, T) { // 시각 T(하루 초) 이후 k번째 정차역에 들어오는 첫 열차의 도착 시각(같은 시계, 자정 넘으면 +86400)
-  const D = subDeps(r), tk = r.t[k]; let best = Infinity;
+function subArrK(r, k) { // k 역에 서는 열차들 [도착 시각, 열차 번호] 시각순
+  const Tr = subTrips(r); if (r.ak[k]) return r.ak[k];
+  const L = []; Tr.forEach((tr, i) => { const v = tr.p.t[k]; if (v === v) L.push([tr.D + v, i]); }); L.sort((a, b) => a[0] - b[0]); return (r.ak[k] = L);
+}
+const subServes = (tr, k) => tr.p.t[k] === tr.p.t[k];
+// 시각 T(하루 초) 이후 k 역에 들어오는 첫 열차 { A 도착(같은 시계, 자정 넘으면 +86400), tr, D = tr.D + 날 보정 }. board 면 k 에서 끝나는 열차 빼고, to 면 그 역에 서는 열차만
+function subNextTrip(r, k, T, board, to) {
+  const L = subArrK(r, k), Tr = r.trips; let best = null;
   for (const off of [-86400, 0, 86400]) {
-    const want = T - tk - off; let lo = 0, hi = D.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (D[m] < want) lo = m + 1; else hi = m; }
-    if (lo < D.length) best = Math.min(best, D[lo] + tk + off);
+    const want = T - off; let lo = 0, hi = L.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (L[m][0] < want) lo = m + 1; else hi = m; }
+    for (; lo < L.length; lo++) { const tr = Tr[L[lo][1]]; if ((board && k >= tr.p.b) || (to != null && (to > tr.p.b || !subServes(tr, to)))) continue; break; }
+    if (lo < L.length && (!best || L[lo][0] + off < best.A)) { const tr = Tr[L[lo][1]]; best = { A: L[lo][0] + off, tr, D: tr.D + off }; }
   }
   return best;
 }
-function subTrainAt(r, D, T) { // 기점 출발 D 인 열차의 지금 앞머리 위치(경로 거리 s)
-  const t = T - D, n = r.t.length; if (t < 0 || t > r.t[n - 1] + SUB_DW) return null;
-  let k = 0; while (k < n - 1 && r.t[k + 1] <= t) k++;
-  const tk = r.t[k]; if (t - tk < SUB_DW || k === n - 1) return { k, s: r.s[k], v: 0, dwell: true, tin: t - tk };
-  const Tr = Math.max(5, r.t[k + 1] - tk - SUB_DW), L = r.s[k + 1] - r.s[k], tau = t - tk - SUB_DW;
+function subNext(r, k, T, board) { const b = subNextTrip(r, k, T, board); return b ? b.A : Infinity; }
+const subTripKey = (r, b) => r.ri + ':' + Math.round(b.D) + ':' + b.tr.p.a;
+const subTripTo = (r, tr, k) => (r.st[0] === r.st[r.st.length - 1] && tr.p.b === r.st.length - 1 ? subTo(r, k) : subName(r.st[tr.p.b]));
+function subTrainAt(r, D, T, p) { // 기준 시각 D·정차 패턴 p 인 열차의 지금 앞머리 위치(경로 거리 s), k 지난(서 있는) 정차역·j 다음 정차역
+  p = p || subP0(r); const t = T - D, pt = p.t; if (t < pt[p.a] || t > pt[p.b] + SUB_DW) return null;
+  let k = p.a; for (let i = p.a + 1; i <= p.b; i++) if (pt[i] <= t) k = i;
+  const tk = pt[k]; if (t - tk < SUB_DW || k === p.b) return { k, j: k, s: r.s[k], v: 0, dwell: true, tin: t - tk };
+  let j = k + 1; while (j < p.b && !(pt[j] === pt[j])) j++;
+  const Tr = Math.max(5, pt[j] - tk - SUB_DW), L = r.s[j] - r.s[k], tau = t - tk - SUB_DW;
   const disc = SUB_ACC * SUB_ACC * Tr * Tr - 4 * SUB_ACC * L; let vm = SUB_ACC * Tr / 2; if (disc > 0) vm = (SUB_ACC * Tr - Math.sqrt(disc)) / 2;
   const ta = vm / SUB_ACC; let s, v;
   if (tau < ta) { s = 0.5 * SUB_ACC * tau * tau; v = SUB_ACC * tau; } else if (tau > Tr - ta) { const q = Tr - tau; s = L - 0.5 * SUB_ACC * q * q; v = SUB_ACC * q; } else { s = 0.5 * SUB_ACC * ta * ta + vm * (tau - ta); v = vm; }
   if (disc <= 0) { const full = SUB_ACC * Tr * Tr / 4; s *= L / full; v *= L / full; }
-  return { k, s: r.s[k] + clamp(s, 0, L), v, dwell: false, tin: tau };
+  return { k, j, s: r.s[k] + clamp(s, 0, L), v, dwell: false, tin: tau };
 }
 function subPathPos(r, s, out = {}) {
   const c = r.cum, n = r.n; s = clamp(s, 0, c[n - 1]); let lo = 0, hi = n - 1;
@@ -6467,17 +6485,17 @@ function subDoorF(tau) { return tau < 0 || tau > SUB_DW ? 0 : clamp((tau - 2) / 
 function subStationTrains(R, T) {
   const seen = new Set();
   for (const F of Object.values(R.lines)) for (const tk of Object.values(F.trk)) {
-    const r = tk.r, A = subNext(r, tk.k, T - SUB_DW - 40); if (!isFinite(A)) continue;
-    const tau = T - A; if (tau < -55) continue;
+    const r = tk.r, nb = subNextTrip(r, tk.k, T - SUB_DW - 40); if (!nb) continue;
+    const A = nb.A, tau = T - A; if (tau < -55) continue;
     let uf = tk.uStop; if (tau < 0) uf -= tk.dirU * 0.5 * SUB_ACC * tau * tau; else if (tau > SUB_DW) uf += tk.dirU * 0.5 * SUB_ACC * (tau - SUB_DW) ** 2;
     if (Math.abs(uf) > F.len / 2 + 420) continue;
-    const key = r.ri + ':' + Math.round(A - r.t[tk.k]); if (SUB.ride && SUB.ride.key === key) continue;
+    const key = subTripKey(r, nb); if (SUB.ride && SUB.ride.key === key) continue;
     seen.add(key); let o = R.trains.get(key);
-    if (!o) { o = { tr: subTrainMesh(F.c), tk, F, A }; R.grp.add(o.tr); R.trains.set(key, o); }
+    if (!o) { o = { tr: subTrainMesh(F.c), tk, F, A, nb }; R.grp.add(o.tr); R.trains.set(key, o); }
     o.tau = tau; o.uf = uf; o.open = subDoorF(tau);
     const [x, y] = F.W(uf, tk.v); o.tr.position.set(x, F.zp, -y); o.tr.rotation.y = Math.atan2(tk.dirU * F.ay, tk.dirU * F.ax);
     subSetDoors(o.tr, tk.carSide, o.open);
-    if (tau > -42 && tau < -38 && !SUB.ann.has('a' + key) && SUB.on && subOnLine(F.c)) { SUB.ann.add('a' + key); toast(`${subTo(r, tk.k)} 방면 열차가 들어오고 있습니다`, `${(LINES[F.c] || ['', '', F.c])[2]} · 안전문에서 한 걸음 물러서 주세요`); subChime(); }
+    if (tau > -42 && tau < -38 && !SUB.ann.has('a' + key) && SUB.on && subOnLine(F.c)) { SUB.ann.add('a' + key); toast(`${subTripTo(r, nb.tr, tk.k)}행${nb.tr.x ? ' 급행' : ''} 열차가 들어오고 있습니다`, `${(LINES[F.c] || ['', '', F.c])[2]} · 안전문에서 한 걸음 물러서 주세요`); subChime(); }
   }
   for (const [k, o] of R.trains) if (!seen.has(k)) { R.grp.remove(o.tr); R.trains.delete(k); }
   for (const p of R.psd) { // 안전문 문짝은 그 선로 열차 문과 같이
@@ -6569,27 +6587,27 @@ function subStep(dt) {
   bike.x = x; bike.y = y; bike.z = z; bike.v = moving ? SUB_WALK : 0; SUB.walkPh = (SUB.walkPh || 0) + (moving ? dt * 7 : 0);
   const q = SUB.lastZ;
   if (q && q.top && q.k === 'stair' && zLoc(q, x, y)[0] > q.hl - 0.45 && !SUB.ap) { subExit(q.ex); return; }
-  if (SUB.ap === null && SUB.trip && SUB.trip.st === 'wait') { const o = subNearDoor(R, x, y, 30, SUB.trip.leg.r); if (o) subGo([[o.px, o.py, bike.z]], () => subBoard(o.o, o.d), '열차로'); }
+  if (SUB.ap === null && SUB.trip && SUB.trip.st === 'wait') { const o = subNearDoor(R, x, y, 30, SUB.trip.leg.r, SUB.trip.leg.kTo); if (o) subGo([[o.px, o.py, bike.z]], () => subBoard(o.o, o.d), '열차로'); }
 }
 function subZoneChange(q) {
   const p = SUB.lastZ; SUB.lastZ = q;
   if (!p || p === q) return;
   if (p.k === 'gate' && q.k !== 'gate' && !!q.paid !== SUB.paid) { SUB.paid = !!q.paid; subBeep(); toast(SUB.paid ? '삑 — 승차 태그' : '삑 — 하차 태그', SUB.paid ? '교통카드 기본요금 1,550원(거리·환승에 따라 달라요)' : ''); }
 }
-function subNearDoor(R, x, y, rr, onlyR) { // 문이 열린 열차의 가장 가까운 문(승강장 쪽 가장자리)
+function subNearDoor(R, x, y, rr, onlyR, kTo) { // 문이 열린 열차의 가장 가까운 문(승강장 쪽 가장자리). kTo 면 그 역에 서는 열차만
   let best = null, bd = rr;
   for (const o of R.trains.values()) {
-    if (o.open < 0.7 || (onlyR && o.tk.r !== onlyR)) continue; const F = o.F;
+    if (o.open < 0.7 || (onlyR && o.tk.r !== onlyR) || (kTo != null && (kTo > o.nb.tr.p.b || !subServes(o.nb.tr, kTo)))) continue; const F = o.F;
     for (const [u, ci, j] of o.tk.doors) { const du = u - o.tk.uStop + o.uf, [px, py] = F.W(du, o.tk.v + o.tk.side * 1.9), dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = { o, d: [du, ci, j], px, py }; } }
   }
   return best;
 }
 function subBoard(o, dr) {
-  const T = subT(), tk = o.tk, D = Math.round(subNext(tk.r, tk.k, T - SUB_DW - 40) - tk.r.t[tk.k]);
-  SUB.ride = { r: tk.r, D, k0: tk.k, key: tk.r.ri + ':' + D, ci: dr[1], du: (tk.uStop - dr[0]) * tk.dirU, off: SUB.trip && SUB.trip.st === 'wait' ? SUB.trip.leg.kTo : null, wantOff: false, tr: o.tr, carSide: tk.carSide, lastK: tk.k, t0: busSec() };
+  const tk = o.tk, nb = o.nb;
+  SUB.ride = { r: tk.r, D: nb.D, p: nb.tr.p, x: nb.tr.x, k0: tk.k, key: subTripKey(tk.r, nb), ci: dr[1], du: (tk.uStop - dr[0]) * tk.dirU, off: SUB.trip && SUB.trip.st === 'wait' ? SUB.trip.leg.kTo : null, wantOff: false, tr: o.tr, carSide: tk.carSide, lastK: tk.k, t0: busSec() };
   SUB.S.trains.delete(SUB.ride.key); SUB.S.grp.remove(o.tr); scene.add(o.tr); SUB.on = false; SUB.ap = null;
   subCarInterior(SUB.ride); camYaw = 0; snapCam = true;
-  const to = subTo(tk.r, tk.k); toast(`${to}행 열차를 탔어요`, `${(LINES[tk.r.c] || ['', '', tk.r.c])[2]}${tk.r.x ? ' 급행' : ''} · E 다음 역에서 내리기`);
+  const to = subTripTo(tk.r, nb.tr, tk.k); toast(`${to}행 열차를 탔어요`, `${(LINES[tk.r.c] || ['', '', tk.r.c])[2]}${nb.tr.x ? ' 급행' : ''} · E 다음 역에서 내리기`);
   if (SUB.trip && SUB.trip.st === 'wait') subTripPhase('ride', 'ride');
 }
 // 탄 칸 안: 바닥·긴 의자·손잡이 기둥·천장 조명·창(유리)·문 위 안내판. 그 칸 몸체 겉면은 숨긴다
@@ -6619,18 +6637,18 @@ function subDisp(rd, txt) { if (!rd.inner || rd.dispTxt === txt) return; rd.disp
 // ---- 타는 중
 const _sp = {};
 function subRideStep(dt) {
-  const rd = SUB.ride, r = rd.r, T = subT(), st = subTrainAt(r, rd.D, T);
-  if (!st) { subAlight(r.st.length - 1, true); return; }
-  // 가까운 정차역(450m 안)을 지어 두고, 그 역 300m 안에서는 역 좌표계 선로를 따른다(승강장과 열차가 맞게)
-  let kk = -1; for (const k of [st.k, st.k + 1]) if (k < r.st.length && Math.abs(st.s - r.s[k]) < 450 && (kk < 0 || Math.abs(st.s - r.s[k]) < Math.abs(st.s - r.s[kk]))) kk = k;
+  const rd = SUB.ride, r = rd.r, T = subT(), st = subTrainAt(r, rd.D, T, rd.p);
+  if (!st) { subAlight(rd.p.b, true); return; }
+  // 가까운 역(450m 안, 급행이 지나치는 역 포함)을 지어 두고, 그 역 300m 안에서는 역 좌표계 선로를 따른다(승강장과 열차가 맞게)
+  let kk = -1; for (let k = st.k; k <= st.j; k++) if (Math.abs(st.s - r.s[k]) < 450 && (kk < 0 || Math.abs(st.s - r.s[k]) < Math.abs(st.s - r.s[kk]))) kk = k;
   if (kk >= 0 && (!SUB.S || SUB.S.si !== r.st[kk])) { subDispose(SUB.S); SUB.S = subBuild(r.st[kk]); }
   let x, y, z, h, inSt = false;
-  const R = SUB.S, F = R && R.lines[r.c], kS = R ? [st.k - 1, st.k, st.k + 1].find((k) => k >= 0 && k < r.st.length && r.st[k] === R.si) : undefined, tk = F && kS !== undefined ? F.trk[r.ri + ':' + kS] : null;
+  const R = SUB.S, F = R && R.lines[r.c], kS = R ? [st.k - 1, ...Array.from({ length: st.j - st.k + 2 }, (_, i) => st.k + i)].find((k) => k >= 0 && k < r.st.length && r.st[k] === R.si) : undefined, tk = F && kS !== undefined ? F.trk[r.ri + ':' + kS] : null;
   if (tk && Math.abs(st.s - r.s[kS]) < 300) {
     const uf = tk.uStop + tk.dirU * (st.s - r.s[kS]); [x, y] = F.W(uf, tk.v); z = F.zp; h = Math.atan2(tk.dirU * F.ay, tk.dirU * F.ax); inSt = true;
   } else {
     const p = subPathPos(r, st.s, _sp); x = p.x; y = p.y; h = p.h;
-    const k0 = st.k, k1 = Math.min(r.st.length - 1, st.k + 1), f = clamp((st.s - r.s[k0]) / ((r.s[k1] - r.s[k0]) || 1), 0, 1);
+    let k0 = st.k; while (k0 + 1 < st.j && r.s[k0 + 1] <= st.s) k0++; const k1 = Math.min(r.st.length - 1, Math.max(k0 + 1, k0 === st.j ? k0 : k0 + 1)), f = clamp((st.s - r.s[k0]) / ((r.s[k1] - r.s[k0]) || 1), 0, 1);
     z = subZp(r.st[k0], r.c) * (1 - f) + subZp(r.st[k1], r.c) * f; if (p.fl === 0) z = Math.max(z, H(x, y) + 0.4);
   }
   rd.tr.position.set(x, z, -y); rd.tr.rotation.y = h;
@@ -6640,10 +6658,10 @@ function subRideStep(dt) {
   SUB.under = z < H(bike.x, bike.y) - 3;
   subTunnel(r, st.s, z, SUB.under && !inSt);
   // 안내(출발 직후 '이번 역은', 도착 때 '…역입니다')
-  const nk = st.dwell ? st.k : st.k + 1, nm = subName(r.st[nk]), side = (r.dr[nk] || 'R?');
+  const nk = st.dwell ? st.k : st.j, nm = subName(r.st[nk]), side = (r.dr[nk] || 'R?');
   if (!st.dwell && st.tin < 3 && !SUB.ann.has('n' + rd.key + nk)) { SUB.ann.add('n' + rd.key + nk); toast(`이번 역은 ${nm}역입니다`, `내리실 문은 ${side[0] === 'L' ? '왼쪽' : '오른쪽'}입니다${side[1] ? ' (추정)' : ''}`); subChime(); }
   subDisp(rd, st.dwell ? `${nm} · ${side[0] === 'L' ? '왼쪽' : '오른쪽'} 문` : `이번 역 ${nm}`);
-  if (st.dwell && st.k > rd.k0 && open > 0.7 && (rd.wantOff || rd.off === st.k || st.k === r.st.length - 1)) subAlight(st.k);
+  if (st.dwell && st.k > rd.k0 && open > 0.7 && (rd.wantOff || rd.off === st.k || st.k === rd.p.b)) subAlight(st.k, st.k === rd.p.b && rd.off !== st.k);
 }
 function subAlight(k, forced) {
   const rd = SUB.ride, r = rd.r; if (!SUB.S || SUB.S.si !== r.st[k]) { subDispose(SUB.S); SUB.S = subBuild(r.st[k]); }
@@ -6718,14 +6736,14 @@ function subPanel() {
   let h = `<div class="bh"><div><div class="bn">${Object.keys(s.L).map(subBadge).join(' ')} ${esc(s.n)}역</div><div class="bs">${TOUCH && !SUB.more ? '' : info + (SUB.paid ? ' · ' : '')}${SUB.paid ? '개찰구 안' : ''}</div></div><button class="x" id="sbX" aria-label="닫기">✕</button></div>`;
   const rows = [];
   for (const F of Object.values(R.lines)) for (const [key, tk] of Object.entries(F.trk)) {
-    if (tk.k >= tk.r.st.length - 1) continue; const A = subNext(tk.r, tk.k, T - 10); rows.push([A - T, tk, key, F]);
+    if (tk.k >= tk.r.st.length - 1) continue; const nb = subNextTrip(tk.r, tk.k, T - 10, true); if (!nb) continue; rows.push([nb.A - T, tk, key, F, nb]);
   }
-  const uniq = new Map(); for (const r of rows.sort((a, b) => a[0] - b[0])) { const k = r[1].r.c + subTo(r[1].r, r[1].k) + r[1].r.x; if (!uniq.has(k)) uniq.set(k, r); }
+  const uniq = new Map(); for (const r of rows.sort((a, b) => a[0] - b[0])) { const k = r[1].r.c + subTripTo(r[1].r, r[4].tr, r[1].k) + r[4].tr.x; if (!uniq.has(k)) uniq.set(k, r); }
   h += `<div class="bl">`;
   const all = [...uniq.values()], lim = SUB.more ? 9 : TOUCH ? 2 : 6;
-  for (const [e, tk, key] of all.slice(0, lim)) {
-    const r = tk.r, nx = subName(r.st[tk.k + 1]), on = SUB.want === key;
-    h += `<button class="br${on ? ' on' : ''}" data-sk="${key}">${subBadge(r.c)}<span class="bd">${esc(subTo(r, tk.k))} 방면${r.x ? ' 급행' : ''}<small>다음 ${esc(nx)} · 배차 추정</small></span><span class="be">${e < 30 ? '곧 도착' : Math.round(e / 60) + '분'}</span></button>`;
+  for (const [e, tk, key, , nb] of all.slice(0, lim)) {
+    const r = tk.r, tr = nb.tr; let j = tk.k + 1; while (j < tr.p.b && !subServes(tr, j)) j++; const nx = subName(r.st[j]), on = SUB.want === key;
+    h += `<button class="br${on ? ' on' : ''}" data-sk="${key}">${subBadge(r.c)}<span class="bd">${esc(subTripTo(r, tr, tk.k))}행${tr.x ? ' 급행' : ''}<small>다음 ${esc(nx)} · ${r.real ? '시간표' : '배차 추정'}</small></span><span class="be">${e < 30 ? '곧 도착' : Math.round(e / 60) + '분'}</span></button>`;
   }
   const nEx = R.exits.filter(Boolean).length;
   h += `</div><div>${all.length > (TOUCH ? 2 : 6) ? `<button class="lk" id="sbMore">${SUB.more ? '열차 접기 ▴' : `열차 ${all.length}개 다 보기 ▾`}</button> · ` : ''}<button class="lk" id="sbEx" style="margin:2px 0">출구 ${nEx}곳 ${SUB.showEx ? '접기 ▴' : '보기 ▾'}</button></div><div class="bl">`;
@@ -6735,13 +6753,14 @@ function subPanel() {
   if (el._h !== h) { el._h = h; el.innerHTML = h; }
 }
 function subRidePanel(el, act) {
-  const rd = SUB.ride, r = rd.r, T = subT(), st = subTrainAt(r, rd.D, T); if (!st) return;
+  const rd = SUB.ride, r = rd.r, T = subT(), st = subTrainAt(r, rd.D, T, rd.p); if (!st) return;
   act.hidden = false; act.textContent = (rd.wantOff ? '내리기 취소' : '다음 역에서 내리기') + (TOUCH ? '' : ' (E)'); SUB.act = ['off'];
-  el.hidden = false; const nk = st.dwell ? st.k : st.k + 1;
-  let h = `<div class="bh"><div><div class="bn">${subBadge(r.c)} ${esc(subTo(r, rd.k0))}행${r.x ? ' 급행' : ''}</div><div class="bs">${esc(subLineName(r.c))} · 배차·소요 ${r.te ? '추정' : '서울교통공사 표'}${SUB.trip ? ' · 출퇴근 시뮬레이션' : ''}</div></div></div><div class="bl">`;
-  for (let k = nk; k < Math.min(r.st.length, nk + 7); k++) {
-    const eta = rd.D + r.t[k] - T, dr = r.dr[k] || 'R?', tgt = rd.off === k || (rd.wantOff && k === nk);
-    h += `<div class="br ride${tgt ? ' on' : ''}"><span class="bb" style="background:${(LINES[r.c] || [0, '#888'])[1]}">${k - nk + 1}</span><span class="bd">${esc(subName(r.st[k]))}<small>내리는 문 ${dr[0] === 'L' ? '왼쪽' : '오른쪽'}${dr[1] ? '(추정)' : ''}</small></span><span class="be">${st.dwell && k === st.k ? '정차 중' : Math.max(1, Math.round(eta / 60)) + '분'}</span></div>`;
+  el.hidden = false; const nk = st.dwell ? st.k : st.j, pt = rd.p.t;
+  let h = `<div class="bh"><div><div class="bn">${subBadge(r.c)} ${esc(subTripTo(r, rd, rd.k0))}행${rd.x ? ' 급행' : ''}</div><div class="bs">${esc(subLineName(r.c))} · ${r.real ? '서울교통공사 열차 시간표' : '배차·소요 ' + (r.te ? '추정' : '서울교통공사 표')}${SUB.trip ? ' · 출퇴근 시뮬레이션' : ''}</div></div></div><div class="bl">`;
+  for (let k = nk, n = 0; k <= rd.p.b && n < 7; k++) {
+    if (!(pt[k] === pt[k])) continue; n++;
+    const eta = rd.D + pt[k] - T, dr = r.dr[k] || 'R?', tgt = rd.off === k || (rd.wantOff && k === nk);
+    h += `<div class="br ride${tgt ? ' on' : ''}"><span class="bb" style="background:${(LINES[r.c] || [0, '#888'])[1]}">${n}</span><span class="bd">${esc(subName(r.st[k]))}<small>내리는 문 ${dr[0] === 'L' ? '왼쪽' : '오른쪽'}${dr[1] ? '(추정)' : ''}</small></span><span class="be">${st.dwell && k === st.k ? '정차 중' : Math.max(1, Math.round(eta / 60)) + '분'}</span></div>`;
   }
   h += `</div><div class="bf"><button class="lk" id="sbNext">다음 역까지 건너뛰기</button>${rd.off != null ? ` · <button class="lk" id="sbTo">내릴 역까지 건너뛰기</button>` : ''}</div>`;
   if (el._h !== h) { el._h = h; el.innerHTML = h; }
@@ -6759,9 +6778,9 @@ function subPanelClick(e) {
   if (b.id === 'sbCom') { showOv('comOv'); return true; }
   if (b.id === 'sbEx') { SUB.showEx = !SUB.showEx; return true; }
   if (b.id === 'sbMore') { SUB.more = !SUB.more; return true; }
-  if (b.id === 'sbSkip' && SUB.want) { const tk = subWantTk(); if (tk) { const T = subT(), A = subNext(tk.r, tk.k, T - SUB_DW + 4); if (A - T > 12) subSkip(A - T - 12); else toast('열차가 들어오는 중이에요'); } return true; } // 들어오는·서 있는 열차는 건너뛰지 않는다
-  if (b.id === 'sbNext' && SUB.ride) { const rd = SUB.ride, st = subTrainAt(rd.r, rd.D, subT()); if (st) subSkip(rd.D + rd.r.t[Math.min(rd.r.st.length - 1, st.dwell ? st.k + 1 : st.k + 1)] - subT() - 3); return true; }
-  if (b.id === 'sbTo' && SUB.ride && SUB.ride.off != null) { const rd = SUB.ride; subSkip(rd.D + rd.r.t[rd.off] - subT() - 3); return true; }
+  if (b.id === 'sbSkip' && SUB.want) { const tk = subWantTk(); if (tk) { const T = subT(), A = subNext(tk.r, tk.k, T - SUB_DW + 4, true); if (A - T > 12) subSkip(A - T - 12); else toast('열차가 들어오는 중이에요'); } return true; } // 들어오는·서 있는 열차는 건너뛰지 않는다
+  if (b.id === 'sbNext' && SUB.ride) { const rd = SUB.ride, st = subTrainAt(rd.r, rd.D, subT(), rd.p); if (st) { let j = st.dwell ? st.k + 1 : st.j; while (j < rd.p.b && !subServes(rd, j)) j++; subSkip(rd.D + rd.p.t[Math.min(rd.p.b, j)] - subT() - 3); } return true; }
+  if (b.id === 'sbTo' && SUB.ride && SUB.ride.off != null) { const rd = SUB.ride; subSkip(rd.D + rd.p.t[rd.off] - subT() - 3); return true; }
   if (b.dataset.sk) { SUB.want = b.dataset.sk; const tk = subWantTk(); if (tk) subGoBoard(tk, () => toast(`${subTo(tk.r, tk.k)} 방면 타는 곳`, '열차가 와서 문이 열리면 E 또는 앞으로 걸어 타요')); return true; }
   if (b.dataset.se) { subGoExit(+b.dataset.se); return true; }
   return false;
@@ -6799,14 +6818,20 @@ function subPlan(fx, fy, tx, ty, T0) {
     const pv = prev[bi];
     for (const [ri, k] of d.st[bi].rs) {
       const r = d.rel[ri]; if (k >= r.st.length - 1 || (!pv.origin && pv.r === r)) continue;
-      const ready = best[bi] + (pv.origin ? subAcc(bi, r.c) : subXfer(bi, pv.r.c, r.c)), A = subNext(r, k, ready % 86400) + Math.floor(ready / 86400) * 86400; if (!isFinite(A)) continue;
-      for (let j = k + 1; j < r.st.length; j++) { const sj = r.st[j], arr = A + r.t[j] - r.t[k]; if (arr < best[sj] - 0.5) { best[sj] = arr; prev[sj] = { r, k, j, A, from: bi, ready }; open.add(sj); } }
+      const ready = best[bi] + (pv.origin ? subAcc(bi, r.c) : subXfer(bi, pv.r.c, r.c)), day = Math.floor(ready / 86400) * 86400;
+      let T1 = ready % 86400, seenB = -1;
+      for (let n = 0; n < 6; n++) { // 다음 몇 대: 짧게 끊기는 열차·급행이 못 가는 역은 뒤 열차로
+        const nb = subNextTrip(r, k, T1, true); if (!nb) break; const A = nb.A + day, p = nb.tr.p; T1 = nb.A + 1;
+        if (p.b <= seenB && !nb.tr.x) continue; seenB = Math.max(seenB, p.b);
+        for (let j = k + 1; j <= p.b; j++) { if (!subServes(nb.tr, j)) continue; const sj = r.st[j], arr = A + p.t[j] - p.t[k]; if (arr < best[sj] - 0.5) { best[sj] = arr; prev[sj] = { r, k, j, A, from: bi, ready, tr: nb.tr }; open.add(sj); } }
+        if (nb.A - (ready % 86400) > 1800) break;
+      }
     }
   }
   let end = null;
   for (const [sj, ej, w] of Dn) { const p = prev[sj]; if (!p || p.origin) continue; const tot = best[sj] + subAcc(sj, p.r.c) + w; if (!end || tot < end.t) end = { t: tot, si: sj, ei: ej, w }; }
   if (!end) return { direct, none: true };
-  const legs = []; let cur = end.si; while (!prev[cur].origin) { const p = prev[cur]; legs.unshift({ r: p.r, kFrom: p.k, kTo: p.j, A: p.A, arr: best[cur], ready: p.ready, from: p.from, to: cur }); cur = p.from; }
+  const legs = []; let cur = end.si; while (!prev[cur].origin) { const p = prev[cur]; legs.unshift({ r: p.r, kFrom: p.k, kTo: p.j, A: p.A, arr: best[cur], ready: p.ready, from: p.from, to: cur, tr: p.tr }); cur = p.from; }
   return { T0, o: { si: cur, ei: prev[cur].ei, w: prev[cur].w }, legs, d: end, end: end.t, direct };
 }
 const fmtHM = (t) => { t = ((t % 86400) + 86400) % 86400; return `${String(Math.floor(t / 3600)).padStart(2, '0')}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}`; };
@@ -6818,9 +6843,9 @@ function subPlanHTML(p) {
   p.legs.forEach((L, i) => {
     if (i) h += `<li>↔ 환승 ${esc(subName(L.from))}역 ${subLineName(p.legs[i - 1].r.c)} → ${subLineName(L.r.c)}</li>`;
     const dr = L.r.dr[L.kTo] || 'R?';
-    h += `<li>${subBadge(L.r.c)} ${esc(subName(L.from))} ${fmtHM(L.A)} → <b>${esc(subName(L.to))}</b> ${fmtHM(L.arr)} <small>${esc(subTo(L.r, L.kFrom))}행${L.r.x ? ' 급행' : ''} · ${L.kTo - L.kFrom}개 역 · 내리는 문 ${dr[0] === 'L' ? '왼쪽' : '오른쪽'}${dr[1] ? '(추정)' : ''}</small></li>`;
+    h += `<li>${subBadge(L.r.c)} ${esc(subName(L.from))} ${fmtHM(L.A)} → <b>${esc(subName(L.to))}</b> ${fmtHM(L.arr)} <small>${esc(subTripTo(L.r, L.tr, L.kFrom))}행${L.tr.x ? ' 급행' : ''} · ${Array.from({ length: L.kTo - L.kFrom }, (_, i) => L.kFrom + 1 + i).filter((k) => subServes(L.tr, k)).length}개 역 · 내리는 문 ${dr[0] === 'L' ? '왼쪽' : '오른쪽'}${dr[1] ? '(추정)' : ''}</small></li>`;
   });
-  h += `<li>🚶 ${ex(p.d.si, p.d.ei)} → 도보 ${Math.round(p.d.w / 60)}분</li></ol><p class="cm">배차는 노선별 시간대 간격 추정, 역 사이 시간은 서울교통공사 표(1~8호선)·선로 길이 추정. 실시간 아님.</p>`;
+  h += `<li>🚶 ${ex(p.d.si, p.d.ei)} → 도보 ${Math.round(p.d.w / 60)}분</li></ol><p class="cm">${p.legs.every((L) => L.r.real) ? '열차 시각은 서울교통공사 열차 시간표(평일·주말)' : '시간표 없는 노선은 배차·역 사이 시간 추정'}. 실시간 운행 정보는 아님.</p>`;
   return h;
 }
 function subTripPhase(ph, st) { const tr = SUB.trip, t = busSec(); if (tr.ph) tr.acc[tr.ph] = (tr.acc[tr.ph] || 0) + t - tr.tPh; tr.ph = ph; tr.tPh = t; if (st) tr.st = st; }
@@ -7117,7 +7142,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { SUB, subEnter, subExit, subPlan, subTripStart, subNext, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>

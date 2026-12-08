@@ -458,8 +458,10 @@ for rel in rels:
     R_OUT.append({'c': rel['c'], 'n': rel['name'], 'f': rel['from'] or stations[rel['stops'][0]['st']]['n'], 'to': rel['to'] or stations[rel['stops'][-1]['st']]['n'],
                   'x': int(rel['exp']), 'hw': rel['hw'], 'te': rel['te'], 'st': [SIDX[s['st']] for s in rel['stops']], 's': ss,
                   't': [round(v) for v in rel['t']], 'dr': rel['door'], 'p': [int(round(v * 2)) for xy in pts for v in xy], 'pf': ofl})
+import subway_tt  # 실제 시간표(raw/subway_tt) — 있으면 계통마다 열차별 정차 시각
+if (RAW / 'subway_tt' / 'tt').exists(): subway_tt.attach(R_OUT, [stations[s['i']]['alts'] for s in OUT_ST], log)
 out = {'v': 1, 'made': __import__('datetime').date.today().isoformat(),
-       'src': '노선·역·출구 OpenStreetMap 기여자 · 깊이·형식·역간 소요 서울교통공사(서울 열린데이터광장) · 건물 Overture Maps',
+       'src': '노선·역·출구 OpenStreetMap 기여자 · 깊이·형식·역간 소요 서울교통공사(서울 열린데이터광장) · 열차 시간표 서울교통공사_열차시간표(공공데이터포털) · 건물 Overture Maps',
        'line': {c: {'cars': v[0], 'carL': v[1], 'hw': v[3], 'lh': int(v[4])} for c, v in LINE.items()},
        'st': [{k: v for k, v in s.items() if k != 'i'} for s in OUT_ST], 'rel': R_OUT, 'mall': MALL_OUT}
 OUT.mkdir(parents=True, exist_ok=True)
