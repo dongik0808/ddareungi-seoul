@@ -10,9 +10,9 @@
   build.py 끝에서 `tools/build_bridges.py`(교량 이름 → `bridges.bin`)도 자동 실행.
   역별 호선은 `raw/osm_rail.json`(OSM 노선 relation, `tools/fetch_osm_rail.py` 가 Overpass 로 받음)을 `tools/rail_lines.py` 가 역 이름·위치에 맞춘다.
 - 지도 범위: `tools/region.py` 한 곳(서울 + 1기 신도시 + 수원·인천·하남: 경도 126.58~127.23, 위도 37.23~37.72, 2026-12-05 넓힘). 바꾸면 raw/ 를 지우고 fetch_all.sh 부터 다시.
-  넓힌 뒤 빌드 ~20분. 예전(126.70~127.19 / 37.32~37.72) raw 는 `raw/_v2_backup/`. 인천 GIS건물(AL_D010_28)은 아직 없음(브이월드 수동 다운로드 → raw/gis_building/ 후 build_gisbld.py).
+  넓힌 뒤 빌드 ~20분. 예전 범위 raw 백업(_v2_backup)은 2026-12-21 삭제. 인천 GIS건물(AL_D010_28)은 아직 없음(브이월드 수동 다운로드 → raw/gis_building/ 후 build_gisbld.py).
   실거래가·K-apt 시·구 목록은 `fetch_rtms.py`(GG_GU·IC_GU), 옛 코드(부천 41190·화성 41590·인천 중·동·서구)는 `OLD_LAWD` 로 법정동 기준 지금 구에 붙인다.
-  DEM 타일 번호도 여기서 계산한다. 원래 서울만 받던 raw 는 `raw/_seoul_v1/` 에 백업.
+  DEM 타일 번호도 여기서 계산한다. (서울만 받던 옛 raw 백업 _seoul_v1 은 2026-12-21 삭제.) raw/dem5_x(수치지도 압축 해제본)는 build_ngii_dem.py 가 필요할 때 다시 푼다.
 - 행정동 경계: `raw/admdong/HangJeongDong_ver*.geojson`(통계청 SGIS 기반 admdongkor, 공공누리 1유형·CC BY 4.0, 출처표시 필수).
   Overture 에 성남·부천·과천 등 동 경계가 없어서 동은 전부 이걸 쓰고, Overture locality 는 구·시 이름만 쓴다.
 - 브라우저 테스트: Playwright + 설치된 Chrome(`channel: 'chrome'`), three 는 jsDelivr 요청을 로컬 파일로 route. `tools/smoke-test.js` 참고.
