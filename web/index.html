@@ -471,6 +471,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
     <div class="setrow"><div>노선 버스·정류장<small>서울·경기·인천 실제 노선과 정류장. 정류장에서 E 로 타요</small></div><div class="seg" data-set="bus"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>그래픽<small>고화질은 PC용. 바꾸면 새로고침돼요</small></div><div class="seg" data-set="gfx"><button data-v="1">고화질</button><button data-v="0">가볍게</button></div></div>
+    <div class="setrow"><div>부드러움<small>60은 발열·배터리를 아껴요</small></div><div class="seg" data-set="fps"><button data-v="60">60</button><button data-v="0">최대</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
     <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
@@ -489,7 +490,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ddr_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ddr_' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1, bus: 1,
+const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, fps: 60, price: 1, icons: 1, tod: 1, rail: 1, bus: 1,
   // 표시 필터(P 키): 0 끔 · 1 가까이(근처에서만 이름표) · 2 멀리(멀리서도 핀). 기본은 지하철만 멀리
   poi_subway: 2, poi_school: 1, poi_hosp: 1, poi_shop: 1, poi_kinder: 1, poi_lib: 1, poi_park: 1, poi_wed: 0, poi_apt: 1, poi_bike: 1, poi_peak: 1, poi_lm: 1, gfx: GFX.DEFAULT }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
@@ -587,7 +588,8 @@ function parseTile(pack, tx, ty) {
 // ------------------------------------------------------------------ renderer & scene
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !GFX.on, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, GFX.on ? 1.5 : 1.75));
+canvas.addEventListener('webglcontextrestored', () => location.reload()); // 휴대폰이 그래픽 메모리를 거둬 가면 지난 위치에서 다시
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color(0xd3e0e6);
@@ -1295,6 +1297,7 @@ function stripLR(B, R, eL, eR, lift, col, ox, oy) { // 왼쪽·오른쪽 가장�
   for (let i = 0; i < R.m; i++) for (const o of [eL(i), eR(i)]) { const x = R.X[i] + R.NX[i] * o, y = R.Y[i] + R.NY[i] * o; B.pos.push(x, (isNaN(R.Z[i]) ? H(ox + x, oy + y) : R.Z[i]) + lift, -y); B.col.push(r, g, b); }
   for (let i = 0; i < R.m - 1; i++) { const a = base + 2 * i; B.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
 }
+function freeArr() { this.array = new this.array.constructor(0); } // GPU 에 올린 뒤 원본 정점을 메모리에서 놓는다
 function toGeo(B, normals = true) {
   if (!B.idx.length) return null;
   const g = new THREE.BufferGeometry();
@@ -1307,7 +1310,7 @@ function toGeo(B, normals = true) {
     const n = new Float32Array(B.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   }
-  g.computeBoundingSphere();
+  g.computeBoundingSphere(); for (const k in g.attributes) g.attributes[k].onUpload(freeArr); g.index.onUpload(freeArr);
   return g;
 }
 // 길 폭: 종류별 RW, 일방 큰길은 72%. 잠수교는 지도 데이터에 폭 2.6m 선 하나뿐이라 공개 제원(폭 18m)으로
@@ -1888,7 +1891,7 @@ function buildTrees(t, grp) {
   if (!nCone) cone.count = 0;
   for (const m of [trunk, round, cone]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
   if (GFX.on) { trunk.customDepthMaterial = round.customDepthMaterial = cone.customDepthMaterial = GFX.depthFar; GFX.setTrees(t.key, near); }
-  t.inst = [trunk, round, cone];
+  t.inst = [trunk, round, cone]; t.crown = t.inst;
 }
 
 function buildPalaceWalls(t, grp) { // 궁장(선 kind 3): 화강석 기단 1.2m + 붉은 전돌 벽 + 기와 지붕 덮개(높이 약 4.5m, 두께 1.2m)
@@ -2382,27 +2385,37 @@ function collectLabels(t) {
   }
 }
 
-function buildTile(t) {
-  const tb0 = performance.now();
-  const ox = t.tx * TS, oy = t.ty * TS;
-  const grp = new THREE.Group(); grp.position.set(ox, 0, -oy); t.group = grp;
-  t.rkeys = new Set(); t.bkeys = new Set();
-  t.data.ox = ox; t.data.oy = oy;
-  const gm = drawGround(t.data); t.canvas = gm.canvas; t.mask = gm.mask;
-  const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const tm = new THREE.Mesh(terrainGeo(ox, oy), GFX.ground(new GFX.LMat({ map: tex, alphaTest: 0.5 }))); tm.receiveShadow = true; grp.add(tm);
-  t.tex = tex;
-  buildRoads(t, grp); buildStreetLights(t, grp);
-  registerEdges(t); buildSignals(t, grp);
-  buildBuildings(t, grp);
-  buildTrees(t, grp); buildAptExtras(t, grp);
-  buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp); buildSigns(t, grp);
-  collectLabels(t);
-  scene.add(grp);
-  t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
+// 타일을 단계로 나눠 여러 프레임에 짓는다(한 번에 지으면 달릴 때 끊긴다). [이름, 함수, 멀면 숨길 거리(m, 0 = 늘 보임)]
+const TILE_STEPS = [
+  ['parse', (t) => { t.data = parseTile(t.pack, t.tx, t.ty); t.pack = null; t.data.ox = t.tx * TS; t.data.oy = t.ty * TS; t.rkeys = new Set(); t.bkeys = new Set(); }, 0],
+  ['ground', (t) => { const gm = drawGround(t.data); t.canvas = gm.canvas; t.mask = gm.mask; }, 0],
+  ['terrain', (t, grp) => {
+    const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(tex); t.canvas.width = t.canvas.height = 0; t.canvas = null; // GPU 에 올린 뒤엔 그림 메모리(4MB)를 놓는다
+    const tm = new THREE.Mesh(terrainGeo(t.data.ox, t.data.oy), GFX.ground(new GFX.LMat({ map: tex, alphaTest: 0.5 }))); tm.receiveShadow = true; grp.add(tm); t.tex = tex; scene.add(grp); setMask(t, 1); t.masked = true; }, 0],
+  ['roads', buildRoads, 0], ['lights', buildStreetLights, 1100], ['signals', (t, grp) => { registerEdges(t); buildSignals(t, grp); }, 900],
+  ['bld', buildBuildings, 0], ['trees', buildTrees, 0], ['apt', buildAptExtras, 900], ['st', (t, grp) => { buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); }, 900],
+  ['etc', (t, grp) => { buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp); buildSigns(t, grp); collectLabels(t); }, 0],
+];
+const _still = () => {}, TILE_MS = {};
+function buildTile(t) { // 한 단계씩. 다 끝나면 true
+  const t0 = performance.now(), ox = t.tx * TS, oy = t.ty * TS;
+  if (!t.group) { t.group = new THREE.Group(); t.group.position.set(ox, 0, -oy); t.group.matrixAutoUpdate = false; t.group.updateMatrix(); t.step = 0; t.far = []; t.buildMs = 0; t.group.updateMatrixWorld = _still; } // 안 움직이는 물체라 행렬은 지을 때 한 번만 계산
+  const grp = t.group, [name, fn, hide] = TILE_STEPS[t.step], n0 = grp.children.length;
+  fn(t, grp); THREE.Object3D.prototype.updateMatrixWorld.call(grp, true);
+  if (hide) for (let i = n0; i < grp.children.length; i++) { const o = grp.children[i]; if (!o.material || !o.material.isMeshBasicMaterial) t.far.push([o, hide]); } // 불빛(Basic)은 밤에 멀리서도 보여야 한다
+  const ms = performance.now() - t0; t.buildMs += ms; TILE_MS[name] = Math.max(TILE_MS[name] || 0, ms);
+  if (++t.step < TILE_STEPS.length) return false;
+  t.state = 'ready'; t.lod = -1; tileLOD(t); GFX.touch(); return true;
+}
+// 멀리서는 안 보이는 작은 것(기둥·울타리·놀이터·주차 차량)을 끄고 나무를 성긴 모형으로
+function tileLOD(t) {
+  const x0 = t.tx * TS, y0 = t.ty * TS, cx = camera.position.x, cy = -camera.position.z, d = Math.hypot(Math.max(x0 - cx, 0, cx - x0 - TS), Math.max(y0 - cy, 0, cy - y0 - TS));
+  const l = d < 250 ? 0 : d < 900 ? 1 : d < 1100 ? 2 : 3; if (l === t.lod) return; t.lod = l;
+  for (const [o, h] of t.far) o.visible = d < h;
+  if (t.crown) { const k = Math.min(l, 2); if (GFX.on) { t.crown[1].geometry = GFX.crownLow.round[k]; t.crown[2].geometry = GFX.crownLow.cone[k]; } t.crown[0].visible = l < 2; for (const m of t.crown) m.castShadow = l < 2; }
 }
 function disposeTile(t) {
-  t.disposed = true; tiles.delete(t.key); GFX.setTrees(t.key, null);
+  t.disposed = true; tiles.delete(t.key); GFX.setTrees(t.key, null); GFX.setParked(t.key, null);
   if (t.group) {
     scene.remove(t.group);
     t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat) { o.material.map.dispose(); o.material.dispose(); } });
@@ -2410,13 +2423,13 @@ function disposeTile(t) {
   if (t.rkeys) hashRemove(roadHash, t.rkeys, t);
   unregisterEdges(t); t.lamps = null; t.heads = null; t.stops = null;
   if (t.bkeys) hashRemove(bldHash, t.bkeys, t);
-  if (t.state === 'ready') setMask(t, 0);
+  if (t.masked) setMask(t, 0);
   t.data = null; t.canvas = null; t.mask = null; t.mc = null;
 }
 async function requestTile(t) {
   const pack = await getPack(Math.floor(t.tx / META.pack), Math.floor(t.ty / META.pack));
   if (t.disposed) return;
-  t.data = parseTile(pack, t.tx, t.ty); t.state = 'parsed'; buildQueue.push(t);
+  t.pack = pack; t.state = 'parsed'; buildQueue.push(t);
 }
 function updateTiles(force) {
   const ctx = Math.floor(bike.x / TS), cty = Math.floor(bike.y / TS), R = veh === 'plane' && bike.agl > 120 ? Math.max(settings.view, 3) : settings.view;
@@ -2431,14 +2444,15 @@ function updateTiles(force) {
   for (const t of [...tiles.values()]) if (Math.max(Math.abs(t.tx - ctx), Math.abs(t.ty - cty)) > R + 1) disposeTile(t);
 }
 function processBuildQueue() {
+  if (frame % 20 === 0) for (const t of tiles.values()) if (t.state === 'ready') tileLOD(t);
   if (!buildQueue.length) return;
-  const t0 = performance.now();
-  while (buildQueue.length && performance.now() - t0 < 14) {
+  const t0 = performance.now(), here = tileAt(bike.x, bike.y), lim = !started || !here || here.state !== 'ready' ? 16 : 4; // 달리는 중엔 프레임당 조금씩, 지금 있는 곳이 비었으면 서둘러
+  do {
     let bi = 0, bd = 1e9;
     for (let i = 0; i < buildQueue.length; i++) { const t = buildQueue[i]; const d = Math.hypot((t.tx + 0.5) * TS - bike.x, (t.ty + 0.5) * TS - bike.y); if (d < bd) { bd = d; bi = i; } }
-    const t = buildQueue.splice(bi, 1)[0];
-    if (!t.disposed) buildTile(t);
-  }
+    const t = buildQueue[bi];
+    if (t.disposed || buildTile(t)) buildQueue.splice(bi, 1);
+  } while (buildQueue.length && performance.now() - t0 < lim);
 }
 function applyShadowFlags(recompile) {
   renderer.shadowMap.enabled = !!settings.shadows; sun.castShadow = !!settings.shadows; GFX.setShadows(settings.shadows);
@@ -3911,10 +3925,12 @@ function geoFrom(G) {
 }
 const NPC_CAR_GEO = GFX.on ? GFX.carGeo() : (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09];
   boxInto(G, 4.3, 0.62, 1.78, 0, 0.66, 0, W); boxInto(G, 2.3, 0.6, 1.6, -0.2, 1.27, 0, K, 0.24); boxInto(G, 4.0, 0.32, 1.66, 0, 0.2, 0, T); return geoFrom(G); })();
+const NPC_CAR_LOW = GFX.on ? GFX.carGeo(true) : null;
 const NPC_BUS_GEO = GFX.on ? GFX.busGeo() : (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
 const matNpc = GFX.vehicle(new GFX.LMat({ vertexColors: true }));
-for (const g of [GFX.geoFarRound, GFX.geoFarCone]) if (g) SHARED_GEO.add(g);
+const matNpcFar = GFX.on ? GFX.vehicle(new GFX.LMat({ vertexColors: true }), GFX.CAR_NEAR) : null; GFX.initParked(NPC_CAR_GEO, matNpc);
+for (const g of GFX.on ? [...GFX.crownLow.round, ...GFX.crownLow.cone, NPC_CAR_LOW] : []) SHARED_GEO.add(g);
 SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo, HELI.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
 // ------------------------------------------------------------------ 단지 부대시설: 놀이터 기구(면 23 고무 포장 = 새 단지·공원 복합 놀이대, 24 모래 = 옛 단지 철제 기구) · 지상주차 차(선 kind 4)
 const matPlay = new GFX.LMat({ vertexColors: true });
@@ -3994,7 +4010,8 @@ function buildAptExtras(t, grp) {
     }
   }
   if (cars.length) {
-    const m = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, cars.length), M = new THREE.Matrix4();
+    const m = new THREE.InstancedMesh(NPC_CAR_LOW || NPC_CAR_GEO, matNpcFar || matNpc, cars.length), M = new THREE.Matrix4();
+    if (GFX.on) { m.customDepthMaterial = GFX.depthCar; GFX.setParked(t.key, Object.assign(cars.map(([x, y, a, r]) => [ox + x, H(ox + x, oy + y), -(oy + y), a, CAR_COLS[Math.floor(r * 97 % 1 * CAR_COLS.length)]]), { x0: ox, x1: ox + TS, z0: -oy - TS, z1: -oy })); }
     cars.forEach(([x, y, a, r], i) => { M.compose(_ppv.set(x, H(ox + x, oy + y), -y), _pq.setFromEuler(_pe.set(0, a, 0)), _ps.set(1, 1, 1)); m.setMatrixAt(i, M); m.setColorAt(i, CAR_COLS[Math.floor(r * 97 % 1 * CAR_COLS.length)]); });
     m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); t.inst = (t.inst || []).concat([m]);
   }
@@ -4018,6 +4035,7 @@ const BUS_COLS = ['#3d5bab', '#5bb025', '#5bb025', '#e60012'].map((h) => new THR
 const PED_COLS = ['#2f4a6e', '#2b2b30', '#8a3b3b', '#c9a227', '#e8e6df', '#4c6b4a', '#6b4f7a', '#b46a3c'].map((h) => new THREE.Color(h));
 const TRAF = { cars: [], peds: [], max: [0, 70, 140], maxPed: [0, 60, 120] };
 TRAF.carMesh = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, 150); TRAF.busMesh = new THREE.InstancedMesh(NPC_BUS_GEO, matNpc, 64);
+TRAF.carLow = NPC_CAR_LOW ? new THREE.InstancedMesh(NPC_CAR_LOW, matNpc, 150) : null; if (TRAF.carLow) { TRAF.carLow.count = 0; TRAF.carLow.castShadow = true; TRAF.carLow.frustumCulled = false; scene.add(TRAF.carLow); }
 TRAF.pedBody = new THREE.InstancedMesh(GFX.on ? GFX.pedGeo() : new THREE.CapsuleGeometry(0.21, 0.78, 3, 8).translate(0, 0.95, 0), GFX.person(new GFX.LMat()), 128);
 TRAF.pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.67, 0), new GFX.LMat({ color: 0xe0b896 }), 128);
 for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.pedBody, TRAF.pedHead]) { m.count = 0; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
@@ -4155,18 +4173,18 @@ function updateTraffic(dt) {
   for (let i = 0; i < 4 && TRAF.cars.length < want; i++) spawnCar(TRAF.cars.length < want * 0.6 ? 20 : 90);
   for (let i = 0; i < 3 && TRAF.peds.length < wantP; i++) spawnPed();
   if (!openOv) { updateCars(dt, now); updatePeds(dt); }
-  let nc = 0, nb = 0;
+  let nc = 0, nb = 0, nd = 0, nl = 0;
   for (const c of TRAF.cars) {
     _m4.compose(_pv.set(c.x, c.z, -c.y), _q.setFromAxisAngle(_yax, c.h), _sv);
     if (matBeam.visible) TRAF.beam.setMatrixAt(nc + nb, _m4);
-    if (c.bus) { TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col); } else { TRAF.carMesh.setMatrixAt(nc, _m4); TRAF.carLamp.setMatrixAt(nc, _m4); TRAF.carMesh.setColorAt(nc++, c.col); }
+    if (c.bus) { TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col); } else { TRAF.carLamp.setMatrixAt(nc++, _m4); if (TRAF.carLow && Math.hypot(c.x - camera.position.x, c.y + camera.position.z) > 70) { TRAF.carLow.setMatrixAt(nl, _m4); TRAF.carLow.setColorAt(nl++, c.col); } else { TRAF.carMesh.setMatrixAt(nd, _m4); TRAF.carMesh.setColorAt(nd++, c.col); } }
   }
   for (const c of BUS.agents) { // 노선 버스
     if (nb >= 64) break; _m4.compose(_pv.set(c.x, c.z, -c.y), _q.setFromAxisAngle(_yax, c.h), _sv);
     if (matBeam.visible) TRAF.beam.setMatrixAt(nc + nb, _m4);
     TRAF.busMesh.setMatrixAt(nb, _m4); TRAF.busLamp.setMatrixAt(nb, _m4); TRAF.busMesh.setColorAt(nb++, c.col);
   }
-  TRAF.carMesh.count = TRAF.carLamp.count = nc; TRAF.busMesh.count = TRAF.busLamp.count = nb; TRAF.beam.count = matBeam.visible ? nc + nb : 0;
+  TRAF.carMesh.count = nd; TRAF.carLamp.count = nc; if (TRAF.carLow) { TRAF.carLow.count = nl; TRAF.carLow.instanceMatrix.needsUpdate = true; if (TRAF.carLow.instanceColor) TRAF.carLow.instanceColor.needsUpdate = true; } TRAF.busMesh.count = TRAF.busLamp.count = nb; TRAF.beam.count = matBeam.visible ? nc + nb : 0;
   for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   let np = 0;
   for (const p of TRAF.peds) {
@@ -5204,8 +5222,8 @@ const RMODE = {
 };
 const RVMAX = { walk: 1.25, bike: 4.7, car: 27.8 };
 let RG = null, rgLoading = null;
-function loadRouteGraph() {
-  if (!rgLoading) rgLoading = fetchBin('data/route.bin').then((buf) => {
+// 길 그래프 풀기·연결 덩어리·칸 색인은 양이 커서(수십만 간선) 작업자(Worker)에서 하고 결과 배열만 넘겨받는다
+function parseRG(buf, OK) {
     const dv = new DataView(buf), hl = dv.getUint32(0, true), hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
     const T = { '<i4': Int32Array, '<u4': Uint32Array, '<f4': Float32Array, '<i2': Int16Array, '<u2': Uint16Array, '|u1': Uint8Array };
     let o = 4 + hl; const A = {};
@@ -5226,19 +5244,36 @@ function loadRouteGraph() {
     for (let i = 0; i < nn; i++) deg[i + 1] += deg[i];
     const adj = new Int32Array(ne * 2), fill = deg.slice(0, nn);
     for (let e = 0; e < ne; e++) { adj[fill[A.ea[e]]++] = e * 2; adj[fill[A.eb[e]]++] = e * 2 + 1; } // 코드 = 간선×2 + (거꾸로면 1)
-    RG = { nn, ne, X, Y, ea: A.ea, eb: A.eb, len: A.elen, cls: A.ecls, fl: A.efl, gxy: A.gxy, ez: A.ez, goff, zoff, adj, adj0: deg, bb,
+    const RG = { nn, ne, X, Y, ea: A.ea, eb: A.eb, len: A.elen, cls: A.ecls, fl: A.efl, gxy: A.gxy, ez: A.ez, goff, zoff, adj, adj0: deg, bb,
       G: new Float64Array(nn), PE: new Int32Array(nn), CL: new Uint8Array(nn), main: {} };
     // 탈것마다 가장 큰 연결 덩어리(방향 무시)에 속한 간선만 출발·도착점으로 쓴다: 계단으로만 이어진 역 안 통로 같은 고립된 조각 방지
-    for (const m in RMODE) {
-      const M = RMODE[m], par = new Int32Array(nn); for (let i = 0; i < nn; i++) par[i] = i;
+    for (const m in OK) {
+      const okf = OK[m], par = new Int32Array(nn); for (let i = 0; i < nn; i++) par[i] = i;
       const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-      for (let e = 0; e < ne; e++) if (M.ok(A.ecls[e], A.efl[e])) { const a = find(A.ea[e]), b = find(A.eb[e]); if (a !== b) par[a] = b; }
+      for (let e = 0; e < ne; e++) if (okf(A.ecls[e], A.efl[e])) { const a = find(A.ea[e]), b = find(A.eb[e]); if (a !== b) par[a] = b; }
       const cnt = new Int32Array(nn); let big = 0; for (let i = 0; i < nn; i++) { const r = find(i); if (++cnt[r] > cnt[big]) big = r; }
-      const ok = new Uint8Array(ne); for (let e = 0; e < ne; e++) ok[e] = M.ok(A.ecls[e], A.efl[e]) && find(A.ea[e]) === big ? 1 : 0;
+      const ok = new Uint8Array(ne); for (let e = 0; e < ne; e++) ok[e] = okf(A.ecls[e], A.efl[e]) && find(A.ea[e]) === big ? 1 : 0;
       RG.main[m] = ok;
     }
-    return RG;
-  }).catch((e) => { rgLoading = null; throw e; });
+    RG.grid = rgGridOf(RG); return RG;
+}
+function rgGridOf(RG) { // 간선을 500m 칸에 나눠 담는다(전체 수십만 개를 매번 훑던 것)
+  const RGC = 500, { bb, ne } = RG; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let b = 0; b < ne * 4; b += 4) { if (bb[b] < x0) x0 = bb[b]; if (bb[b + 1] < y0) y0 = bb[b + 1]; if (bb[b + 2] > x1) x1 = bb[b + 2]; if (bb[b + 3] > y1) y1 = bb[b + 3]; }
+  const nx = Math.floor((x1 - x0) / RGC) + 1, ny = Math.floor((y1 - y0) / RGC) + 1, off = new Uint32Array(nx * ny + 1), cell = (e, f) => { const b = 4 * e, i1 = Math.floor((bb[b + 2] - x0) / RGC), j1 = Math.floor((bb[b + 3] - y0) / RGC); for (let j = Math.floor((bb[b + 1] - y0) / RGC); j <= j1; j++) for (let i = Math.floor((bb[b] - x0) / RGC); i <= i1; i++) f(j * nx + i); };
+  for (let e = 0; e < ne; e++) cell(e, (c) => off[c + 1]++); for (let i = 0; i < nx * ny; i++) off[i + 1] += off[i];
+  const fill = off.slice(), ids = new Uint32Array(off[nx * ny]); for (let e = 0; e < ne; e++) cell(e, (c) => { ids[fill[c]++] = e; });
+  return ({ x0, y0, nx, ny, off, ids });
+}
+function rgWorker(buf) {
+  return new Promise((res, rej) => {
+    const src = `const OK = {${Object.keys(RMODE).map((m) => m + ':' + RMODE[m].ok).join(',')}};\n${parseRG}\n${rgGridOf}\nonmessage = (e) => { const G = parseRG(e.data, OK), T = new Set(), w = (o) => { for (const v of Object.values(o)) if (ArrayBuffer.isView(v)) T.add(v.buffer); else if (v && typeof v === 'object') w(v); }; w(G); postMessage(G, [...T]); };`;
+    const u = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), W = new Worker(u), end = () => { W.terminate(); URL.revokeObjectURL(u); };
+    W.onmessage = (e) => { end(); res(e.data); }; W.onerror = (e) => { end(); rej(new Error(e.message || 'worker')); }; W.postMessage(buf);
+  });
+}
+function loadRouteGraph() {
+  if (!rgLoading) rgLoading = fetchBin('data/route.bin').then((buf) => rgWorker(buf).catch(() => parseRG(buf, Object.fromEntries(Object.keys(RMODE).map((m) => [m, RMODE[m].ok]))))).then((G) => (RG = G)).catch((e) => { rgLoading = null; throw e; });
   return rgLoading;
 }
 // 간선 e 의 점들(a→b). 다리면 z(상판 높이), 아니면 NaN
@@ -5264,10 +5299,14 @@ function edgeSlice(e, d0, d1, out, spd, one) {
   add(at(d1));
 }
 // (x, y) 에서 가장 가까운, 이 방법으로 다닐 수 있는 길 위의 점
+const RGC = 500;
 function snapRoute(x, y, M, maxd = 400) {
+  const g = RG.grid, i0 = Math.max(0, Math.floor((x - maxd - g.x0) / RGC)), i1 = Math.min(g.nx - 1, Math.floor((x + maxd - g.x0) / RGC)), j0 = Math.max(0, Math.floor((y - maxd - g.y0) / RGC)), j1 = Math.min(g.ny - 1, Math.floor((y + maxd - g.y0) / RGC));
+  const list = []; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = g.off[j * g.nx + i]; k < g.off[j * g.nx + i + 1]; k++) list.push(g.ids[k]);
+  list.sort((a, b) => a - b);
   let best = maxd * maxd, res = null; const main = RG.main[Object.keys(RMODE).find((k) => RMODE[k] === M)];
-  for (let e = 0; e < RG.ne; e++) {
-    const b = 4 * e;
+  for (let q = 0; q < list.length; q++) {
+    const e = list[q], b = 4 * e; if (q && list[q - 1] === e) continue;
     if (x < RG.bb[b] - maxd || x > RG.bb[b + 2] + maxd || y < RG.bb[b + 1] - maxd || y > RG.bb[b + 3] + maxd) continue;
     if (!main[e]) continue;
     const dxb = Math.max(RG.bb[b] - x, 0, x - RG.bb[b + 2]), dyb = Math.max(RG.bb[b + 1] - y, 0, y - RG.bb[b + 3]); if (dxb * dxb + dyb * dyb > best) continue;
@@ -7038,9 +7077,21 @@ function resize() {
 addEventListener('resize', resize);
 
 // ------------------------------------------------------------------ main loop
-let last = performance.now(), saveT = 0;
+let last = performance.now(), saveT = 0, rafN = 0, rafLast = 0, rafMs = 1000 / 60;
+const rafD = new Float32Array(48), PIX = { base: renderer.getPixelRatio(), k: 1, sum: 0, n: 0, good: 0, cap: 1, hold: 0 };
+function pace(now) { // 이번 화면 갱신에 그릴지. 144Hz 화면은 두 번에 한 번(72fps)
+  const d = now - rafLast; rafLast = now; rafD[rafN++ % 48] = d; if (rafN % 48 === 0) { const s = [...rafD].sort((a, b) => a - b); rafMs = Math.max(2, s[12]); }
+  const every = settings.fps === 0 ? 1 : Math.max(1, Math.floor(1000 / rafMs / 58)); return rafN % (openOv && started ? every * 5 : every) === 0;
+}
+function adaptPixels(ms) { // 1.5초 평균이 27ms 를 넘으면 해상도를 한 단계 내리고, 여유가 이어지면 되돌린다
+  if (document.hidden || openOv || buildQueue.length || ms > 200) { PIX.sum = PIX.n = 0; return; }
+  PIX.sum += ms; if (++PIX.n < 60) return; const a = PIX.sum / PIX.n; PIX.sum = PIX.n = 0; let k = PIX.k;
+  if (a > 27 && k > 0.6) { PIX.cap = PIX.hold ? Math.min(PIX.cap, k - 0.01) : PIX.cap; k = Math.max(0.6, k * 0.85); PIX.good = 0; PIX.hold = 0; } else if (a < 18.5 && k < 1) { if (++PIX.good > 8 && Math.min(1, k / 0.85) <= PIX.cap) { k = Math.min(1, k / 0.85); PIX.good = 0; PIX.hold = 1; } }
+  if (k !== PIX.k) { PIX.k = k; renderer.setPixelRatio(PIX.base * k); }
+}
 function loop(now) {
   requestAnimationFrame(loop);
+  if (!pace(now)) return; adaptPixels(now - last);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++; mcBudget = 2;
   if (settings.tod === 0 && frame % 900 === 0) applyTOD();
   if (headLight.intensity > 0) { headLight.position.set(bike.x, bike.z + (veh === 'car' ? 1.0 : 1.3), -bike.y); headLight.target.position.set(bike.x + Math.cos(bike.h) * 18, bike.z, -bike.y - Math.sin(bike.h) * 18); }
@@ -7067,6 +7118,7 @@ function loop(now) {
   if (AUTO.on && frame % 30 === 0) renderNav();
   if (openOv === 'mapOv' && frame % 20 === 0) drawBig();
   if (started && now - saveT > 3000) { saveT = now; store.set('pos', { x: bike.x, y: bike.y, h: bike.h }); }
+  if (!GFX.ready()) { if (tileAt(bike.x, bike.y)?.state === 'ready') GFX.warmUp(); return; }
   if (GFX.on) GFX.render(dt, SUB.under); else renderer.render(scene, camera);
 }
 
@@ -7166,7 +7218,7 @@ async function boot(hotData) {
   const first = box.querySelector('.spot:not([disabled])'); if (first) first.click();
   P('주변 거리 짓는 중…');
   const go = $('go');
-  const waitReady = () => { const t = tileAt(bike.x, bike.y); if (t && t.state === 'ready') { go.disabled = false; go.textContent = '출발'; P('준비 완료'); } else setTimeout(waitReady, 200); };
+  const waitReady = () => { const t = tileAt(bike.x, bike.y); if (t && t.state === 'ready' && GFX.ready()) { go.disabled = false; go.textContent = '출발'; P('준비 완료'); } else setTimeout(waitReady, 200); };
   waitReady();
   go.onclick = () => {
     started = true; $('start').hidden = true; canvas.focus(); audioInit(); playBell();
@@ -7174,7 +7226,7 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { TILE_MS, PIX, renderer, scene, SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
