@@ -1,5 +1,5 @@
 // 실제 가게 간판(data/shops.bin + data/shops/c_*.bin ← tools/build_shops.py, 소상공인시장진흥공단 상가정보).
-// 상호·층·건물은 실제 자료, 벽에서의 자리·간판 모양·체인이 아닌 가게의 색은 근사. 플레이어 둘레 250m 칸만 만들고 멀어지면 지운다.
+// 상호·층·건물은 실제 자료, 벽에서의 자리·간판 모양·체인이 아닌 가게의 색은 근사. 로고는 비상업 전제(tools/shop_logos.txt). 플레이어 둘레 250m 칸만 만들고 멀어지면 지운다.
 // 한 칸 = 메시 하나(판 → 글자 순서라 멀면 drawRange 로 글자를 뺀다). 글자는 한 장짜리 글자판(R8, 42×42칸)에서 찍어 투명 처리 없이 판 색과 섞는다.
 import * as THREE from 'three';
 import * as GFX from './gfx.js?v=20261225c';
@@ -7,21 +7,21 @@ import * as GFX from './gfx.js?v=20261225c';
 const mob = matchMedia('(pointer:coarse)').matches, R = mob ? 200 : 420, RT = mob ? 130 : 260, CH = 250, GRID = 42;
 export const S = { st: 0, h: null, cells: new Map(), chunks: new Map(), n: 0, ms: 0 };
 export const uShop = { value: 0 };
-const uGly = { value: null }, glyphs = new Map(); let X = null, mat = null, base = null, todo = null, tickN = 0;
+const uLogo = { value: null }, uGly = { value: null }, glyphs = new Map(); let X = null, mat = null, base = null, todo = null, tickN = 0;
 
 const NEU = [['#f3f1ec', '#1c1c1c'], ['#22252a', '#f4f4f2'], ['#3a2a20', '#f3e7d3'], ['#ece6da', '#4a2e1c'], ['#1d2b44', '#ffffff'], ['#f7f7f5', '#7a1f1f'], ['#303a34', '#f2f0e6'], ['#5a5d61', '#ffffff']]; // 체인이 아닌 가게: 색 자료가 없어 흔한 무채색 간판
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const NEUC = NEU.map((a) => a.map(rgb)); let BRC = [];
+const NEUC = NEU.map((a) => a.map(rgb)); let BRC = [], LOGO = []; // LOGO: 브랜드 번호 → [u0, v0, u1, v1, 가로/세로] (web/gfx/logos.* ← tools/make_shop_logos.py)
 
 function material(uNight) {
   const m = new GFX.LMat({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uGly = uGly; sh.uniforms.uNight = uNight;
+    sh.uniforms.uGly = uGly; sh.uniforms.uLogo = uLogo; sh.uniforms.uNight = uNight;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 bg; attribute vec4 fg; attribute vec2 guv; varying vec3 vBg; varying vec4 vFg; varying vec2 vGv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBg = pow(bg, vec3(2.2)); vFg = vec4(pow(fg.rgb, vec3(2.2)), fg.a); vGv = guv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGly; uniform float uNight; varying vec3 vBg; varying vec4 vFg; varying vec2 vGv;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGly, uLogo; uniform float uNight; varying vec3 vBg; varying vec4 vFg; varying vec2 vGv;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-  float gls = step(0.75, vFg.a), ga = texture2D(uGly, vGv).r * (1.0 - gls); vec3 sg = mix(vBg, vFg.rgb, ga);
+  float gls = step(0.9, vFg.a), lgo = step(0.7, vFg.a) * (1.0 - gls), ga = texture2D(uGly, vGv).r * (1.0 - step(0.7, vFg.a)); vec3 sg = mix(mix(vBg, vFg.rgb, ga), pow(texture2D(uLogo, vGv).rgb, vec3(2.2)), lgo);
   if (gls > 0.5) { vec2 q = vGv * 16.0; float w = fwidth(q.x) + 0.001, fr = max(1.0 - smoothstep(0.03, 0.03 + w, abs(fract(q.x / 1.5) - 0.5) * 1.5 - 0.0), 1.0 - smoothstep(0.05, 0.05 + w, abs(q.y - 2.1))); sg = mix(vec3(0.045, 0.05, 0.055) + vec3(0.05, 0.042, 0.03) * smoothstep(0.6, 2.4, q.y), vec3(0.13), fr * 0.8); }
   diffuseColor.rgb = sg * 0.92;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.55, 0.12, gls);')
@@ -47,12 +47,19 @@ function glyphJob(chars) {
 }
 
 export function init(ctx) { // ctx: scene, renderer, fetchBin, tiles, H, uNight, settings
-  X = ctx; mat = material(ctx.uNight); const e = new Uint8Array([255]), t = new THREE.DataTexture(e, 1, 1, THREE.RedFormat); t.needsUpdate = true; uGly.value = t;
+  X = ctx; mat = material(ctx.uNight); const t = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat); t.needsUpdate = true; uGly.value = t; uLogo.value = t;
   base = new THREE.Mesh(geo(new Buf(1), 0), mat); base.visible = false; base.receiveShadow = true; ctx.scene.add(base); // 셰이더를 다른 재질과 함께 미리 준비
 }
+async function logos() { // 로고판(없거나 못 받으면 글씨 간판)
+  try {
+    const V = '?v=20261225a', G = await (await fetch(new URL('gfx/logos.json' + V, import.meta.url))).json(), im = new Image(); im.src = new URL('gfx/logos.webp' + V, import.meta.url); await im.decode();
+    const t = new THREE.Texture(im); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = mob ? 2 : 8; t.needsUpdate = true; X.renderer.initTexture(t); uLogo.value = t; return G;
+  } catch (e) { console.warn('간판 로고 없음', e.message); return null; }
+}
+function logo(B, q, cx, cy, cz, rx, rz, nx, nz, maxH, maxW) { const h = Math.min(maxH, maxW / q[4]), w = h * q[4] / 2, y0 = cy - h / 2, y1 = cy + h / 2; B.quad([cx - rx * w, y0, cz - rz * w, cx + rx * w, y0, cz + rz * w, cx + rx * w, y1, cz + rz * w, cx - rx * w, y1, cz - rz * w], nx, 0, nz, [0, 0, 0], [0, 0, 0], 204, q[0], q[3], q[2], q[1]); }
 function load() {
   S.st = 1;
-  X.fetchBin('data/shops.bin').then((b) => { S.h = JSON.parse(new TextDecoder().decode(b)); S.set = new Set(S.h.cells.map((c) => c.join())); BRC = S.h.brands.map(([, b, f]) => [rgb(b), rgb(f)]); todo = glyphJob(S.h.chars); S.st = 2; })
+  Promise.all([X.fetchBin('data/shops.bin'), logos()]).then(([b, G]) => { S.h = JSON.parse(new TextDecoder().decode(b)); S.set = new Set(S.h.cells.map((c) => c.join())); BRC = S.h.brands.map(([, b, f]) => [rgb(b), rgb(f)]); if (G) S.h.brands.forEach(([n], i) => { const q = G.logos[n]; if (q) { BRC[i][0] = rgb(q[4]); LOGO[i] = [q[0] / G.w, q[1] / G.h, (q[0] + q[2]) / G.w, (q[1] + q[3]) / G.h, q[2] / q[3]]; } }); todo = glyphJob(S.h.chars); S.st = 2; })
     .catch((e) => { S.st = -1; console.warn('가게 간판 자료 없음', e.message); });
 }
 function cell(cx, cy) {
@@ -121,14 +128,16 @@ function build(key, c, L) { // 칸 하나. 필요한 타일이 아직이면 fals
     if (f === 1) { h = Math.min(0.9, gf * 0.3); cy = b.gz + gf - h / 2 - 0.06; if (cy - h / 2 < hl + 2.2) cy = Math.min(hl + 2.2 + h / 2, b.gz + b.h - h / 2); w = ww; }
     else { h = 0.74; cy = Math.max(b.gz + (f - 1) * FH + 0.3, b.gz + gf + 0.45); if (cy + 0.5 > b.gz + b.h || cy - hl < 2.6) continue; let W = 0; for (const ch of nm) W += ch === ' ' ? 0.28 : 0.8; w = Math.min(ww, W * 0.56 + 0.5); }
     const d = 0.2, n3 = -ny; // three 의 z = -y
-    box(B, px, cy, pz, rx, -ry, nx, n3, w, h, d, bg, fg); T.push([nm, px + nx * (d + 0.025), cy, pz + n3 * (d + 0.025), rx, -ry, nx, n3, h * 0.72, w * 0.88, bg, fg]);
+    box(B, px, cy, pz, rx, -ry, nx, n3, w, h, d, bg, fg); const lg = br && LOGO[br - 1];
+    if (lg) logo(B, lg, px + nx * (d + 0.025), cy, pz + n3 * (d + 0.025), rx, -ry, nx, n3, h * 0.84, w * 0.88); else T.push([nm, px + nx * (d + 0.025), cy, pz + n3 * (d + 0.025), rx, -ry, nx, n3, h * 0.72, w * 0.88, bg, fg]);
     if (f === 1 && ty !== 5 && !(ty === 4 && b.shop)) { // 외벽 셰이더가 진열창을 안 그리는 건물: 간판 밑 유리
       const g0 = hl + 0.15, g1 = cy - h / 2, a0 = -w / 2 + 0.15, a1 = w / 2 - 0.15, k = 0.05; if (g1 - g0 > 1.4) B.quad([px + rx * a0 + nx * k, g0, pz - ry * a0 + n3 * k, px + rx * a1 + nx * k, g0, pz - ry * a1 + n3 * k, px + rx * a1 + nx * k, g1, pz - ry * a1 + n3 * k, px + rx * a0 + nx * k, g1, pz - ry * a0 + n3 * k], nx, 0, n3, bg, fg, 255, 0, 0, (a1 - a0) / 16, (g1 - g0) / 16);
     }
     if (br && f === 1 && !mob && b.h > gf + 1.3 && !up2.has(b)) { // 체인: 벽에서 튀어나온 작은 간판(길을 따라 달리며 보인다)
       const e = w / 2 - 0.1, bx = px + rx * e, bz = pz - ry * e, by = cy + h / 2 + 0.55, s = nm.split(' ')[0].slice(0, 10); // 판의 폭 방향 = 벽 바깥, 두께 방향 = 벽 따라
       box(B, bx + nx * 0.62 - rx * 0.07, by, bz + n3 * 0.62 + ry * 0.07, -nx, -n3, rx, -ry, 0.84, 0.84, 0.14, bg, fg); box(B, bx + nx * 0.62 + rx * 0.07, by, bz + n3 * 0.62 - ry * 0.07, nx, n3, -rx, ry, 0.84, 0.84, 0.14, bg, fg);
-      T.push([s, bx + nx * 0.62 + rx * 0.09, by, bz + n3 * 0.62 - ry * 0.09, -nx, -n3, rx, -ry, 0.42, 0.72, bg, fg], [s, bx + nx * 0.62 - rx * 0.09, by, bz + n3 * 0.62 + ry * 0.09, nx, n3, -rx, ry, 0.42, 0.72, bg, fg]);
+      if (lg) { logo(B, lg, bx + nx * 0.62 + rx * 0.09, by, bz + n3 * 0.62 - ry * 0.09, -nx, -n3, rx, -ry, 0.7, 0.76); logo(B, lg, bx + nx * 0.62 - rx * 0.09, by, bz + n3 * 0.62 + ry * 0.09, nx, n3, -rx, ry, 0.7, 0.76); }
+      else T.push([s, bx + nx * 0.62 + rx * 0.09, by, bz + n3 * 0.62 - ry * 0.09, -nx, -n3, rx, -ry, 0.42, 0.72, bg, fg], [s, bx + nx * 0.62 - rx * 0.09, by, bz + n3 * 0.62 + ry * 0.09, nx, n3, -rx, ry, 0.42, 0.72, bg, fg]);
     }
   }
   const nb = B.n; for (const t of T) text(B, ...t);

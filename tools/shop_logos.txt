@@ -1,0 +1,59 @@
+# 간판 로고 표: 간판 글씨(shop_brands.txt) | 원본 파일(raw/logos) | 바탕색(* = 그림 모서리 색) | 칠할 색(빈칸 = 원래 색) | 자르기 왼 위 오른 아래(0~1)
+# 출처: 위키미디어 공용·한국어 위키백과, site/ = 각 브랜드 공식 홈페이지. 상표는 각 회사 것 — 비상업 전제로 사용(사용자 결정 2026-12-25). 상업화하면 web/gfx/logos.* 두 파일을 지우면 글씨 간판으로 돌아간다.
+STARBUCKS|sbux.png|#0b5a3c|#ffffff
+MEGA MGC COFFEE|mega.png|#ffd400|
+COMPOSE COFFEE|compose.png|#ffd21c|#2a2a2a
+EDIYA COFFEE|ediya.png|#1c3f94|#ffffff
+A TWOSOME PLACE|twosome2.png|*||0 0.39 1 0.61
+The Coffee Bean|coffeebean.png|#4a1d5a|#ffffff
+THE VENTI|site/theventi.png|#5b2d8e|#ffffff
+Gong cha|site/gongcha.jpg|*||0.2 0.3 0.8 0.65
+PARIS BAGUETTE|paris.png|#0a3a82|#ffffff
+DUNKIN'|dunkin.png|#ffffff|
+baskin robbins|baskin.png|#ffffff|
+McDonald's|mcd2.png|#d52b1e|
+BURGER KING|bk.png|#502314|
+LOTTERIA|lotteria.png|#ffffff|
+MOM'S TOUCH|moms.png|#ffffff|
+KFC|kfc.png|#ffffff|
+SUBWAY|subway.png|#ffffff|
+Tim Hortons|tims.png|#c8102e|#ffffff
+CU|cu.png|#ffffff|
+GS25|gs25.png|#ffffff|
+7-ELEVEN|seven.png|#ffffff|
+emart24|emart24.png|#ffffff|
+MINISTOP|ministop.png|#0b3f97|
+Homeplus|homeplus.png|#ffffff|
+OLIVE YOUNG|olive.png|#ffffff|
+innisfree|innisfree.png|*|
+Domino's|dominos.png|#0b648f|
+Pizza Hut|pizzahut.png|#ffffff|
+PAPA JOHNS|papa.png|#ffffff|
+교보문고|kyobo.png|#ffffff|
+adidas|adidas.png|#111111|#ffffff
+NIKE|nike.png|#111111|#ffffff
+new balance|nb.png|#ffffff|
+UNIQLO|uniqlo.png|*|
+SPAO|spao.png|#ffffff|
+MUSINSA|musinsa.png|#111111|#ffffff
+ZARA|zara.png|#111111|#ffffff
+HANSSEM|hanssem.png|#ffffff|
+KB국민은행|kb.png|#ffffff|
+신한은행|shinhan.png|#ffffff|
+우리은행|woori.png|#ffffff|
+하나은행|hana.png|#ffffff|
+NH농협은행|nh.jpg|*|
+SC제일은행|sc.png|#ffffff|
+한국씨티은행|citi.png|#ffffff|
+IBK기업은행|ibk.png|#ffffff|
+새마을금고|site/mg2.png|#0a5ca8|
+BBQ|site/bbq.png|#ffffff|
+bhc|site/bhc2.png|#1a1a1a||0 0 0.47 1
+굽네치킨|site/goobne.png|#ffffff|
+NeNe CHICKEN|site/nene.png|#ffffff||0 0 1 0.8
+페리카나|site/pelicana.png|#ffd800|
+처갓집양념치킨|site/cheogajip.png|#ffd400||0 0 1 0.8
+본죽&비빔밥|site/bon1.png|#ffffff|
+본도시락|site/bon3.png|#ffffff|
+ISAAC TOAST|site/isaac.png|#ffffff|
+JUNO HAIR|site/juno.png|#111111|#ffffff
