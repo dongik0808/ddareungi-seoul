@@ -183,8 +183,9 @@ function geo(B) {
   g.setIndex(index(B.n)); g.computeBoundingSphere(); for (const k in g.attributes) g.attributes[k].onUpload(function () { this.array = null; }); return g; // GPU 에 올린 뒤 메모리를 비운다(순번은 공용이라 남긴다)
 }
 
+const textW = (s) => { let W = 0; for (const c of s) W += c === ' ' ? 0.28 : (glyphs.get(c) || [0, 0, 0, 0, 0])[4]; return W; };
 function text(B, s, cx, cy, cz, rx, rz, nx, nz, hh, maxW, bg, fg) { // 가운데(cx,cy,cz), 오른쪽 방향 (rx,rz), 바깥 법선. hh = 글자 칸 높이
-  let W = 0; for (const c of s) W += c === ' ' ? 0.28 : (glyphs.get(c) || [0, 0, 0, 0, 0])[4]; if (!W) return 0; if (W * hh > maxW) hh = maxW / W; let u = -W * hh / 2; const y0 = cy - hh * 0.5, y1 = cy + hh * 0.5;
+  const W = textW(s); if (!W) return 0; if (W * hh > maxW) hh = maxW / W; let u = -W * hh / 2; const y0 = cy - hh * 0.5, y1 = cy + hh * 0.5;
   for (const c of s) {
     if (c === ' ') { u += 0.28 * hh; continue; } const q = glyphs.get(c); if (!q) continue; const w = q[4] * hh, a = u, b = u + w;
     B.quad([cx + rx * a, y0, cz + rz * a, cx + rx * b, y0, cz + rz * b, cx + rx * b, y1, cz + rz * b, cx + rx * a, y1, cz + rz * a], nx, 0, nz, bg, fg, 128, q[0], q[3], q[1], q[2]); u = b;
@@ -205,7 +206,7 @@ function build(key, c, L) { // 칸 하나. 필요한 타일이 아직이면 fals
     const o = 4 + i * 12, tf = dv.getUint8(o + 9); if (tf === 255) continue; const tl = X.tiles.get((2 * c.cx + (tf & 1)) + '_' + (2 * c.cy + (tf >> 1))) || X.tileAt((2 * c.cx + (tf & 1)) * 1000 + 500, (2 * c.cy + (tf >> 1)) * 1000 + 500);
     if (!tl || tl.state !== 'ready' || !tl.data) return false; const b = tl.data.blds[dv.getUint16(o + 10, true)]; if (b && b.gz !== undefined) J.push([i, o, b]);
   }
-  const [qx, qy] = key.split(',').map(Number), ox = qx * CH, oy = qy * CH, B = new Buf(J.length * 7 + 8), T = [], SP = [], up2 = new Set(); for (const [, o, b] of J) if ((dv.getUint8(o + 7) & 15) === 2) up2.add(b); // 2층 간판이 있는 건물은 튀어나온 간판을 빼서 겹치지 않게
+  const [qx, qy] = key.split(',').map(Number), ox = qx * CH, oy = qy * CH, B = new Buf(J.length * 7 + 8), T = [], SP = [], BX = [], up2 = new Set(); for (const [, o, b] of J) if ((dv.getUint8(o + 7) & 15) === 2) up2.add(b); // 2층 간판이 있는 건물은 튀어나온 간판을 빼서 겹치지 않게
   for (const [i, o, b] of J) {
     const x = c.x0 + dv.getInt16(o, true) / 10, y = c.y0 + dv.getInt16(o + 2, true) / 10, a = dv.getInt16(o + 4, true) / 10000, ww = dv.getUint8(o + 6) / 10, f = dv.getUint8(o + 7) & 15, br = dv.getUint8(o + 8), nm = c.nm[i], ty = b.ty;
     if (f > 1 && ((ty !== 4 && ty !== 5) || mob && f > 3)) continue; // 위층 간판은 상가·상가주택 벽에만
@@ -215,6 +216,7 @@ function build(key, c, L) { // 칸 하나. 필요한 타일이 아직이면 fals
     else { h = 0.74; cy = Math.max(b.gz + (f - 1) * FH + 0.3, b.gz + gf + 0.45); if (cy + 0.5 > b.gz + b.h || cy - hl < 2.6) continue; let W = 0; for (const ch of nm) W += ch === ' ' ? 0.28 : 0.8; w = Math.min(ww, W * 0.56 + 0.5); }
     const d = 0.2, n3 = -ny; // three 의 z = -y
     box(B, px, cy, pz, rx, -ry, nx, n3, w, h, d, bg, fg); const lg = br && LOGO[br - 1];
+    { const mh = h * (lg ? 0.84 : 0.72), mw = w * 0.88, tw = lg ? Math.min(mh * lg[4], mw) : Math.min(textW(nm) * mh, mw); BX.push([x + nx * d, y + ny * d, cy - h / 2, cy + h / 2, tw / 2 + 0.15, rx, ry, nx, ny]); } // 글씨·로고 자리(이름표가 비킬 곳)
     if (lg) logo(B, lg, px + nx * (d + 0.025), cy, pz + n3 * (d + 0.025), rx, -ry, nx, n3, h * 0.84, w * 0.88); else T.push([nm, px + nx * (d + 0.025), cy, pz + n3 * (d + 0.025), rx, -ry, nx, n3, h * 0.72, w * 0.88, bg, fg]);
     if (f === 1) { // 간판 밑 가게 앞면(창틀·문·유리 안). 자리 폭·높이·업종은 색 칸에 적어 셰이더로 넘긴다
       const g0 = hl, g1 = cy - h / 2, a0 = -w / 2 + 0.05, a1 = w / 2 - 0.05, k = 0.07; if (g1 - g0 > 1.8 && !mob) SP.push([x, y, rx, ry, nx, ny, w, dv.getUint8(o + 7) >> 4]); if (g1 - g0 > 1.8) B.quad([px + rx * a0 + nx * k, g0, pz - ry * a0 + n3 * k, px + rx * a1 + nx * k, g0, pz - ry * a1 + n3 * k, px + rx * a1 + nx * k, g1, pz - ry * a1 + n3 * k, px + rx * a0 + nx * k, g1, pz - ry * a0 + n3 * k], nx, 0, n3, [bg[0], bg[1], bg[2], 1 + hash(nm + i) % 254], [(a1 - a0) * 10, (g1 - g0) * 25.5, dv.getUint8(o + 7) >> 4], 255, 0, 0, (a1 - a0) / 16, (g1 - g0) / 16);
@@ -229,11 +231,16 @@ function build(key, c, L) { // 칸 하나. 필요한 타일이 아직이면 fals
   const nb = B.n; for (const t of T) text(B, ...t);
   const m = B.n ? new THREE.Mesh(geo(B), mat) : null;
   if (m) { m.position.set(ox, 0, -oy); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = true; m.geometry.setDrawRange(0, B.n * 6); X.scene.add(m); }
-  S.chunks.set(key, { m, sp: SP.length ? spill(SP, ox, oy) : null, nb, n: B.n, x: ox, y: oy, c: J.length }); S.ms = Math.max(S.ms, performance.now() - t0); return true;
+  S.chunks.set(key, { m, bx: BX, sp: SP.length ? spill(SP, ox, oy) : null, nb, n: B.n, x: ox, y: oy, c: J.length }); S.ms = Math.max(S.ms, performance.now() - t0); return true;
 }
 const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return (h ^ (h >>> 9)) >>> 0; };
 function drop(k) { const q = S.chunks.get(k); for (const m of [q.m, q.sp]) if (m) { X.scene.remove(m); m.geometry.index = null; m.geometry.dispose(); } S.chunks.delete(k); }
 
+export function near(x, y, r) { // (x, y) 둘레 r m 안에서 앞면이 보이는 간판 자리 [x, y, 아래, 위, 반폭, 폭 방향 x, y, 바깥 x, y]
+  const o = []; if (!uShop.value) return o;
+  for (const q of S.chunks.values()) if (q.bx && x > q.x - r && x < q.x + CH + r && y > q.y - r && y < q.y + CH + r) for (const b of q.bx) { const dx = x - b[0], dy = y - b[1]; if (dx * dx + dy * dy < r * r && dx * b[7] + dy * b[8] > 0.5) o.push(b); }
+  return o;
+}
 export function update(x, y, z) { // 프레임마다. 새 칸은 한 프레임에 하나
   if (X.settings.shops === 0) { if (S.chunks.size) for (const k of [...S.chunks.keys()]) drop(k); uShop.value = 0; return; }
   if (!S.st) return load(); if (S.st !== 2) return; uShop.value = 1;

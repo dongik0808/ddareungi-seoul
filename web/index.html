@@ -482,7 +482,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import * as GFX from './gfx.js?v=20261226a'; import * as SHOP from './shops.js?v=20261226a'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
+import * as GFX from './gfx.js?v=20261226a'; import * as SHOP from './shops.js?v=20261226b'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -3239,12 +3239,45 @@ function updateLabels() {
       if (!tx) { tx = makeLabelTex(L.text, L.st, L.ln); labelTex.set(tk, tx); }
       tx.used = frame;
       sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.tex, sizeAttenuation: false, depthTest: LST[L.st].depth, depthWrite: false, transparent: true, fog: false }));
-      sp.center.set(0.5, 0); sp.userData = { w: tx.w, h: tx.h }; sp.renderOrder = LST[L.st].depth ? 2 : L.st === 'dong' || L.st === 'peak' ? 3 : L.st === 'pin' ? 4 : L.st === 'landmark' ? 6 : 5;
+      sp.center.set(0.5, 0); sp.userData = { w: tx.w, h: tx.h, st: L.st }; sp.renderOrder = LST[L.st].depth ? 2 : L.st === 'dong' || L.st === 'peak' ? 3 : L.st === 'pin' ? 4 : L.st === 'landmark' ? 6 : 5;
       setSpriteScale(sp); activeLabels.set(k, sp); labelRoot.add(sp);
     } else { const tx = labelTex.get(L.st + '|' + L.text + (L.ln ? '|' + L.ln : '')); if (tx) tx.used = frame; }
     sp.position.set(L.x, L.z, -L.y);
   }
   if (labelTex.size > 600) for (const [k, tx] of labelTex) if (frame - tx.used > 900) { tx.tex.dispose(); labelTex.delete(k); }
+}
+// 이름표가 가까운 가게 간판의 글씨를 가리면 화면에서 위로 비킨다(자리가 없으면 흐리게). 간판 목록·가려짐은 10프레임마다, 자리는 매 프레임
+const DODGE = { S: [], skip: { landmark: 1, peak: 1, exit: 1, gate: 1, toll: 1, aptno: 1, bldg: 1 } }, _dv = new THREE.Vector3();
+function dodgeSigns() { // 화면에 12px 넘게 보이고 앞이 안 막힌 간판만
+  const cx = camera.position.x, cy = -camera.position.z, cz = camera.position.y, Hc = innerHeight, R = Math.min(70, 0.45 * camera.projectionMatrix.elements[5] * Hc / 12);
+  DODGE.S = SHOP.near(cx, cy, R).filter((b) => {
+    const tz = (b[2] + b[3]) / 2; return [0, -0.8, 0.8].some((s) => { // 가운데나 양 끝 가운데 하나라도 보이면
+      const tx = b[0] + b[7] * 0.8 + b[5] * b[4] * s, ty = b[1] + b[8] * 0.8 + b[6] * b[4] * s, n = Math.floor(Math.hypot(tx - cx, ty - cy) / 2.5);
+      for (let i = 1; i <= n; i++) { const k = i / (n + 1), h = bldAt(cx + (tx - cx) * k, cy + (ty - cy) * k); if (h && h.top > cz + (tz - cz) * k) return false; } return true; }); });
+}
+function dodgeLabels(dt, scan) {
+  camera.updateMatrixWorld(); if (scan) dodgeSigns();
+  const hw = innerWidth / 2, hh = innerHeight / 2, e = camera.projectionMatrix.elements, vm = camera.matrixWorldInverse, Q = [], B = [], lim = Math.min(300, hh * 0.8);
+  if (DODGE.S.length) for (const b of DODGE.S) { // 간판 = 화면의 사다리꼴 [왼 x, 아래, 위, 오른 x, 아래, 위]
+    const P = []; let ok = true; for (const s of [-1, 1]) for (const z of [b[2], b[3]]) P.push(_dv.set(b[0] + b[5] * b[4] * s, z, -(b[1] + b[6] * b[4] * s)).applyMatrix4(vm).clone());
+    if (P[0].z > -0.8 && P[2].z > -0.8) continue; for (const [a, c] of [[0, 2], [1, 3]]) { const A = P[a], C = P[c]; if (A.z > -0.8) A.lerp(C, (A.z + 0.8) / (A.z - C.z)); else if (C.z > -0.8) C.lerp(A, (C.z + 0.8) / (C.z - A.z)); } // 카메라 뒤로 넘어간 끝은 앞에서 자른다
+    const f = P.map((v) => [v.x * e[0] / -v.z * hw, v.y * e[5] / -v.z * hh]), l = f[0][0] <= f[2][0] ? [0, 1, 2, 3] : [2, 3, 0, 1], q = [f[l[0]][0], f[l[0]][1], f[l[1]][1], f[l[2]][0], f[l[2]][1], f[l[3]][1]];
+    if (q[3] > -hw && q[0] < hw && Math.max(q[2], q[5]) > -hh && Math.min(q[1], q[4]) < hh && q[3] - q[0] > 14) Q.push(q);
+  }
+  const topOver = (l, r, y0, y1) => { let t = -1e9; for (const q of Q) { if (r <= q[0] || l >= q[3]) continue; const W = q[3] - q[0], a = Math.max(0, (l - q[0]) / W), b = Math.min(1, (r - q[0]) / W), lo = Math.min(q[1] + (q[4] - q[1]) * a, q[1] + (q[4] - q[1]) * b), hi = Math.max(q[2] + (q[5] - q[2]) * a, q[2] + (q[5] - q[2]) * b); if (y0 < hi && y1 > lo) t = Math.max(t, hi); } return t; };
+  const mv = [];
+  for (const [, sp] of activeLabels) {
+    const u = sp.userData; u.to = 0; u.op = 1; if (Q.length && !DODGE.skip[u.st]) {
+      _dv.copy(sp.position).applyMatrix4(vm); if (_dv.z < -0.5) { const x = _dv.x * e[0] / -_dv.z * hw, y = _dv.y * e[5] / -_dv.z * hh, w = u.w / 2;
+        if (x > -hw - w && x < hw + w && y > -hh - u.h && y < hh) { if (topOver(x - w, x + w, y, y + u.h) > -1e8) mv.push([u, x, y, w]); else if (!sp.material.depthTest) B.push([x - w, y, x + w, y + u.h]); } } }
+  }
+  mv.sort((a, b) => a[2] - b[2]); // 아래 것부터 쌓는다
+  for (const [u, x, y, w] of mv) {
+    let y0 = y, i = 0; for (; i < 24; i++) { let t = topOver(x - w, x + w, y0, y0 + u.h); for (const b of B) if (x - w < b[2] && x + w > b[0] && y0 < b[3] && y0 + u.h > b[1]) t = Math.max(t, b[3]); if (t < -1e8) break; y0 = t + 3; if (y0 - y > lim || y0 + u.h > hh) { i = 99; break; } }
+    if (i < 24) { u.to = y0 - y; B.push([x - w, y0, x + w, y0 + u.h]); } else u.op = 0.16;
+  }
+  const k = 1 - Math.exp(-dt * 9);
+  for (const [, sp] of activeLabels) { const u = sp.userData, m = sp.material; if (u.up === undefined) { u.up = u.to; m.opacity = u.op; } else { u.up += (u.to - u.up) * k; if (Math.abs(u.up - u.to) < 0.3) u.up = u.to; m.opacity += (u.op - m.opacity) * k; if (m.opacity > 0.99) m.opacity = 1; } sp.center.y = -u.up / u.h; }
 }
 // 글꼴이 늦게 도착하면 대체 글꼴로 그려 둔 라벨을 버리고 다음 프레임에 다시 그린다
 function refreshLabelFont() {
@@ -7147,7 +7180,7 @@ function loop(now) {
   if (!SUB.under) SHOP.update(camera.position.x, -camera.position.z, camera.position.y - bike.z + (bike.agl || 0));
   placeVehicle(); updateCamera(dt); if (BUS.ride || SUB.on || SUB.ride) MODELS[veh].root.visible = false;
   if (started) audioUpdate(dt);
-  if (frame % 10 === 0) updateLabels();
+  if (frame % 10 === 0) updateLabels(); if (!SUB.under) dodgeLabels(dt, frame % 10 === 0);
   if (frame % 4 === 0) { updateHUD(); drawMini(); }
   if (AUTO.on && frame % 30 === 0) renderNav();
   if (openOv === 'mapOv' && frame % 20 === 0) drawBig();
@@ -7260,7 +7293,8 @@ async function boot(hotData) {
   };
 }
 syncVehUI();
-window.__ddr = { SHOP, TILE_MS, PIX, renderer, scene, SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+DODGE.run = dodgeLabels;
+window.__ddr = { SHOP, DODGE, activeLabels, TILE_MS, PIX, renderer, scene, SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
