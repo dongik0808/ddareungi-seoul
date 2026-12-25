@@ -131,9 +131,9 @@ export function facade(src) {
     vec3 gcol = mix(c * 0.30 + vec3(0.010, 0.014, 0.018), vec3(0.30, 0.29, 0.26) * bl * (0.7 + 0.5 * h1), blind * 0.62 * (1.0 - shp));
     gcol += vec3(0.10, 0.09, 0.07) * step(0.86, h2) * smoothstep(0.55, 0.8, fyy) * (1.0 - shp);
     if (shp > 0.5) { // 가게 안: 어두운 안쪽, 천장 쪽 조명, 진열대 윤곽
-      float sg = floor(u / 6.5), hh = gh(vec2(sg, seed * 77.0)), sx = fract(u / 6.5), it = gn(vec2(u * 2.6, floor(y * 2.2)) + sg * 5.0);
+      float sg = floor(u / 6.5), hh = gh(vec2(sg, seed * 77.0)), sx = fract(u / 6.5), it = gn(vec2(u * 1.3, y * 0.7) + sg * 5.0);
       gcol = mix(vec3(0.035, 0.036, 0.038), vec3(0.20, 0.165, 0.12), smoothstep(0.8, 3.0, y) * (0.35 + 0.65 * hh)) * (0.6 + 0.6 * gn(vec2(u * 0.9, y * 1.3) + sg));
-      gcol += vec3(0.16, 0.13, 0.10) * step(0.58, it) * step(y, 0.9 + it) * (0.3 + 0.7 * gh(vec2(floor(u * 2.6), sg))); 
+      gcol += vec3(0.05, 0.042, 0.032) * smoothstep(0.35, 0.75, it) * smoothstep(1.6, 0.6, y);
       float fr = max(step(abs(fract(sx * 3.0) - 0.5), 0.012), step(abs(y - 2.35), 0.03)); gcol = mix(gcol, vec3(0.09), fr * fl); gWin *= 1.0 - 0.7 * fr * fl; }
     if (sid < -0.5) { if (typ < 1.5) { gRect = grect(u, y, 3.4, 3.0, vec4(0.2, 0.8, 0.36, 0.8)); gDep = 0.16; }
       else if (typ > 2.5 && typ < 3.5) { gRect = grect(u, y, 7.2, 2.9, shop > 2.5 ? vec4(0.0, 0.92, 0.16, 0.92) : shop > 0.5 && shop < 1.5 ? vec4(0.0, 0.92, 0.38, 0.80) : vec4(0.0, 0.92, 0.32, 0.86)); gDep = 0.20; }

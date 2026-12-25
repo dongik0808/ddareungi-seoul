@@ -1,0 +1,163 @@
+# 가게 간판 표: 상호 정규식 | 간판 글씨 | 바탕색 | 글씨색 — 로고 그림은 쓰지 않고 이름 글씨와 대표색만(색은 알려진 브랜드색 근사). 위에서부터 먼저 맞는 줄.
+스타벅스|STARBUCKS|#0b5a3c|#ffffff
+메가엠지씨|메가커피|메가MGC => MEGA MGC COFFEE|#ffd400|#2b1a12
+컴포즈커피|COMPOSE COFFEE|#ffd21c|#2a2a2a
+이디야|EDIYA COFFEE|#1c3f94|#ffffff
+투썸플레이스|A TWOSOME PLACE|#1b1b1b|#ffffff
+빽다방|빽다방|#ffd800|#1c3a8a
+매머드|MAMMOTH COFFEE|#2a2a2a|#ffffff
+할리스|HOLLYS|#b5121b|#ffffff
+커피빈|The Coffee Bean|#4a1d5a|#ffffff
+폴바셋|Paul Bassett|#1a1a1a|#ffffff
+탐앤탐스|TOM N TOMS|#8c1d18|#ffffff
+파스쿠찌|PASCUCCI|#c8102e|#ffffff
+엔제리너스|Angel-in-us|#5b3a29|#ffffff
+더벤티|THE VENTI|#5b2d8e|#ffffff
+커피베이|COFFEEBAY|#123a63|#ffffff
+바나프레소|BANAPRESSO|#f05a8c|#ffffff
+텐퍼센트커피|10PERCENT|#111111|#ffffff
+백억커피|백억커피|#d7261e|#ffffff
+우지커피|OOZY COFFEE|#1f1f1f|#ffffff
+하삼동커피|하삼동커피|#1b4fa0|#ffffff
+커피에반하다|커피에반하다|#3b2417|#ffffff
+^공차|Gong cha|#a6192e|#ffffff
+쥬씨|JUICY|#ff6a13|#ffffff
+파리바게|PARIS BAGUETTE|#0a3a82|#ffffff
+뚜레쥬르|TOUS les JOURS|#0c4a36|#ffffff
+던킨|DUNKIN'|#ffffff|#ff671f
+배스킨|베스킨|baskin robbins => baskin robbins|#ffffff|#e4287c
+크리스피크림|Krispy Kreme|#ffffff|#00704a
+설빙|설빙|#f4efe6|#5a3a22
+와플대학|와플대학|#e2231a|#ffffff
+요거트아이스|YOAJUNG|#ffffff|#2a5bd7
+요아정|YOAJUNG|#ffffff|#2a5bd7
+맥도날드|McDonald's|#c8102e|#ffc72c
+버거킹|BURGER KING|#d62300|#fff3e0
+팀홀튼|Tim Hortons|#c8102e|#ffffff
+롯데리아|LOTTERIA|#da291c|#ffffff
+맘스터치|MOM'S TOUCH|#e4002b|#ffffff
+케이에프씨|KFC => KFC|#e4002b|#ffffff
+써브웨이|SUBWAY|#00703c|#ffc20d
+노브랜드버거|No Brand Burger|#ffd400|#1a1a1a
+프랭크버거|FRANK BURGER|#d71920|#ffffff
+이삭토스트|ISAAC TOAST|#7a1f1f|#ffffff
+봉구스밥버거|봉구스밥버거|#ffcf00|#3a2415
+씨유|^CU => CU|#6a2c91|#b9e51a
+지에스더프레시|GS수퍼|지에스수퍼 => GS THE FRESH|#ffffff|#1b8a3a
+지에스25|GS ?25 => GS25|#ffffff|#0a6cc4
+세븐일레븐|코리아세븐 => 7-ELEVEN|#ffffff|#0a7a4b
+이마트 ?24 => emart24|#ffc20e|#3a3a3a
+미니스톱|MINISTOP|#0b3f97|#ffffff
+노브랜드|No Brand|#ffd400|#1a1a1a
+이마트에브리|emart everyday|#ffc20e|#3a3a3a
+홈플러스|Homeplus|#ffffff|#e2001a
+롯데슈퍼|LOTTE SUPER|#e60012|#ffffff
+하나로마트|하나로마트|#ffffff|#0a6db8
+올리브영|OLIVE YOUNG|#ffffff|#7aa51f
+다이소|DAISO|#e60012|#ffffff
+아리따움|ARITAUM|#1c1c1c|#ffffff
+이니스프리|innisfree|#ffffff|#0b6b3a
+미샤|MISSHA|#c8102e|#ffffff
+네이처리퍼블릭|NATURE REPUBLIC|#0f7a3c|#ffffff
+교촌치킨|교촌치킨|#1a1a1a|#f2b233
+비비큐|BBQ => BBQ|#c8102e|#ffffff
+비에이치씨|BHC => bhc|#ffd100|#1a1a1a
+굽네|굽네치킨|#c4161c|#ffffff
+처갓집|처갓집양념치킨|#ffd400|#c4161c
+네네치킨|NeNe CHICKEN|#ffcc00|#d9261c
+페리카나|페리카나|#ffd800|#d9261c
+멕시카나|멕시카나|#d9261c|#ffffff
+호식이두마리|호식이두마리치킨|#ffd400|#c4161c
+자담치킨|자담치킨|#1a1a1a|#ffffff
+노랑통닭|노랑통닭|#ffcf00|#1a1a1a
+푸라닭|PURADAK|#0f0f0f|#d8b46a
+60계|60계|#d9261c|#ffffff
+또래오래|또래오래|#e2231a|#ffffff
+깐부치킨|깐부치킨|#1f1f1f|#ffffff
+가마치통닭|가마치통닭|#b01c1c|#ffffff
+보드람치킨|보드람치킨|#1d3b2a|#ffffff
+또봉이통닭|또봉이통닭|#ffd000|#b01c1c
+도미노|Domino's|#0b648f|#ffffff
+피자헛|Pizza Hut|#c8102e|#ffffff
+미스터피자|Mr.Pizza|#c8102e|#ffffff
+파파존스|PAPA JOHNS|#0a6b3d|#ffffff
+피자스쿨|피자스쿨|#d9261c|#ffffff
+피자마루|피자마루|#1f6b3a|#ffffff
+반올림피자|반올림피자|#e8451e|#ffffff
+노모어피자|NO MORE PIZZA|#111111|#ffffff
+본죽|본죽&비빔밥|#5a2f1a|#ffffff
+한솥|한솥|#d9261c|#ffffff
+본도시락|본도시락|#6b1f2a|#ffffff
+김밥천국|김밥천국|#ff7a00|#ffffff
+김가네|김가네|#d9261c|#ffffff
+고봉민김밥|고봉민김밥人|#e87511|#ffffff
+바르다김선생|바르다 김선생|#ffffff|#2a2a2a
+신전떡볶이|신전떡볶이|#c4161c|#ffffff
+엽기떡볶이|불닭발땡초|동대문엽기 => 동대문엽기떡볶이|#c4161c|#ffffff
+죠스떡볶이|죠스떡볶이|#c4161c|#ffffff
+청년다방|청년다방|#1c1c1c|#ffffff
+새마을식당|새마을식당|#c4161c|#ffffff
+홍콩반점|홍콩반점0410|#b3181e|#ffffff
+역전우동|역전우동0410|#1f4b8f|#ffffff
+한신포차|한신포차|#c4161c|#ffffff
+역전할머니맥주|역전할머니맥주|#1a1a1a|#f7c948
+생활맥주|생활맥주|#1a1a1a|#ffffff
+투다리|투다리|#c4161c|#ffffff
+탕화쿵푸|탕화쿵푸마라탕|#a5121a|#ffffff
+명륜진사갈비|명륜진사갈비|#1a1a1a|#ffffff
+원할머니보쌈|원할머니보쌈|#7a1f1f|#ffffff
+^놀부|놀부|#b3181e|#ffffff
+땅스부대찌개|땅스부대찌개|#c4161c|#ffffff
+아웃백|OUTBACK|#1a1a1a|#ffffff
+빕스|VIPS|#7a1420|#ffffff
+^애슐리|ASHLEY|#2a3a2a|#ffffff
+크린토피아|크린토피아|#0a56a5|#ffffff
+크린업24|크린업24|#0f6bb5|#ffffff
+크린에이드|크린에이드|#0a8fc4|#ffffff
+워시엔조이|WASH ENJOY|#13478f|#ffffff
+준오헤어|JUNO HAIR|#111111|#ffffff
+리안헤어|RIAHN HAIR|#1a1a1a|#ffffff
+박승철헤어|박승철헤어스투디오|#1a1a1a|#ffffff
+이철헤어|이철헤어커커|#7a1a2a|#ffffff
+블루클럽|BLUE CLUB|#0b4ea2|#ffffff
+다비치안경|DAVICH|#e4002b|#ffffff
+으뜸50안경|으뜸50안경|#ffd400|#1a1a1a
+으뜸플러스|으뜸플러스안경|#d9261c|#ffffff
+골프존파크|GOLFZON PARK|#111111|#ffffff
+포토이즘|PHOTOISM|#111111|#ffffff
+인생네컷|인생네컷|#111111|#ffffff
+알라딘|ALADIN|#2a5fa5|#ffffff
+교보문고|교보문고|#1f6b3f|#ffffff
+영풍문고|YPBOOKS|#1b4fa0|#ffffff
+아디다스|adidas|#111111|#ffffff
+나이키|NIKE|#111111|#ffffff
+뉴발란스|new balance|#ffffff|#c8102e
+유니클로|UNIQLO|#e60012|#ffffff
+에이비씨마트|ABC-MART => ABC-MART|#ffd400|#d9261c
+탑텐|TOPTEN10|#d9261c|#ffffff
+스파오|SPAO|#111111|#ffffff
+무신사|MUSINSA|#111111|#ffffff
+^자라$|자라리테일|^ZARA => ZARA|#111111|#ffffff
+파크랜드|PARKLAND|#12305e|#ffffff
+이브자리|이브자리|#1c5a8c|#ffffff
+한샘|HANSSEM|#111111|#ffffff
+삼천리자전거|삼천리자전거|#e4002b|#ffffff
+롯데하이마트|하이마트 => LOTTE HIMART|#d9261c|#ffffff
+스피드메이트|SPEEDMATE|#e4002b|#ffffff
+오토오아시스|autoOasis|#1f7a3c|#ffffff
+타이어뱅크|TIRE BANK|#0a4da2|#ffffff
+에스케이텔레콤|^SKT|T ?월드 => T world|#ffffff|#3617ce
+케이티프라자|올레KT|KT플라자 => kt|#ffffff|#e2001a
+엘지유플러스|LG유플러스 => LG U+|#ffffff|#e6007e
+국민은행|KB국민 => KB국민은행|#6b5d4f|#ffbc00
+신한은행|Shinhan Bank => 신한은행|#0046ff|#ffffff
+우리은행|WOORI => 우리은행|#ffffff|#0067ac
+하나은행|Hana Bank|HANA BANK => 하나은행|#ffffff|#008485
+기업은행|IBK기업은행|#ffffff|#0b4da2
+농협|NH농협은행|#ffffff|#0a7a3c
+제일은행|스탠다드차타드|Standard Chartered => SC제일은행|#ffffff|#0a7a5a
+산업은행|KDB산업은행|#ffffff|#0a3f8f
+씨티은행|한국씨티은행|#ffffff|#0a3f8f
+새마을금고|새마을금고|#ffffff|#0a5ca8
+신협|신협|#ffffff|#0a5ca8
+수협|수협은행|#ffffff|#0a5ca8

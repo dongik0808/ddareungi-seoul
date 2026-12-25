@@ -116,6 +116,13 @@
   지은 뒤 움직이는 물체를 넣지 말 것. `toGeo` 정점 배열은 GPU 에 올린 뒤 비운다(나중에 못 읽음). `tileLOD()` 거리별 나무·소품, 차는 60m 안만 자세한 모형(`setParked`·`TRAF.carLow`). 길 그래프는 Worker(`parseRG` — 바깥 변수 쓰지 말 것) + 500m 칸 색인.
   `pace()` 화면 주사율이 높아도 60~75fps(설정 '부드러움'), `adaptPixels()` 느리면 해상도 자동 하향. 셰이더는 `GFX.warmUp()` 이 한꺼번에 준비. 측정 `.pw/opt_prof.js pc|light|mob`(끊김 주범까지), `.pw/tri.js`(삼각형 많은 물체), `.pw/routecmp.js`(배포본과 경로 비교).
   첫 측정 → 뒤: PC 삼각형 1,580만 → 320만, 첫 화면 6.6 → 3.9초, 60m/s 이동 중 최대 끊김 256 → 48ms / 모바일(CPU 4배 느리게) 873 → 약 250~290ms.
+- 실제 가게 간판(2026-12-25): 소상공인시장진흥공단 상가(상권)정보(공공데이터포털 15083033, 이용허락 제한 없음, 분기 갱신 — 다음 2027-01-31 무렵) zip → `raw/shops/sbiz.zip` →
+  `tools/build_shops.py`(1.5분, build.py 뒤에 꼭 다시: 건물 '순번'으로 이어진다) → `web/data/shops.bin`(글자·브랜드 표) + `web/data/shops/c_{cx}_{cy}.bin`(2km 칸, 10.6MB, 간판 약 73만 개).
+  실제 자료 = 상호·업종·층·호·건물. 근사 = 벽에서의 자리(길 쪽 벽에 호수 순), 층이 빈 1층 업종은 1층으로, 모퉁이 건물은 길 쪽 벽마다 같은 간판, 간판 모양, 체인이 아닌 가게의 색(무채색 8가지), 유리 안.
+  체인 표 `tools/shop_brands.txt`(정규식|글씨|바탕|글씨색 — 로고 그림은 안 쓴다). 이름만 같은 가게를 거르려고 상호가 그 이름으로 시작하고 `CATS` 업종도 맞아야 한다. 은행은 상가 자료에 없어 Overture 장소.
+  화면 `web/shops.js`: 둘레 420m(모바일 200m) 250m 칸마다 메시 하나, 260m 밖은 글자를 뺀다(drawRange). 글자는 R8 글자판 한 장. 높이는 buildBuildings 가 적는 `b.gz`·`b.ty`. 위층 간판은 외벽 typ 4·5 만.
+  자료가 있으면(`uShop`) 외벽 셰이더의 꾸민 업종 간판은 안 그린다. 설정 '가게 간판'(settings.shops). gfx.js 의 ?v= 는 index.html 과 shops.js 두 곳을 같이 바꾼다(다르면 모듈이 두 벌).
+  확인 `.pw/shopface.js 이름 위도 경도 상호|?`(간판 정면·둘레 목록)·`.pw/shopshot.js`. 한계: 한옥(kind 9)·지하상가·쇼핑몰 안쪽 가게 간판 없음, 폐업·개업은 분기 자료만큼 늦다.
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.
