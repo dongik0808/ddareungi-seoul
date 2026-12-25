@@ -107,6 +107,11 @@
 - 낮·밤(`settings.tod` 0 지금 1 낮 2 노을 3 밤, L 키): `applyTOD()` 가 해 고도(지금 = `solarSeoul()` 서울 실제 해 위치, 15초마다)로 하늘·안개·햇빛(밤엔 달빛)·하늘빛을 바꾸고
   `uNight`(0~1)로 창문 불빛(FACADE_GLSL 의 wm/wc/wp, 칸마다 난수로 켜짐)·간판·먼 경관 큰길 빛·가로등(`buildStreetLights` 기둥·등·가산 혼합 빛 웅덩이)·차 불빛(`TRAF.carLamp/beam`)·내 전조등(SpotLight)·N서울타워 조명을 조절.
   빛 개수를 바꾸지 않고 세기만 바꿔 셰이더 재컴파일이 없다.
+- 리마스터 그래픽(`web/gfx.js`, 2026-12-25): PC 기본 켬·터치 기기 끔(`settings.gfx`, 주소 `?gfx=0|1`, 바꾸면 새로고침). 끄면 예전 Lambert 그림 그대로라 화면을 고칠 땐 두 모드 다 확인.
+  조명 재질은 전부 `new GFX.LMat()`(켜면 MeshStandard, 끄면 Lambert). 켰을 때: 구름 하늘 → PMREM 환경 반사, 그림자 2단(가까이 ±120m 매 프레임 + 멀리 ±1100m 는 `SUN2` 가 가끔 갱신, ShaderChunk 를 고쳐 이어 붙임),
+  HDR 4x MSAA → AO → 블룸 → AgX 톤매핑, 이름표는 `labelScene` 에서 톤매핑 뒤에 그림. 외벽은 `GFX.facade()` 가 FACADE_GLSL 문자열 몇 줄을 바꿔 끼우므로 그 줄을 고치면 여기도 맞춘다(안 맞으면 바로 오류).
+  나무는 130m 안만 잎 카드(`setTrees`), 밖은 덩어리(셰이더에서 접음). 반사에 비치는 스카이라인·가게 안·블라인드는 실제 자료가 아닌 근사. 질감은 ambientCG CC0(`tools/make_gfx_tex.py` → web/gfx/*.webp, 보도블록은 200×100mm 규격 생성).
+  실제 비용(RTX 3060, 1280×800, 수직동기 끔) 중앙값 3.3~4.3ms(끄면 2.5~2.9). 확인 `.pw/rm_now.js`·`rm_more.js 접두어 a|b|c`·`rm_perf.js 0|1`, 여러 개 동시에 돌릴 땐 `.pw/serve.py`(LOCAL 환경변수).
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.

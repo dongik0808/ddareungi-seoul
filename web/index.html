@@ -470,6 +470,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
     <div class="setrow"><div>교통량<small>차·버스·보행자·신호등. 느리면 줄이세요</small></div><div class="seg" data-set="traffic"><button data-v="0">없음</button><button data-v="1">보통</button><button data-v="2">많이</button></div></div>
     <div class="setrow"><div>노선 버스·정류장<small>서울·경기·인천 실제 노선과 정류장. 정류장에서 E 로 타요</small></div><div class="seg" data-set="bus"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>건물 충돌<small>끄면 건물을 통과해요 (B 키)</small></div><div class="seg" data-set="collide"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
+    <div class="setrow"><div>그래픽<small>고화질은 PC용. 바꾸면 새로고침돼요</small></div><div class="seg" data-set="gfx"><button data-v="1">고화질</button><button data-v="0">가볍게</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
     <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
@@ -479,6 +480,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import * as GFX from './gfx.js'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -489,7 +491,7 @@ const store = {
 };
 const settings = Object.assign({ view: 2, mult: 1, hideNames: 0, collide: 1, shadows: 1, miniRot: 1, music: 1, sfx: 1, mute: 0, estTint: 0, traffic: 1, price: 1, icons: 1, tod: 1, rail: 1, bus: 1,
   // 표시 필터(P 키): 0 끔 · 1 가까이(근처에서만 이름표) · 2 멀리(멀리서도 핀). 기본은 지하철만 멀리
-  poi_subway: 2, poi_school: 1, poi_hosp: 1, poi_shop: 1, poi_kinder: 1, poi_lib: 1, poi_park: 1, poi_wed: 0, poi_apt: 1, poi_bike: 1, poi_peak: 1, poi_lm: 1 }, store.get('settings', {}));
+  poi_subway: 2, poi_school: 1, poi_hosp: 1, poi_shop: 1, poi_kinder: 1, poi_lib: 1, poi_park: 1, poi_wed: 0, poi_apt: 1, poi_bike: 1, poi_peak: 1, poi_lm: 1, gfx: GFX.DEFAULT }, store.get('settings', {}));
 if (matchMedia('(pointer:coarse)').matches && store.get('settings', null) == null) { settings.view = 1; settings.shadows = 0; }
 
 // ------------------------------------------------------------------ data
@@ -584,7 +586,7 @@ function parseTile(pack, tx, ty) {
 
 // ------------------------------------------------------------------ renderer & scene
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !GFX.on, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -611,6 +613,8 @@ scene.add(sun); scene.add(sun.target);
   const sky = new THREE.Mesh(g, m); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
   scene.userData.sky = sky;
 }
+GFX.init({ renderer, scene, camera, sun, hemi, sky: scene.userData.sky, horizon: HORIZON, shadows: !!settings.shadows });
+const labelRoot = GFX.on ? GFX.labelScene : scene; // 이름표는 후처리(톤매핑·블룸)를 거치지 않게 따로
 
 // ------------------------------------------------------------------ colours
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -670,7 +674,7 @@ function glyInit() {
   const S = GT === 512 ? 1024 : 2048, cell = GT === 512 ? 40 : 72, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   GLY = { S, cell, cv, g, tex, map: new Map(), x: 0, y: 0, dirty: false };
-  matPaint = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  matPaint = new GFX.LMat({ map: tex, vertexColors: true, alphaTest: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 function glyph(ch, bold) {
   glyInit(); const key = (bold ? 'b' : 'r') + ch; let q = GLY.map.get(key); if (q) return q;
@@ -837,25 +841,27 @@ const winShader = (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 winfo;\nvarying vec3 vWin;\nvarying float vDep;')
     .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWin = winfo; vDep = -mvPosition.z;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWin;\nvarying float vDep;')
-    .replace('#include <color_fragment>', '#include <color_fragment>\n' + FACADE_GLSL);
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + GFX.facade(FACADE_GLSL));
 };
-const matBld = new THREE.MeshLambertMaterial({ vertexColors: true });
+const matBld = new GFX.LMat({ vertexColors: true });
 const uEst = { value: 0 }, uNight = { value: 0 }; // uNight: 0 낮 ~ 1 밤(applyTOD)
 matBld.onBeforeCompile = (sh) => { sh.uniforms.uEst = uEst; sh.uniforms.uNight = uNight; sh.uniforms.uFac = uFac; winShader(sh); sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWin;', 'varying vec3 vWin;\nuniform float uEst;\nuniform float uNight;\nuniform highp sampler2D uFac;'); };
-const matRoad = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
-const matMark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
-const matBridge = new THREE.MeshLambertMaterial({ color: 0xb9b6ae, side: THREE.DoubleSide });
-const matTrunk = new THREE.MeshLambertMaterial({ color: 0x6b5138 });
-const matCrown = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+GFX.building(matBld);
+const matRoad = new GFX.LMat({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
+const matMark = new GFX.LMat({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+const matBridge = new GFX.LMat({ color: 0xb9b6ae, side: THREE.DoubleSide });
+const matTrunk = new GFX.LMat({ color: 0x6b5138 });
+const matCrown = new GFX.LMat({ color: 0xffffff, flatShading: true });
+GFX.road(matRoad); GFX.mark(matMark); GFX.concrete(matBridge);
 const geoTrunk = new THREE.CylinderGeometry(0.13, 0.2, 1, 5).translate(0, 0.5, 0);
 const geoRound = new THREE.IcosahedronGeometry(1, 0);
 const geoCone = new THREE.ConeGeometry(1, 2.2, 6).translate(0, 0.4, 0);
 const geoPost = new THREE.BoxGeometry(0.28, 2.1, 0.28).translate(0, 1.05, 0);
 const geoPanel = new THREE.BoxGeometry(0.7, 0.55, 0.06).translate(0, 1.75, 0.17);
 const geoRack = new THREE.BoxGeometry(3.6, 0.55, 0.12).translate(1.9, 0.28, 0);
-const matPost = new THREE.MeshLambertMaterial({ color: 0x1aa35a });
-const matPanel = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 });
-const matRack = new THREE.MeshLambertMaterial({ color: 0x8b9094 });
+const matPost = new GFX.LMat({ color: 0x1aa35a });
+const matPanel = new GFX.LMat({ color: 0xf4f4f0 });
+const matRack = new GFX.LMat({ color: 0x8b9094 });
 // 지하철 출구(점 kind 18): 서울식 유리 지붕 출구. 길이 방향(x)으로 계단이 내려가고 +x 쪽이 열려 있다. 노란 번호 표지는 3D 라벨
 function mergeBoxes(list) { // [폭, 높이, 깊이, x, y, z] 상자들을 한 지오메트리로
   const pos = [], nor = [];
@@ -869,9 +875,9 @@ const EXIT = {
   glass: mergeBoxes([[6.3, 1.65, 0.05, 0, 1.88, 1.4], [6.3, 1.65, 0.05, 0, 1.88, -1.4], [0.05, 1.65, 2.75, -3.2, 1.88, 0]]),
   hole: mergeBoxes([[6.0, 0.05, 2.55, 0, 0.03, 0], ...[0, 1, 2, 3, 4, 5, 6].map((k) => [0.07, 0.06, 2.5, 2.6 - k * 0.8, 0.05, 0])]),
   sign: mergeBoxes([[0.14, 0.72, 0.72, 3.55, 3.15, 1.75]]),
-  mFrame: new THREE.MeshLambertMaterial({ color: 0x5c6268 }), mWall: new THREE.MeshLambertMaterial({ color: 0xaeb3b8 }),
-  mGlass: new THREE.MeshLambertMaterial({ color: 0x9cc3d6, transparent: true, opacity: 0.38, depthWrite: false }),
-  mHole: new THREE.MeshLambertMaterial({ color: 0x2c2f34 }), mSign: new THREE.MeshLambertMaterial({ color: 0xf5c400 }),
+  mFrame: new GFX.LMat({ color: 0x5c6268 }), mWall: new GFX.LMat({ color: 0xaeb3b8 }),
+  mGlass: new GFX.LMat({ color: 0x9cc3d6, transparent: true, opacity: 0.38, depthWrite: false }),
+  mHole: new GFX.LMat({ color: 0x2c2f34 }), mSign: new GFX.LMat({ color: 0xf5c400 }),
 };
 // 단지 울타리(선 kind 2): w 0 철제 펜스(살 무늬 텍스처, 1.4m) · 1 생울타리(1.0m 상자 띠). 정문(점 kind 19)은 상자 하나를 늘여 쓰는 InstancedMesh(색은 인스턴스마다)
 const FENCE = (() => {
@@ -879,8 +885,8 @@ const FENCE = (() => {
   g.fillStyle = '#3f4f47'; for (let x = 2; x < 64; x += 8) g.fillRect(x, 6, 2.2, 58); g.fillRect(0, 4, 64, 4); g.fillRect(0, 40, 64, 3); g.fillRect(0, 60, 64, 4);
   for (let x = 3; x < 64; x += 8) { g.beginPath(); g.moveTo(x - 2, 6); g.lineTo(x + 1, 0); g.lineTo(x + 4, 6); g.fill(); }
   const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  return { metal: new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }), hedge: new THREE.MeshLambertMaterial({ color: 0x4e7b3c }),
-    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), gate: new THREE.MeshLambertMaterial({ color: 0xffffff }) };
+  return { metal: new GFX.LMat({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }), hedge: new GFX.LMat({ color: 0x4e7b3c }),
+    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), gate: new GFX.LMat({ color: 0xffffff }) };
 })();
 const GATE_COL = { stone: new THREE.Color(0xd8d0c2), dark: new THREE.Color(0x3c4249), booth: new THREE.Color(0xe9e4d8), arm: new THREE.Color(0xe8463a), post: new THREE.Color(0xf2c400), trim: new THREE.Color(0xb89a5a) };
 const EXITS_BY = new Map(); // 역 이름 → [[x, y, 출구 번호]] (search.bin 'exit')
@@ -909,7 +915,7 @@ function buildFar() {
   let src = OVIMG;
   if (fs < 1) { src = document.createElement('canvas'); src.width = Math.round(OVIMG.width * fs); src.height = Math.round(OVIMG.height * fs); src.getContext('2d').drawImage(OVIMG, 0, 0, src.width, src.height); }
   const tex = new THREE.Texture(src); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
-  const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 6 });
+  const m = new GFX.LMat({ map: tex, color: GFX.on ? 0x9c9c98 : 0xffffff, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 6 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tmask = { value: tileMask };
     sh.uniforms.tinfo = { value: new THREE.Vector4(META.xmin, META.ymin, META.xmax - META.xmin, META.ymax - META.ymin) };
@@ -1409,7 +1415,7 @@ function buildRoads(t, grp) {
 // 터널: 벽(도로 양옆 hw, 높이는 천장과 지면 중 낮은 쪽까지) + 천장(땅에 묻힌 곳만) + 천장 조명 띠.
 const TUN_H = 6.2;
 const tunnelHalf = (r) => roadW(r) / 2 + 1.1;
-const matTunnel = new THREE.MeshLambertMaterial({ color: 0x9a968c, side: THREE.DoubleSide });
+const matTunnel = new GFX.LMat({ color: 0x9a968c, side: THREE.DoubleSide });
 const matTunnelLight = new THREE.MeshBasicMaterial({ color: 0xffe2a0, side: THREE.DoubleSide });
 function emitTunnel(TU, R, w, lift, ox, oy) {
   const hw = w / 2 + 1.1, n = R.m, gz = new Float32Array(n);
@@ -1865,22 +1871,23 @@ function buildTrees(t, grp) {
   }
   if (!list.length) return;
   const nCone = list.filter((a) => { const r = hash01(a[0] * 10 | 0, a[1] * 10 | 0); return (a[2] === 1 && r < 0.45) || (a[2] === 2 && r < 0.18); }).length;
-  const trunk = new THREE.InstancedMesh(geoTrunk, matTrunk, list.length);
-  const round = new THREE.InstancedMesh(geoRound, matCrown, list.length - nCone);
-  const cone = new THREE.InstancedMesh(geoCone, matCrown, Math.max(1, nCone));
+  const trunk = new THREE.InstancedMesh(geoTrunk, GFX.matFarTrunk || matTrunk, list.length);
+  const round = new THREE.InstancedMesh(GFX.geoFarRound || geoRound, GFX.matFar || matCrown, list.length - nCone);
+  const cone = new THREE.InstancedMesh(GFX.geoFarCone || geoCone, GFX.matFar || matCrown, Math.max(1, nCone));
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
-  let ir = 0, ic = 0;
+  let ir = 0, ic = 0; const near = []; Object.assign(near, { x0: ox, x1: ox + TS, z0: -oy - TS, z1: -oy });
   list.forEach(([x, y, f], i) => {
     const r = hash01(x * 10 | 0, y * 10 | 0), r2 = hash01(y * 7 | 0, x * 3 | 0);
     const gh = H(ox + x, oy + y), th = f === 2 ? 2.2 + r * 2.4 : 1.8 + r * 1.6, cr = f === 2 ? 1.5 + r2 * 2.6 : 1.8 + r2 * 2.0; // 단지 조경수는 크기가 더 들쭉날쭉
     mtx.compose(ps.set(x, gh - 0.3, -y), q, sc.set(1, th + 0.5, 1)); trunk.setMatrixAt(i, mtx);
     const isCone = (f === 1 && r < 0.45) || (f === 2 && r < 0.18);
-    const col = TREE_COLS[Math.floor(r2 * TREE_COLS.length)];
+    const col = TREE_COLS[Math.floor(r2 * TREE_COLS.length)]; near.push([ox + x, gh, -(oy + y), th, cr, isCone, col.r, col.g, col.b]);
     if (isCone) { mtx.compose(ps.set(x, gh + th + cr * 0.6, -y), q, sc.set(cr * 0.8, cr * 1.3, cr * 0.8)); cone.setMatrixAt(ic, mtx); cone.setColorAt(ic++, col); }
     else { mtx.compose(ps.set(x, gh + th + cr * 0.7, -y), q, sc.set(cr, cr * 1.15, cr)); round.setMatrixAt(ir, mtx); round.setColorAt(ir++, col); }
   });
   if (!nCone) cone.count = 0;
   for (const m of [trunk, round, cone]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
+  if (GFX.on) { trunk.customDepthMaterial = round.customDepthMaterial = cone.customDepthMaterial = GFX.depthFar; GFX.setTrees(t.key, near); }
   t.inst = [trunk, round, cone];
 }
 
@@ -1909,7 +1916,7 @@ function buildPalaceWalls(t, grp) { // 궁장(선 kind 3): 화강석 기단 1.2m
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   const me = new THREE.Mesh(g, PALACE_WALL_MAT); me.castShadow = true; me.receiveShadow = true; grp.add(me);
 }
-const PALACE_WALL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const PALACE_WALL_MAT = new GFX.LMat({ vertexColors: true, side: THREE.DoubleSide });
 // 성곽(선 kind 9, 폭값 = 성벽 높이 m, build: 바깥이 왼쪽): 화강암 몸체(폭 2.6m) + 바깥 여장(높이 1.4m, 두께 0.55m, 2.7m 마다 0.5m 총안 틈) + 여장 덮개돌
 function buildCityWalls(t, grp) {
   const ls = t.data.lines.filter((l) => l.kind === 9); if (!ls.length) return;
@@ -2014,7 +2021,7 @@ function tollFace(name, W) { // 지붕 앞면 그림: 왼쪽 초록 hi-pass, 나
   g.fillStyle = '#16191c'; g.fillRect(gw + 10, 6, c.width - gw - 14, 36);
   g.fillStyle = '#ffb02e'; g.font = `700 22px ${FONT}`; g.fillText(name ? name.replace(/(TG|톨게이트)$/, '') + ' 요금소' : '요금소', gw + 10 + (c.width - gw - 14) / 2, 25);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const m = new THREE.MeshLambertMaterial({ map: tex }); TOLL_TEX.set(key, m); return m;
+  const m = new GFX.LMat({ map: tex }); TOLL_TEX.set(key, m); return m;
 }
 function buildTolls(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ts = t.data.pts.filter((p) => p.kind === 20);
@@ -2113,7 +2120,7 @@ const PYLON = (() => {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   // 전선이 걸리는 자리(높이 1 기준): 팔 끝에서 애자만큼 아래 [y, 옆], 가공지선 [0.97, ±0.07]
   const WIRES = ARMS.flatMap(([y, L]) => [[y - 0.045, L - 0.01], [y - 0.045, -(L - 0.01)]]).concat([[0.97, 0.07], [0.97, -0.07]]);
-  return { geo, mat: new THREE.MeshLambertMaterial({ color: 0x9aa1a7 }), wire: new THREE.LineBasicMaterial({ color: 0x3f454b }), WIRES };
+  return { geo, mat: new GFX.LMat({ color: 0x9aa1a7 }), wire: new THREE.LineBasicMaterial({ color: 0x3f454b }), WIRES };
 })();
 function buildPower(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 23), ls = t.data.lines.filter((l) => l.kind === 8);
@@ -2149,7 +2156,7 @@ const HELI = (() => {
   g.fillStyle = '#f4f4f0'; g.fillRect(78, 62, 26, 132); g.fillRect(152, 62, 26, 132); g.fillRect(104, 115, 48, 26);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2);
-  return { geo, mat: new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+  return { geo, mat: new GFX.LMat({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
 })();
 function buildHelipads(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 24);
@@ -2166,7 +2173,7 @@ function buildHelipads(t, grp) {
 // (1층 유리 대합실·2층 흰 벽에 유리 띠·얇게 내민 흰 지붕) + 물가까지 폭 3m 연결다리(난간). 사진이 없어 부유식 선착장 일반형 근사
 function buildHBTerminals(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, ps = t.data.pts.filter((p) => p.kind === 25); if (!ps.length) return;
-  const M = (c) => new THREE.MeshLambertMaterial({ color: c }), hull = M('#4d545b'), deck = M('#9a9c9a'), white = M('#f1f1ec'), glass = M('#8fb0c2'), rail = M('#d9dcdc');
+  const M = (c) => new GFX.LMat({ color: c }), hull = M('#4d545b'), deck = M('#9a9c9a'), white = M('#f1f1ec'), glass = M('#8fb0c2'), rail = M('#d9dcdc');
   for (const p of ps) {
     const [nm, Ls, Ws, gxs, gys] = p.name.split('|'), L = +Ls || 40, W = +Ws || 15, a = p.h / 100 * Math.PI / 180, wx = ox + p.x, wy = oy + p.y, w0 = H(wx, wy);
     const g = new THREE.Group(); g.position.set(p.x, w0, -p.y); g.rotation.y = a;
@@ -2202,7 +2209,7 @@ const BRIDGE_STRUCT = [ // 축(방향·가운데)과 폭은 차도 데이터에 
   ['올림픽대교', 'crown', [11133.9, -3616.9], [11349.7, -3873.8], 88, 1.2, '#f0f0ec'],
   ['월드컵대교', 'mast', [-8268.9, -1321.7], [-8404.6, -1661.3], 100, 1.2, '#eeeeea'],
 ];
-const geoUnitBox = new THREE.BoxGeometry(1, 1, 1), matBridgeStruct = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const geoUnitBox = new THREE.BoxGeometry(1, 1, 1), matBridgeStruct = new GFX.LMat({ color: 0xffffff });
 // 대기업 본사 옥상 간판: [x, y(건물 안 한 점), 글씨, 글자색, 면('long' 긴 두 면 | 'all' 네 면), 표식('lg' 붉은 원)].
 // 로고 그림은 쓰지 않고 회사 영문 이름을 굵은 글씨로(상표 그림 복제 없이 '저 건물이 어디 본사' 를 알아보게). 사진 대조 전 — 널리 알려진 옥상 간판만
 // 건물 꼭대기에서 글자 높이만큼 내려 바깥 면 0.4m 앞에 붙이고, 밤에도 보이게 빛나는 재질
@@ -2383,7 +2390,7 @@ function buildTile(t) {
   t.data.ox = ox; t.data.oy = oy;
   const gm = drawGround(t.data); t.canvas = gm.canvas; t.mask = gm.mask;
   const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const tm = new THREE.Mesh(terrainGeo(ox, oy), new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })); tm.receiveShadow = true; grp.add(tm);
+  const tm = new THREE.Mesh(terrainGeo(ox, oy), GFX.ground(new GFX.LMat({ map: tex, alphaTest: 0.5 }))); tm.receiveShadow = true; grp.add(tm);
   t.tex = tex;
   buildRoads(t, grp); buildStreetLights(t, grp);
   registerEdges(t); buildSignals(t, grp);
@@ -2395,7 +2402,7 @@ function buildTile(t) {
   t.state = 'ready'; setMask(t, 1); t.buildMs = performance.now() - tb0;
 }
 function disposeTile(t) {
-  t.disposed = true; tiles.delete(t.key);
+  t.disposed = true; tiles.delete(t.key); GFX.setTrees(t.key, null);
   if (t.group) {
     scene.remove(t.group);
     t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat) { o.material.map.dispose(); o.material.dispose(); } });
@@ -2434,7 +2441,7 @@ function processBuildQueue() {
   }
 }
 function applyShadowFlags(recompile) {
-  renderer.shadowMap.enabled = !!settings.shadows; sun.castShadow = !!settings.shadows;
+  renderer.shadowMap.enabled = !!settings.shadows; sun.castShadow = !!settings.shadows; GFX.setShadows(settings.shadows);
   if (recompile) scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
 }
 applyShadowFlags(false);
@@ -2446,7 +2453,7 @@ const LANDMARKS = [], LM_SOLID = [], lmMats = [], LM_ANIM = []; // LM_ANIM: 움�
 function buildLandmarks() {
   const lon = 126.98821, lat = 37.55124, x = (lon - META.lon0) * META.kx, y = (lat - META.lat0) * META.ky, g = H(x, y) - 1.5;
   const grp = new THREE.Group(); grp.position.set(x, g, -y);
-  const mat = (hex) => { const m = new THREE.MeshLambertMaterial({ color: hex, fog: false }); m.userData.base = new THREE.Color(hex); lmMats.push(m); return m; };
+  const mat = (hex) => { const m = new GFX.LMat({ color: hex, fog: false }); m.userData.base = new THREE.Color(hex); lmMats.push(m); return m; };
   const white = mat('#ecebe6'), grey = mat('#b9bcbd'), glass = mat('#3a4f5e'), red = mat('#d0342c');
   const lathe = (pts, m) => { const me = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 28), m); me.castShadow = true; grp.add(me); return me; };
   const cyl = (r0, r1, h0, h1, m) => { const me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h1 - h0, 20), m); me.position.y = (h0 + h1) / 2; me.castShadow = true; grp.add(me); return me; };
@@ -2533,7 +2540,7 @@ function buildCityLandmarks(mat) {
   });
   // 세빛섬(반포한강공원 앞 떠 있는 섬 3동): 둥근 꽃잎 층을 엇갈려 쌓은 유리 건물. 크기·방향은 원본 발자국, 층수는 가빛 5·채빛 3·솔빛 3(근사)
   for (const [x, y, rx, rz, a, fl, nm, k] of [[1496.9, -6081.6, 43, 24, 64, 5, '세빛섬', 'LMsebit'], [1587.9, -5998.6, 23.5, 20, 62, 3, '', ''], [1487.9, -5989.6, 16.5, 11.5, 5, 3, '', '']]) {
-    const glass = new THREE.MeshLambertMaterial({ color: 0xa9cfe0, transparent: true, opacity: 0.88 }), slab = mat('#f2f2ee');
+    const glass = new GFX.LMat({ color: 0xa9cfe0, transparent: true, opacity: 0.88 }), slab = mat('#f2f2ee');
     place(x, y, a, nm || '세빛섬', k || 'LMsebit' + fl + rx, fl * 4.6 + 2, nm ? 2500 : 0, [[0, 0, Math.min(rx, rz), fl * 4.6 + 2]], (grp) => {
       for (let f = 0; f < fl; f++) {
         const s1 = 0.78 + 0.22 * Math.sin(f * 1.7 + rx), s2 = 0.85 + 0.15 * Math.cos(f * 1.3), y0 = 2 + f * 4.6;
@@ -2562,7 +2569,7 @@ function buildCityLandmarks(mat) {
     g.fillStyle = '#7d5f25'; g.font = 'bold 40px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('延世', 190, 152);
     g.fillStyle = '#2f3134'; g.textAlign = 'left'; g.font = 'bold 112px "Noto Serif KR", serif'; g.fillText('연세대학교', 310, 140);
     g.font = '600 44px "Noto Serif", serif'; g.fillText('YONSEI UNIVERSITY', 330, 232);
-    const face = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }); face.map.colorSpace = THREE.SRGBColorSpace; face.map.anisotropy = 4;
+    const face = new GFX.LMat({ map: new THREE.CanvasTexture(c) }); face.map.colorSpace = THREE.SRGBColorSpace; face.map.anisotropy = 4;
     const plain = mat('#b4b3ae'), base = mat('#9d9c97');
     for (const sx of [-1, 1]) {
       add(grp, new THREE.BoxGeometry(1.6, 0.35, 8.0), base, sx * 5.95, 0.675, 0); // 받침
@@ -2579,13 +2586,13 @@ function buildCityLandmarks(mat) {
       const corner = (dev / (Math.PI / 8)) ** 3, up = corner * Math.max(0, (r / rE - 0.66) / 0.34) * lift;
       pa.setX(i, x * k); pa.setZ(i, z * k); pa.setY(i, y + up);
     }
-    rg.computeVertexNormals(); const me = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide })); grp.add(me); return me;
+    rg.computeVertexNormals(); const me = new THREE.Mesh(rg, new GFX.LMat({ color: col, side: THREE.DoubleSide })); grp.add(me); return me;
   };
   // 북악팔각정(해발 342m, 한옥 형태 팔각 2층 정자 — 1층 휴게공간, 2층 전망 망원경): GIS 발자국(정팔각, 꼭짓점 0·45·90°, 외접 12m, 2층 17.15m)과
   // 항공사진의 짙은 회색 팔각 기와지붕(지름 약 25m) 그대로. 돌 기단 + 1층 유리 벽 + 2층 난간 마루 + 붉은 기둥 + 단청 띠 + 처마 끝이 들린 팔모 지붕 + 절병통
   place(236.5, 3897.5, 0, '북악팔각정', 'LMpalgak', 17, 0, [[0, 0, 12, 17]], (grp) => {
     const oct = (rTop, rBot, h, m, y) => add(grp, new THREE.CylinderGeometry(rTop, rBot ?? rTop, h, 8), m, 0, y, 0);
-    const glassM = new THREE.MeshLambertMaterial({ color: 0x8fa6b3 }), red = mat('#8a3b2e'), dan = mat('#3f7563'), tile = mat('#4a4f55'), base = mat('#a9a69d');
+    const glassM = new GFX.LMat({ color: 0x8fa6b3 }), red = mat('#8a3b2e'), dan = mat('#3f7563'), tile = mat('#4a4f55'), base = mat('#a9a69d');
     oct(13.2, 13.6, 3.5, base, -0.75);          // 돌 기단(비탈을 덮게 땅속까지)
     oct(10.4, 10.4, 4.2, glassM, 3.1);          // 1층 유리 벽
     oct(12.2, 11.6, 0.6, base, 5.5);            // 2층 바닥(바깥 마루)
@@ -2609,7 +2616,7 @@ function buildCityLandmarks(mat) {
   buildNamsanCable(mat);
   // 고려대학교 본관(ref/고려대학교 광장): 회색 화강석 3층 고딕, 짙은 슬레이트 박공지붕, 양끝 앞으로 나온 박공 날개, 가운데 성곽 탑(약 29m)
   place(4798.7, 2551.8, 48.3, '고려대학교 본관', 'LMkumain', 29, 2500, [[-26, 0, 11, 20], [0, 0, 8, 29], [26, 0, 11, 20]], (grp) => {
-    const stone = new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+    const stone = new GFX.LMat({ map: (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
       g.fillStyle = '#a7a49c'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#3d4247'; g.fillRect(22, 14, 20, 30); g.fillStyle = '#cfccc4'; g.fillRect(20, 12, 24, 2);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() });
     const slate = mat('#3f4851'), cap = mat('#b9b6ae');
@@ -2682,7 +2689,7 @@ function buildLotteWorld(mat) {
     const cx = 10617.8, cy = -6154.1, WALL = 34;
     const ring = [[-150.0, 35.8], [62.3, 104.5], [65.9, 93.7], [129.4, 60.3], [145.6, 9.8], [121.7, -13.2], [113.9, -27.1], [107.3, -44.3], [103.8, -68.8], [73.2, -78.2], [72.4, -74.8], [34.8, -86.8], [31.4, -76.9], [-6.0, -89.4], [-9.1, -79.7], [-46.1, -91.9], [-48.9, -82.7], [-86.5, -93.9], [-89.5, -84.3], [-105.6, -89.0], [-122.9, -35.0], [-131.7, -38.1], [-143.3, -3.1], [-138.4, -1.4]];
     const g0 = Math.min(...ring.map(([dx, dy]) => H(cx + dx, cy + dy))) - 0.5, grp = new THREE.Group(); grp.position.set(cx, g0, -cy);
-    const facade = new THREE.MeshLambertMaterial({ map: tex(128, 256, (g, w, h) => { // 12m 폭 × 34m 높이 한 칸: 흰 벽, 자주색 세로 기둥 둘, 아래 유리 입구 띠, 위 회색 마감
+    const facade = new GFX.LMat({ map: tex(128, 256, (g, w, h) => { // 12m 폭 × 34m 높이 한 칸: 흰 벽, 자주색 세로 기둥 둘, 아래 유리 입구 띠, 위 회색 마감
       g.fillStyle = '#f3efe6'; g.fillRect(0, 0, w, h); g.fillStyle = '#8b2c3c'; g.fillRect(14, 18, 12, h - 60); g.fillRect(78, 18, 12, h - 60);
       g.fillStyle = '#d9d4ca'; g.fillRect(0, 0, w, 16); g.fillStyle = '#6f7d86'; g.fillRect(0, h - 40, w, 34); }, true) });
     const pos = [], uv = [], idx = []; let acc = 0;
@@ -2697,10 +2704,10 @@ function buildLotteWorld(mat) {
     // 타원 유리 돔: 중심(항공사진) 실내관 기준 (-0.2, +17.6), 긴 축 18°
     const vx = -0.2, vy = 17.6, va = 18 * Math.PI / 180;
     const ribs = tex(512, 64, (g, w, h) => { g.fillStyle = '#7d98a6'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6ecef'; for (let i = 0; i < 64; i++) g.fillRect(i * 8, 0, 1.5, h); g.fillRect(0, h - 3, w, 3); });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ map: ribs }));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 12, 0, Math.PI * 2, 0, Math.PI / 2), new GFX.LMat({ map: ribs }));
     dome.scale.set(110, 16, 37.5); dome.rotation.y = va; dome.position.set(vx, WALL, -vy); grp.add(dome);
     // 'LOTTE WORLD' 글씨: 돔 북쪽(바로 읽힘)·남쪽(뒤집힘), 긴 축과 나란히 125×20m
-    const word = new THREE.MeshLambertMaterial({ map: tex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = `900 132px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LOTTE WORLD', w / 2, h / 2 + 6); }), transparent: true, depthWrite: false });
+    const word = new GFX.LMat({ map: tex(1024, 160, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = `900 132px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LOTTE WORLD', w / 2, h / 2 + 6); }), transparent: true, depthWrite: false });
     for (const [al, ac, flip] of [[-27, 46, 0], [-6, -40, 1]]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(125, 20), word); m.rotation.x = -Math.PI / 2; m.rotation.z = va + (flip ? Math.PI : 0);
       m.position.set(vx + al * Math.cos(va) - ac * Math.sin(va), WALL + 0.06, -(vy + al * Math.sin(va) + ac * Math.cos(va))); grp.add(m);
@@ -2832,7 +2839,7 @@ const MONO = {
     const D = [0]; for (let i = 1; i < line.length; i++) D.push(D[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
     this.path = line; this.D = D; this.L = D[D.length - 1];
     if (!this.grp) {
-      this.grp = new THREE.Group(); const body = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), band = new THREE.MeshLambertMaterial({ color: 0x2f6fb5 }), win = new THREE.MeshLambertMaterial({ color: 0x2a3440 });
+      this.grp = new THREE.Group(); const body = new GFX.LMat({ color: 0xf4f4f0 }), band = new GFX.LMat({ color: 0x2f6fb5 }), win = new GFX.LMat({ color: 0x2a3440 });
       this.cars = [];
       for (let c = 0; c < 4; c++) {
         const g = new THREE.Group();
@@ -2886,7 +2893,7 @@ const HBUS = {
     };
     const ss = h.stops.map((x) => x.s);
     this.fw = prof(ss); this.bw = prof(ss.map((x) => this.L - x).reverse());
-    const M = (c) => new THREE.MeshLambertMaterial({ color: c }), white = M('#f3f3ef'), win = M('#26313b'), hullM = M('#e6e7e4'), stripe = M('#1f5fa8');
+    const M = (c) => new GFX.LMat({ color: c }), white = M('#f3f3ef'), win = M('#26313b'), hullM = M('#e6e7e4'), stripe = M('#1f5fa8');
     for (let i = 0; i < 8; i++) {
       const g = new THREE.Group(), box = (sx, sy, sz, m, x, y, z) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); me.position.set(x, y, z); me.castShadow = true; g.add(me); };
       for (const sd of [-1, 1]) { box(34, 2.2, 2.4, hullM, 0, 0.3, sd * 3.5); box(34.05, 0.35, 2.42, stripe, 0, 0.9, sd * 3.5); } // 두 선체(앞이 +x) + 물가 띠
@@ -2928,7 +2935,7 @@ const RACE = {
     const coats = ['#5a3a22', '#6e4426', '#3a2a20', '#8a5a32', '#2b2220', '#9a8f86', '#704a2c', '#4a3020', '#7d5530', '#3d2b1f', '#a0703f', '#5c4030'];
     const silks = ['#d63a3a', '#2f6fd0', '#f0c419', '#2e9e57', '#ffffff', '#222222', '#e57a1f', '#8a3fc0', '#e85d9e', '#1fb5c4', '#7a5230', '#b0d23a'];
     for (let i = 0; i < 12; i++) {
-      const coat = new THREE.MeshLambertMaterial({ color: coats[i] }), silk = new THREE.MeshLambertMaterial({ color: silks[i] }), dark = new THREE.MeshLambertMaterial({ color: 0x1d1a18 });
+      const coat = new GFX.LMat({ color: coats[i] }), silk = new GFX.LMat({ color: silks[i] }), dark = new GFX.LMat({ color: 0x1d1a18 });
       const g = new THREE.Group(), add = (geo, m, x, y, z, rz = 0, par = g) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.z = rz; me.castShadow = true; par.add(me); return me; };
       add(new THREE.BoxGeometry(2.0, 0.9, 0.62), coat, 0, 1.55, 0); // 몸통(앞이 +x)
       add(new THREE.BoxGeometry(0.95, 0.36, 0.3), coat, 1.15, 2.0, 0, 0.85); add(new THREE.BoxGeometry(0.62, 0.3, 0.26), coat, 1.55, 2.28, 0, -0.45); // 목·머리
@@ -3172,7 +3179,7 @@ function setSpriteScale(sp) {
   const sy = 2 * sp.userData.h / (P11 * Hc); sp.scale.set(sy * sp.userData.w / sp.userData.h, sy, 1);
 }
 function updateLabels() {
-  if (SUB.under) { for (const [k, sp] of activeLabels) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); } return; }
+  if (SUB.under) { for (const [k, sp] of activeLabels) { labelRoot.remove(sp); sp.material.dispose(); activeLabels.delete(k); } return; }
   const cand = [], pinC = [], bx = bike.x, by = bike.y, pinMul = veh === 'plane' ? 1.6 : 1, favN = new Set(FAVS.map((f) => f.name)); // 관심 단지는 노란 별 라벨로 따로
   for (const t of tiles.values()) {
     if (t.state !== 'ready') continue;
@@ -3207,7 +3214,7 @@ function updateLabels() {
     if (lm) for (const L of LANDMARKS) if (Math.hypot(L.x - bx, L.y - by) < (lm === 2 ? L.maxd : Math.min(L.maxd, L.z - H(L.x, L.y) > 200 ? 2500 : 1200))) want.set(L.k, L); }
   for (const f of FAVS) if (Math.hypot(f.x - bx, f.y - by) < 3000) { if (!f.lb) f.lb = { k: 'fav' + f.k, text: '★ ' + f.name, st: 'fav', x: f.x, y: f.y, z: H(f.x, f.y) + 58 }; want.set(f.lb.k, f.lb); } // 랜드마크는 라벨 한도와 상관없이 늘
   if (pinC.length) placePins(pinC, want);
-  for (const [k, sp] of activeLabels) if (!want.has(k)) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
+  for (const [k, sp] of activeLabels) if (!want.has(k)) { labelRoot.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
   for (const [k, L] of want) {
     let sp = activeLabels.get(k);
     if (!sp) {
@@ -3216,7 +3223,7 @@ function updateLabels() {
       tx.used = frame;
       sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.tex, sizeAttenuation: false, depthTest: LST[L.st].depth, depthWrite: false, transparent: true, fog: false }));
       sp.center.set(0.5, 0); sp.userData = { w: tx.w, h: tx.h }; sp.renderOrder = LST[L.st].depth ? 2 : L.st === 'dong' || L.st === 'peak' ? 3 : L.st === 'pin' ? 4 : L.st === 'landmark' ? 6 : 5;
-      setSpriteScale(sp); activeLabels.set(k, sp); scene.add(sp);
+      setSpriteScale(sp); activeLabels.set(k, sp); labelRoot.add(sp);
     } else { const tx = labelTex.get(L.st + '|' + L.text + (L.ln ? '|' + L.ln : '')); if (tx) tx.used = frame; }
     sp.position.set(L.x, L.z, -L.y);
   }
@@ -3224,7 +3231,7 @@ function updateLabels() {
 }
 // 글꼴이 늦게 도착하면 대체 글꼴로 그려 둔 라벨을 버리고 다음 프레임에 다시 그린다
 function refreshLabelFont() {
-  for (const [k, sp] of activeLabels) { scene.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
+  for (const [k, sp] of activeLabels) { labelRoot.remove(sp); sp.material.dispose(); activeLabels.delete(k); }
   for (const [k, tx] of labelTex) { tx.tex.dispose(); labelTex.delete(k); }
 }
 
@@ -3253,8 +3260,8 @@ function placeBetween(m, a, b) { _v1.subVectors(b, a); const L = _v1.length(); m
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 function makeBike() {
   const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
-  const white = new THREE.MeshLambertMaterial({ color: 0xeef0ee }), green = new THREE.MeshLambertMaterial({ color: 0x1aa35a }), black = new THREE.MeshLambertMaterial({ color: 0x1b1d1f }),
-    silver = new THREE.MeshLambertMaterial({ color: 0xb8bcc0 }), grey = new THREE.MeshLambertMaterial({ color: 0x55595c });
+  const white = new GFX.LMat({ color: 0xeef0ee }), green = new GFX.LMat({ color: 0x1aa35a }), black = new GFX.LMat({ color: 0x1b1d1f }),
+    silver = new GFX.LMat({ color: 0xb8bcc0 }), grey = new GFX.LMat({ color: 0x55595c });
   const R = 0.33, WB = 1.06, fx = WB / 2, rx = -WB / 2;
   const wheel = () => {
     const w = new THREE.Group();
@@ -3282,11 +3289,11 @@ function makeBike() {
   const lc = document.createElement('canvas'); lc.width = 256; lc.height = 64; const lg = lc.getContext('2d');
   lg.fillStyle = '#1aa35a'; lg.fillRect(0, 0, 256, 64); lg.fillStyle = '#fff'; lg.font = `800 38px ${DISPLAY}`; lg.textBaseline = 'middle'; lg.fillText('따릉이', 60, 34);
   const ltex = new THREE.CanvasTexture(lc); ltex.colorSpace = THREE.SRGBColorSpace; bike_logo_tex = ltex;
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.03), [green, green, green, green, new THREE.MeshLambertMaterial({ map: ltex }), new THREE.MeshLambertMaterial({ map: ltex })]);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.03), [green, green, green, green, new GFX.LMat({ map: ltex }), new GFX.LMat({ map: ltex })]);
   guard.position.set(-0.27, 0.32, 0.075); roll.add(guard);
   // basket
   const bk = new THREE.Group(); bk.position.set(0.56, 0.98, 0);
-  const bm = new THREE.MeshLambertMaterial({ color: 0x23262a, side: THREE.DoubleSide });
+  const bm = new GFX.LMat({ color: 0x23262a, side: THREE.DoubleSide });
   const bsz = [0.32, 0.24, 0.38];
   for (const [w, h, x, y, z, ry] of [[0.38, 0.24, 0, 0, 0.16, 0], [0.38, 0.24, 0, 0, -0.16, 0], [0.32, 0.24, 0.19, 0, 0, Math.PI / 2], [0.32, 0.24, -0.19, 0, 0, Math.PI / 2]]) {
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bm); pl.position.set(x, y, z); pl.rotation.y = ry; bk.add(pl);
@@ -3301,7 +3308,7 @@ function makeBike() {
   const arms = []; for (const s of [1, -1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.02), grey); a.position.set(0, -0.085 * s, 0.09 * s); crank.add(a); const pd = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.07), black); pd.position.set(0, -0.17 * s, 0.13 * s); crank.add(pd); arms.push(pd); }
   // rider
   const rider = new THREE.Group(); roll.add(rider);
-  const jacket = new THREE.MeshLambertMaterial({ color: 0x2f4a6e }), pants = new THREE.MeshLambertMaterial({ color: 0x2b2b30 }), skin = new THREE.MeshLambertMaterial({ color: 0xe0b896 }), helm = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 });
+  const jacket = new GFX.LMat({ color: 0x2f4a6e }), pants = new GFX.LMat({ color: 0x2b2b30 }), skin = new GFX.LMat({ color: 0xe0b896 }), helm = new GFX.LMat({ color: 0xf4f4f0 });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 4, 8), jacket); torso.castShadow = true; torso.position.set(-0.08, 1.28, 0); torso.rotation.z = -0.42; rider.add(torso);
   const headM = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skin); headM.position.set(0.07, 1.62, 0); rider.add(headM);
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), helm); helmet.position.set(0.07, 1.64, 0); rider.add(helmet);
@@ -3547,7 +3554,7 @@ const VORDER = ['bike', 'car', 'plane', 'boat'];
 let veh = 'bike', hintT = 0;
 function makeCar() {
   const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
-  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const L = (c) => new GFX.LMat({ color: c });
   const paint = L(0xf1f2ee), dark = L(0x22272e), glass = L(0x2a3d52), tyre = L(0x191a1b), rimM = L(0xb7bbbf), accent = L(0x1aa35a);
   const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; roll.add(b); return b; };
   box(4.1, 0.6, 1.78, paint, 0, 0.64, 0);
@@ -3575,7 +3582,7 @@ function makePlane() {
   const N = [0.78, 0, 0], LT = [-0.46, 0.08, 0.52], RT = [-0.46, 0.08, -0.52], LR = [-0.46, 0.02, 0.05], RR = [-0.46, 0.02, -0.05], K = [-0.46, -0.17, 0];
   const tri = [N, LR, LT, N, RT, RR, N, K, LR, N, RR, K].flat();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); g.computeVertexNormals();
-  const paper = new THREE.MeshLambertMaterial({ color: 0xfbfaf4, side: THREE.DoubleSide, flatShading: true });
+  const paper = new GFX.LMat({ color: 0xfbfaf4, side: THREE.DoubleSide, flatShading: true });
   const body = new THREE.Mesh(g, paper); body.castShadow = true; roll.add(body);
   const fold = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...N, ...LR, ...N, ...RR, ...N, ...K], 3)), new THREE.LineBasicMaterial({ color: 0x9aa3a0 }));
   roll.add(fold);
@@ -3583,13 +3590,13 @@ function makePlane() {
   const sg = new THREE.BufferGeometry(); const s = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
   const st = [s(N, LT, 0.55), s(N, LR, 0.55), s(N, LR, 0.68), s(N, LT, 0.55), s(N, LR, 0.68), s(N, LT, 0.68), s(N, RT, 0.55), s(N, RR, 0.68), s(N, RR, 0.55), s(N, RT, 0.55), s(N, RT, 0.68), s(N, RR, 0.68)].flat();
   sg.setAttribute('position', new THREE.Float32BufferAttribute(st.map((v, i) => (i % 3 === 1 ? v + 0.004 : v)), 3)); sg.computeVertexNormals();
-  roll.add(new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ color: 0x1aa35a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
+  roll.add(new THREE.Mesh(sg, new GFX.LMat({ color: 0x1aa35a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
   roll.scale.setScalar(1.7);
   return { root, pitch, roll };
 }
 function makeBoat() {
   const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
-  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const L = (c) => new GFX.LMat({ color: c });
   const hullShape = (k) => { const sh = new THREE.Shape(); sh.moveTo(-2.3 * k, -1 * k); sh.lineTo(1.2 * k, -1 * k); sh.quadraticCurveTo(2.4 * k, -0.8 * k, 2.9 * k, 0); sh.quadraticCurveTo(2.4 * k, 0.8 * k, 1.2 * k, 1 * k); sh.lineTo(-2.3 * k, 1 * k); sh.closePath(); return sh; };
   const ext = (k, depth, m, y) => { const g = new THREE.ExtrudeGeometry(hullShape(k), { depth, bevelEnabled: false, curveSegments: 8 }); g.rotateX(-Math.PI / 2); const me = new THREE.Mesh(g, m); me.position.y = y; me.castShadow = true; roll.add(me); return me; };
   ext(1, 0.8, L(0xf4f4f0), -0.3);
@@ -3785,7 +3792,7 @@ const geoPole = new THREE.CylinderGeometry(0.11, 0.13, 5.9, 6).translate(0, 2.95
 const geoArm = new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, -0.5);
 const geoHead = new THREE.BoxGeometry(0.32, 0.4, 1.36);
 const geoLamp = new THREE.CylinderGeometry(0.135, 0.135, 0.05, 12).rotateZ(Math.PI / 2);
-const matPole = new THREE.MeshLambertMaterial({ color: 0x8c9196 }), matHead = new THREE.MeshLambertMaterial({ color: 0x1d2024 });
+const matPole = new GFX.LMat({ color: 0x8c9196 }), matHead = new GFX.LMat({ color: 0x1d2024 });
 const matLamp = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const LAMP_ON = [new THREE.Color(0xff3b30), new THREE.Color(0xffc21a), new THREE.Color(0x22e27a)], LAMP_OFF = new THREE.Color(0x2a2d30);
 // 가로등: 큰길·이면도로 가장자리에 일정 간격. 낮엔 회색 등, 밤엔 등이 켜지고 바닥에 빛 웅덩이(가산 혼합 판, uNight 로 밝기)
@@ -3902,14 +3909,15 @@ function geoFrom(G) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3)); g.setIndex(G.idx); return g;
 }
-const NPC_CAR_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09];
+const NPC_CAR_GEO = GFX.on ? GFX.carGeo() : (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09];
   boxInto(G, 4.3, 0.62, 1.78, 0, 0.66, 0, W); boxInto(G, 2.3, 0.6, 1.6, -0.2, 1.27, 0, K, 0.24); boxInto(G, 4.0, 0.32, 1.66, 0, 0.2, 0, T); return geoFrom(G); })();
-const NPC_BUS_GEO = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
+const NPC_BUS_GEO = GFX.on ? GFX.busGeo() : (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1], K = [0.16, 0.2, 0.26], T = [0.08, 0.08, 0.09], Wh = [0.94, 0.95, 0.95];
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
-const matNpc = new THREE.MeshLambertMaterial({ vertexColors: true });
+const matNpc = GFX.vehicle(new GFX.LMat({ vertexColors: true }));
+for (const g of [GFX.geoFarRound, GFX.geoFarCone]) if (g) SHARED_GEO.add(g);
 SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo, HELI.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
 // ------------------------------------------------------------------ 단지 부대시설: 놀이터 기구(면 23 고무 포장 = 새 단지·공원 복합 놀이대, 24 모래 = 옛 단지 철제 기구) · 지상주차 차(선 kind 4)
-const matPlay = new THREE.MeshLambertMaterial({ vertexColors: true });
+const matPlay = new GFX.LMat({ vertexColors: true });
 const PLAY_COL = { red: [0.80, 0.25, 0.20], blue: [0.20, 0.42, 0.75], yel: [0.95, 0.75, 0.20], grn: [0.30, 0.62, 0.36], org: [0.93, 0.50, 0.18], wood: [0.62, 0.45, 0.30],
   steel: [0.72, 0.74, 0.76], post: [0.85, 0.85, 0.82], dark: [0.25, 0.27, 0.30], sky: [0.45, 0.70, 0.85] };
 const _pm = new THREE.Matrix4(), _pm2 = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _ppv = new THREE.Vector3(), _ps = new THREE.Vector3();
@@ -4010,9 +4018,10 @@ const BUS_COLS = ['#3d5bab', '#5bb025', '#5bb025', '#e60012'].map((h) => new THR
 const PED_COLS = ['#2f4a6e', '#2b2b30', '#8a3b3b', '#c9a227', '#e8e6df', '#4c6b4a', '#6b4f7a', '#b46a3c'].map((h) => new THREE.Color(h));
 const TRAF = { cars: [], peds: [], max: [0, 70, 140], maxPed: [0, 60, 120] };
 TRAF.carMesh = new THREE.InstancedMesh(NPC_CAR_GEO, matNpc, 150); TRAF.busMesh = new THREE.InstancedMesh(NPC_BUS_GEO, matNpc, 64);
-TRAF.pedBody = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.78, 3, 8).translate(0, 0.95, 0), new THREE.MeshLambertMaterial(), 128);
-TRAF.pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.67, 0), new THREE.MeshLambertMaterial({ color: 0xe0b896 }), 128);
+TRAF.pedBody = new THREE.InstancedMesh(GFX.on ? GFX.pedGeo() : new THREE.CapsuleGeometry(0.21, 0.78, 3, 8).translate(0, 0.95, 0), GFX.person(new GFX.LMat()), 128);
+TRAF.pedHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.67, 0), new GFX.LMat({ color: 0xe0b896 }), 128);
 for (const m of [TRAF.carMesh, TRAF.busMesh, TRAF.pedBody, TRAF.pedHead]) { m.count = 0; m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+if (GFX.on) TRAF.pedHead.visible = false; // 머리까지 한 모형
 TRAF.carLamp = new THREE.InstancedMesh(NPC_CAR_LAMP, matNpcLamp, 150); TRAF.busLamp = new THREE.InstancedMesh(NPC_BUS_LAMP, matNpcLamp, 64); TRAF.beam = new THREE.InstancedMesh(NPC_BEAM, matBeam, 220);
 for (const m of [TRAF.carLamp, TRAF.busLamp, TRAF.beam]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 const VCLS = { 1: 24, 2: 20, 3: 15, 4: 13, 5: 11, 6: 8, 7: 7, 8: 5, 9: 5 };
@@ -4401,7 +4410,7 @@ function updateBus(dt) {
   if (BUS.ride) busRideFollow();
 }
 // ---- 정류장 모형: 가까운 정류장(350m)을 묶어 한 덩어리로. 서울 표준 쉘터(지붕·뒤 유리·의자·안내 단말) / 중앙차로 섬(긴 지붕) / 표지판 기둥(마을·작은 정류장)
-const matStop = new THREE.MeshLambertMaterial({ vertexColors: true }), matStopGlass = new THREE.MeshLambertMaterial({ color: 0xbfd6e2, transparent: true, opacity: 0.35, depthWrite: false });
+const matStop = new GFX.LMat({ vertexColors: true }), matStopGlass = new GFX.LMat({ color: 0xbfd6e2, transparent: true, opacity: 0.35, depthWrite: false });
 function busStopsNear() {
   const cx = Math.floor(bike.x / 120), cy = Math.floor(bike.y / 120), key = cx + ',' + cy;
   if (BUS.stopKey === key) return; BUS.stopKey = key;
@@ -5652,6 +5661,7 @@ function setSetting(k, v) {
   if (k === 'music' || k === 'sfx' || k === 'mute') { applyAudioSettings(); $('msnd').textContent = settings.mute ? '✕' : '♪'; }
   if (k === 'view') updateTiles(true);
   if (k === 'shadows') applyShadowFlags(true);
+  if (k === 'gfx') location.reload(); // 재질·셰이더가 통째로 달라 새로고침
   if (k === 'hideNames' || k === 'price' || k === 'icons' || k.startsWith('poi_')) { updateLabels(); }
   if (k === 'miniRot') $('mrot').textContent = v ? '⇧' : 'N';
   if (k === 'mult' || k === 'collide') syncQuick();
@@ -7057,7 +7067,7 @@ function loop(now) {
   if (AUTO.on && frame % 30 === 0) renderNav();
   if (openOv === 'mapOv' && frame % 20 === 0) drawBig();
   if (started && now - saveT > 3000) { saveT = now; store.set('pos', { x: bike.x, y: bike.y, h: bike.h }); }
-  renderer.render(scene, camera);
+  if (GFX.on) GFX.render(dt, SUB.under); else renderer.render(scene, camera);
 }
 
 // ------------------------------------------------------------------ boot
@@ -7110,6 +7120,7 @@ function applyTOD() {
   headLight.intensity = night * 55;
   for (const mm of lmMats) mm.emissive.copy(mm.userData.base).multiplyScalar(0.5 * night);
   for (const L of LANDMARKS) L.haze = -1;
+  GFX.tod({ day, night, dusk, dir: SUN_DIR });
 }
 // 시작 지점은 대표 거점만(지난 위치 포함 10곳). 다른 곳은 검색·지도로 바로 간다
 const SPOTS = [['광화문', '광화문역'], ['강남역', '강남역'], ['여의도', '여의도역'], ['잠실', '잠실역'], ['성수', '성수역'], ['반포', '고속터미널역'], ['압구정', '압구정역'], ['목동', '오목교역'], ['분당 서현', '서현역']];

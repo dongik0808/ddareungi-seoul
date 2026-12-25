@@ -11,4 +11,5 @@ fi
 cp web/data/meta.json web/data/overview.jpg dist/artifact/data/
 if [ -f web/music/playlist.json ]; then mkdir -p dist/artifact/music && find web/music -maxdepth 1 -type f ! -name README.md -exec cp {} dist/artifact/music/ \; ; fi
 sed "s/const DATA_EXT = '.bin'/const DATA_EXT = '.txt'/" web/index.html > dist/artifact/index.html
+cp web/gfx.js dist/artifact/ && cp -r web/gfx dist/artifact/
 du -sh dist/artifact
