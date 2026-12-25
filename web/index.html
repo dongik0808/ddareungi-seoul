@@ -482,7 +482,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import * as GFX from './gfx.js?v=20261225c'; import * as SHOP from './shops.js?v=20261225b'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
+import * as GFX from './gfx.js?v=20261226a'; import * as SHOP from './shops.js?v=20261226a'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -7126,7 +7126,8 @@ function loop(now) {
   if (!pace(now)) return; adaptPixels(now - last);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++; mcBudget = 2;
   if (settings.tod === 0 && frame % 900 === 0) applyTOD();
-  if (headLight.intensity > 0) { headLight.position.set(bike.x, bike.z + (veh === 'car' ? 1.0 : 1.3), -bike.y); headLight.target.position.set(bike.x + Math.cos(bike.h) * 18, bike.z, -bike.y - Math.sin(bike.h) * 18); }
+  if (headLight.intensity > 0) { const hf = veh === 'car' ? 2.3 : 1.15; headLight.position.set(bike.x + Math.cos(bike.h) * hf, bike.z + (veh === 'car' ? 0.8 : 0.95), -bike.y - Math.sin(bike.h) * hf); // 바구니·보닛이 스스로 비쳐 번쩍이지 않게 앞에서
+    headLight.target.position.set(bike.x + Math.cos(bike.h) * 18, bike.z, -bike.y - Math.sin(bike.h) * 18); }
   if (mcPending && !$('mapOv').hidden) { mcPending = false; drawBig(); }
   if (!DEM) return;
   updateTiles(false); processBuildQueue(); if (frame % 15 === 0) updateLandmarks();

@@ -48,7 +48,7 @@ for l in (ROOT / 'tools' / 'shop_brands.txt').read_text(encoding='utf-8').splitl
     pat, disp = l.split(' => ') if ' => ' in l else l.rsplit('|', 1)
     BR.append((re.compile(pat.strip()), disp.strip(), bg.strip(), fg.strip()))
 # 이름만 같은 다른 가게(한샘부동산·미샤바이올린교습소)를 거른다: 상호가 그 이름으로 시작하고(회사 이름 앞붙임은 허용), 아래 간판은 업종도 맞아야 한다
-PRE = re.compile(r'(\(주\)|㈜|주식회사|한국|씨제이|CJ|비케이알|카페|에이블씨엔씨|신성통상|코리아|에스피씨|비알코리아|에이치디에스|\s)*$')
+PRE = re.compile(r'(\(주\)|㈜|주식회사|한국|씨제이|CJ|비케이알|카페|에이블씨엔씨|신성통상|코리아|에스피씨|비알코리아|에이치디에스|지에스리테일|지에스|롯데쇼핑|롯데지알에스|푸드빌|비알|신세계푸드|제너시스|파리크라상|다이닝브랜즈그룹|이마트|농협유통|[가-힣]{2,6}농협|[가-힣]{1,4}농업협동조합|아성|씨에스유통|[-_\s])*$')
 CATS = {'HANSSEM': '가구|인테리어', 'MISSHA': '화장품', 'ASHLEY': '패밀리|뷔페|경양식|한식', '김가네': '분식', '놀부': '찌개|한정식|보쌈|구이', 'LOTTE HIMART': '가전', '하나로마트': '슈퍼|종합', 'Homeplus': '슈퍼|종합|편의점',
         'ALADIN': '서점|중고', '교보문고': '서점|문구', 'PARKLAND': '의류|운동', 'T world': '핸드폰', 'kt': '핸드폰', 'LG U+': '핸드폰', 'NIKE': '의류|신발|운동', 'adidas': '의류|신발|운동', 'new balance': '의류|신발|운동',
         'BLUE CLUB': '미용', 'JUNO HAIR': '미용', 'RIAHN HAIR': '미용', '투다리': '주점|구이|맥주|한정식', '생활맥주': '주점|맥주|치킨', 'SPAO': '의류', 'TOPTEN10': '의류', 'ZARA': '의류', 'MUSINSA': '의류|신발'}
@@ -68,6 +68,15 @@ def clean(n):
     n = re.sub(r'\s+', ' ', CLEAN.sub('', n)).strip(' .,-_')
     m = re.match(r'^(.{2,}?) \S{1,8}점$', n)  # '○○ 홍대점' → '○○'
     return (m[1] if m else n)[:14]
+# 유리 안 모습(web/shops.js 의 ROOM 표와 순서가 같다). 업종은 실제 자료, 그 업종다운 진열은 근사
+ROOM = [(1, '편의점|슈퍼마켓|종합 소매'), (10, '빵/도넛|떡/한과|반찬|아이스크림 할인점'), (2, '카페|아이스크림/빙수|토스트'), (12, '주점|노래방|PC방|유흥|비디오방|게임장|오락장|당구장'), (8, '^은행$'),
+        (4, '의류|신발|가방|액세서리|한복|침구|섬유|가발'), (5, '미용실|네일|피부 관리'), (6, '약국|안경|핸드폰|화장품|귀금속|가전|건강보조|전자담배|사진기|복권|음반'), (7, '부동산'),
+        (9, '정비소|세차장|모터사이클|타이어|자동차 부품|자전거'), (11, '정육|채소|수산|꽃집|건어물|곡물|식물'), (13, '세탁|빨래방|수선'), (15, '의원|병원|동물|마사지|체형|유사 의료'),
+        (14, '철물|가구|문구|서점|주방|중고|장난감|기념품|운동용품|벽지|악기|건축|건설|주류|음료 소매|명함|사진촬영|만화방')]
+ROOM = [(k, re.compile(r)) for k, r in ROOM]; rmc = {}
+def room(bg, sb):
+    if sb not in rmc: rmc[sb] = next((k for k, r in ROOM if r.search(sb)), 3 if bg == '음식' else 14 if bg == '소매' else 0)
+    return rmc[sb]
 bc = {}; S_ = []
 for n, fl, ho, bg, sb, lo, la in zip(*(t[k] for k in ('상호명', '층정보', '호정보', '상권업종대분류명', '상권업종소분류명', '경도', '위도'))):
     if not n or BADNM.search(n) or sb in NOSUB: continue
@@ -79,12 +88,12 @@ for n, fl, ho, bg, sb, lo, la in zip(*(t[k] for k in ('상호명', '층정보', 
     if f == 0 and not (b >= 0 or BIG.get(bg) or sb in SUB1): continue
     nm = BR[b][1] if b >= 0 else clean(n)
     if len(nm) < 1: continue
-    h = re.search(r'\d+', ho or ''); S_.append(((lo - LON0) * KX, (la - LAT0) * KY, f, b, nm, int(h[0]) if h else 9999, sb))
+    h = re.search(r'\d+', ho or ''); S_.append(((lo - LON0) * KX, (la - LAT0) * KY, f, b, nm, int(h[0]) if h else 9999, sb, room(bg, sb)))
 nb = 0
 for r in pq.read_table(ROOT / 'raw' / 'place.parquet', columns=['geometry', 'names', 'basic_category', 'confidence']).filter(pc.field('basic_category') == 'bank_or_credit_union').to_pylist():
     n = (r['names'] or {}).get('primary') or ''; b = brand(n, '은행')
     if b < 0 or (r['confidence'] or 0) < 0.6: continue
-    p = shapely.from_wkb(r['geometry']); S_.append(((p.x - LON0) * KX, (p.y - LAT0) * KY, 0, b, BR[b][1], 0, '은행')); nb += 1
+    p = shapely.from_wkb(r['geometry']); S_.append(((p.x - LON0) * KX, (p.y - LAT0) * KY, 0, b, BR[b][1], 0, '은행', 8)); nb += 1
 log('간판 후보', len(S_), '체인', sum(s[3] >= 0 for s in S_), '은행', nb)
 
 # ---- 3. 화면이 그리는 건물 바닥(타일)과 길
@@ -188,8 +197,8 @@ for g, ids in BY.items():
             for j in range(m):
                 s = S_[L_[k]]; k += 1; at = (j + 0.5) * w; X = ED[e, 1] + ux[e] * at; Y = ED[e, 2] + uy[e] * at
                 ww = min(w - 0.25, 13.0 if s[3] >= 0 else 10.0) if f == 1 else min(w - 0.3, 7.0)
-                cells[(math.floor(X / CELL), math.floor(Y / CELL))].append((X, Y, math.atan2(uy[e], ux[e]), ww, f | (0x80 if s[2] == 0 else 0), s[3] + 1, int(MA[g][0]), int(MA[g][1]), int(MA[g][2]), s[4]))
-                chars.update(set(s[4])); stat['체인' if s[3] >= 0 else '일반'] += 1; stat[f'{min(f, 5)}층'] += 1
+                cells[(math.floor(X / CELL), math.floor(Y / CELL))].append((X, Y, math.atan2(uy[e], ux[e]), ww, f | s[7] << 4, s[3] + 1, int(MA[g][0]), int(MA[g][1]), int(MA[g][2]), s[4]))
+                chars.update(set(s[4])); stat['체인' if s[3] >= 0 else '일반'] += 1; stat[f'{min(f, 5)}층'] += 1; stat[f'방{s[7]}'] += f == 1
 log(dict(stat))
 
 # ---- 7. 쓰기. 글자판에 드문 글자(전국 3번 미만)만 쓰는 간판은 그 글자를 뺀다

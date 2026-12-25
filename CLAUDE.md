@@ -124,6 +124,9 @@
   `tools/make_shop_logos.py` → `web/gfx/logos.webp`·`logos.json`(바탕색 위에 얹은 불투명 판, 바꾸면 shops.js 의 V 도). 데이터 배포 없이 코드 push 만으로 바뀐다. 다이소는 한국 로고를 못 구해 글씨.
   화면 `web/shops.js`: 둘레 420m(모바일 200m) 250m 칸마다 메시 하나, 260m 밖은 글자를 뺀다(drawRange). 글자는 R8 글자판 한 장. 높이는 buildBuildings 가 적는 `b.gz`·`b.ty`. 위층 간판은 외벽 typ 4·5 만.
   자료가 있으면(`uShop`) 외벽 셰이더의 꾸민 업종 간판은 안 그린다. 설정 '가게 간판'(settings.shops). gfx.js 의 ?v= 는 index.html 과 shops.js 두 곳을 같이 바꾼다(다르면 모듈이 두 벌).
+  유리 안·문(2026-12-26): 간판 기록 층 바이트의 위 4비트 = 업종 묶음 16가지(build_shops.py `ROOM`, 실제 업종) → shops.js `ROOM` 표(같은 순서: 벽·깊이·등·밤 밝기·가구 세 켜·유리 겉)를 셰이더 `inside()` 가 읽어 유리 뒤 상자 방을 시차로 그린다(형상·그리기 호출 없음).
+  진열·문 자리·창틀 색·밝기는 그 업종다운 근사(가게마다 난수). 모바일(`LITE`)은 가운데 가구 켜를 뺀다. 밤엔 PC 만 가게 앞 보도에 새는 빛(`spill`, 칸마다 가산 판 하나, 220m). 본사 이름이 앞에 붙은 체인(지에스리테일·씨제이푸드빌-…)은 `PRE` 에 추가.
+  확인 `.pw/roomshot.js 접두어 위도 경도 거리 tod 업종번호|상호 …`·`.pw/roomgpu.js`(유리가 화면을 채울 때 +0.5ms).
   확인 `.pw/shopface.js 이름 위도 경도 상호|?`(간판 정면·둘레 목록)·`.pw/shopshot.js`. 한계: 한옥(kind 9)·지하상가·쇼핑몰 안쪽 가게 간판 없음, 폐업·개업은 분기 자료만큼 늦다.
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).

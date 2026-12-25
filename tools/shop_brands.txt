@@ -134,7 +134,7 @@
 뉴발란스|new balance|#ffffff|#c8102e
 유니클로|UNIQLO|#e60012|#ffffff
 에이비씨마트|ABC-MART => ABC-MART|#ffd400|#d9261c
-탑텐|TOPTEN10|#d9261c|#ffffff
+탑텐|TOPTEN => TOPTEN10|#d9261c|#ffffff
 스파오|SPAO|#111111|#ffffff
 무신사|MUSINSA|#111111|#ffffff
 ^자라$|자라리테일|^ZARA => ZARA|#111111|#ffffff
