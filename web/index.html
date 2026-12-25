@@ -481,7 +481,7 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import * as GFX from './gfx.js'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
+import * as GFX from './gfx.js?v=20261225b'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -504,7 +504,7 @@ function b64(str) {
 }
 async function fetchBin(url) {
   url = url.replace(/\.bin$/, DATA_EXT);
-  const r = await fetch(url);
+  let r = null; for (let k = 0; !r; k++) { try { r = await fetch(url); if (r.status >= 500 && k < 3) { r = null; await new Promise((f) => setTimeout(f, 600 << k)); } } catch (e) { if (k >= 3) throw e; await new Promise((f) => setTimeout(f, 600 << k)); } } // 연결이 잠깐 끊기면 0.6·1.2·2.4초 뒤 다시
   if (!r.ok) throw new Error(url + ' ' + r.status);
   const ab = url.endsWith('.txt') ? b64(await r.text()) : await r.arrayBuffer();
   const u = new Uint8Array(ab, 0, 2);
@@ -3272,6 +3272,16 @@ function cyl(r, mat) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r,
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function placeBetween(m, a, b) { _v1.subVectors(b, a); const L = _v1.length(); m.position.copy(a).addScaledVector(_v1, 0.5); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(_up, _v1.normalize()); }
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+const matMerged = new GFX.LMat({ vertexColors: true });
+function mergeStatic(grp) { // 그룹 바로 아래의 단색 메시를 꼭짓점 색으로 묶어 메시 하나로(그룹·텍스처·발광 재질은 그대로)
+  const ok = (o) => o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && !o.material.map && !o.material.isMeshBasicMaterial && !o.children.length && o.material.side === THREE.FrontSide, L = grp.children.filter(ok); if (L.length < 2) return;
+  const P = [], N = [], Cc = [], I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  for (const o of L) { o.updateMatrix(); nm.getNormalMatrix(o.matrix); const g = o.geometry, p = g.attributes.position, n = g.attributes.normal, b = P.length / 3, c = o.material.color;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); Cc.push(c.r, c.g, c.b); }
+    if (g.index) for (const i of g.index.array) I.push(b + i); else for (let i = 0; i < p.count; i++) I.push(b + i); grp.remove(o); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.setIndex(I);
+  const m = new THREE.Mesh(g, matMerged); m.castShadow = m.receiveShadow = true; grp.add(m);
+}
 function makeBike() {
   const root = new THREE.Group(), pitch = new THREE.Group(), roll = new THREE.Group(); root.add(pitch); pitch.add(roll);
   const white = new GFX.LMat({ color: 0xeef0ee }), green = new GFX.LMat({ color: 0x1aa35a }), black = new GFX.LMat({ color: 0x1b1d1f }),
@@ -3313,7 +3323,7 @@ function makeBike() {
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bm); pl.position.set(x, y, z); pl.rotation.y = ry; bk.add(pl);
   }
   const bot = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.32), bm); bot.rotation.x = -Math.PI / 2; bot.position.y = -0.12; bk.add(bot);
-  const rimB = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.025, 0.34), green); rimB.position.y = 0.12; bk.add(rimB);
+  for (const [w, d, x, z] of [[0.41, 0.022, 0, 0.165], [0.41, 0.022, 0, -0.165], [0.022, 0.34, 0.195, 0], [0.022, 0.34, -0.195, 0]]) { const rm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.025, d), green); rm.position.set(x, 0.12, z); bk.add(rm); } // 위가 열린 바구니 테두리
   roll.add(bk);
   const lamp = cyl(0.035, new THREE.MeshBasicMaterial({ color: 0xfffbe0 })); lamp.rotation.z = Math.PI / 2; lamp.scale.y = 0.07; lamp.position.set(0.76, 0.86, 0); roll.add(lamp);
   // crank
@@ -3323,14 +3333,28 @@ function makeBike() {
   // rider
   const rider = new THREE.Group(); roll.add(rider);
   const jacket = new GFX.LMat({ color: 0x2f4a6e }), pants = new GFX.LMat({ color: 0x2b2b30 }), skin = new GFX.LMat({ color: 0xe0b896 }), helm = new GFX.LMat({ color: 0xf4f4f0 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 4, 8), jacket); torso.castShadow = true; torso.position.set(-0.08, 1.28, 0); torso.rotation.z = -0.42; rider.add(torso);
-  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skin); headM.position.set(0.07, 1.62, 0); rider.add(headM);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), helm); helmet.position.set(0.07, 1.64, 0); rider.add(helmet);
-  const limbs = {};
+  const lathe = (pts, m, sx = 1, sz = 1, seg = 16) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).scale(sx, 1, sz); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; };
+  const ball = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14).scale(sx, sy, sz), m); o.position.set(x, y, z); o.castShadow = true; return o; };
+  const sole = new GFX.LMat({ color: 0xe9e7e0 }), hair = new GFX.LMat({ color: 0x17120f }), dark = new GFX.LMat({ color: 0x24272b });
+  // 몸통: 엉덩이 → 허리 → 어깨로 이어지는 회전체(앞뒤로 납작), 앞으로 숙임
+  const torso = new THREE.Group(); torso.position.set(-0.2, 0.99, 0); torso.rotation.z = -0.46; rider.add(torso);
+  torso.add(lathe([[0, -0.07], [0.10, -0.06], [0.135, 0.0], [0.13, 0.07], [0.125, 0.10]], pants, 0.86, 1.18), lathe([[0.134, 0.05], [0.138, 0.09], [0.128, 0.18], [0.136, 0.30], [0.146, 0.40], [0.138, 0.47], [0.105, 0.525], [0.06, 0.55], [0.052, 0.575], [0, 0.575]], jacket, 0.80, 1.20, 20), lathe([[0.137, 0.045], [0.141, 0.055], [0.141, 0.08], [0.137, 0.09]], dark, 0.81, 1.205, 20));
+  for (const z of [-1, 1]) torso.add(ball(0.068, jacket, 0.01, 0.475, 0.142 * z, 1, 1, 0.95));
+  const headM = new THREE.Group(); headM.position.set(0.09, 1.60, 0); rider.add(headM); // 목·머리·귀·뒷머리
+  headM.add(ball(0.098, skin, 0, 0.03, 0, 1.06, 1.2, 0.86), ball(0.100, hair, -0.018, 0.035, 0, 1.0, 1.1, 0.9), ball(0.018, skin, 0.108, 0.02, 0, 1, 1.3, 0.8)); { const nk = lathe([[0.052, -0.13], [0.046, -0.06], [0.05, 0.0]], skin); nk.rotation.z = -0.25; headM.add(nk); for (const z of [-1, 1]) headM.add(ball(0.02, skin, -0.004, 0.02, 0.088 * z, 0.8, 1.3, 0.5)); }
+  const helmet = new THREE.Group(); helmet.position.set(0.085, 1.665, 0); helmet.rotation.z = -0.10; rider.add(helmet); // 헬멧: 앞뒤로 긴 껍데기 + 통풍 홈 + 턱끈
+  { const sh = new THREE.Mesh(new THREE.SphereGeometry(0.122, 24, 12, 0, 6.2832, 0, 1.72).scale(1.22, 0.94, 0.98), helm); sh.castShadow = true; helmet.add(sh); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.121, 0.008, 6, 28).rotateX(Math.PI / 2).scale(1.22, 1, 0.98), dark); rim.position.y = -0.018; helmet.add(rim);
+    for (const z of [-0.055, 0, 0.055]) { const v = new THREE.Mesh(new THREE.TorusGeometry(0.1165, 0.0085, 5, 18, 2.2).rotateZ(0.47).scale(1.22, 0.985 - Math.abs(z) * 1.9, 1), dark); v.position.z = z; helmet.add(v); }
+    for (const z of [-1, 1]) { const st = cyl(0.005, dark); placeBetween(st, V(0.02, -0.02, 0.105 * z), V(0.045, -0.15, 0.03 * z)); helmet.add(st); } }
+  const limbs = {}, limb = (pr, m) => lathe(pr, m, 1, 1, 12);
   for (const s of [1, -1]) {
-    limbs['th' + s] = cyl(0.06, pants); limbs['sh' + s] = cyl(0.05, pants); limbs['ua' + s] = cyl(0.045, jacket); limbs['fa' + s] = cyl(0.04, skin);
-    rider.add(limbs['th' + s], limbs['sh' + s], limbs['ua' + s], limbs['fa' + s]);
+    limbs['th' + s] = limb([[0, -0.53], [0.07, -0.5], [0.086, -0.32], [0.080, 0.05], [0.064, 0.42], [0.060, 0.5], [0.045, 0.54], [0, 0.56]], pants); limbs['sh' + s] = limb([[0, -0.55], [0.048, -0.53], [0.060, -0.44], [0.066, -0.22], [0.058, 0.08], [0.046, 0.36], [0.047, 0.46], [0, 0.46]], pants);
+    limbs['ua' + s] = limb([[0, -0.56], [0.045, -0.52], [0.058, -0.32], [0.054, 0.1], [0.047, 0.46], [0.036, 0.53], [0, 0.55]], jacket); limbs['fa' + s] = limb([[0, -0.54], [0.044, -0.5], [0.049, -0.25], [0.040, 0.2], [0.036, 0.40], [0.038, 0.42], [0.027, 0.43], [0.026, 0.5], [0, 0.5]], jacket);
+    const shoe = limbs['sf' + s] = new THREE.Group(); shoe.add(ball(0.05, dark, 0.045, 0.045, 0, 2.05, 0.85, 0.88), ball(0.042, dark, -0.015, 0.075, 0, 1.0, 1.1, 0.9)); { const so = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.022, 0.082), sole); so.position.set(0.045, 0.012, 0); shoe.add(so); }
+    const hand = limbs['fh' + s] = new THREE.Group(); hand.position.set(0.3, 1.075, 0.25 * s); hand.add(ball(0.034, skin, 0, 0, 0, 1.05, 0.85, 1.35)); mergeStatic(shoe); mergeStatic(hand);
+    rider.add(limbs['th' + s], limbs['sh' + s], limbs['ua' + s], limbs['fa' + s], shoe, hand);
   }
+  mergeStatic(torso); mergeStatic(headM); mergeStatic(helmet); mergeStatic(wf); mergeStatic(wr); mergeStatic(crank); mergeStatic(roll); // 부품 수십 개를 덩어리로 묶어 그리기 횟수를 줄인다
   return { root, pitch, roll, wf, wr, crank, rider, limbs, headM, helmet, torso, R };
 }
 let bike_logo_tex;
@@ -3344,7 +3368,7 @@ function poseRider(M, crankA) {
   for (const s of [1, -1]) {
     const ang = crankA + (s > 0 ? 0 : Math.PI);
     _h.set(-0.2, 0.98, 0.1 * s); _f.set(-0.02 + Math.sin(ang) * 0.17, 0.29 - Math.cos(ang) * 0.17, 0.13 * s);
-    ik(_h, _f, 0.43, 0.43, _k); placeBetween(M.limbs['th' + s], _h, _k); placeBetween(M.limbs['sh' + s], _k, _f);
+    _f.y += 0.085; ik(_h, _f, 0.43, 0.43, _k); _f.y -= 0.085; placeBetween(M.limbs['th' + s], _h, _k); _f.y += 0.085; placeBetween(M.limbs['sh' + s], _k, _f); if (M.limbs['sf' + s]) { M.limbs['sf' + s].position.set(_f.x, _f.y - 0.075, _f.z); M.limbs['sf' + s].rotation.z = 0.12 * Math.sin(ang); }
     _s.set(0.05, 1.45, 0.17 * s); _g.set(0.3, 1.07, 0.25 * s); _e.set(0.18, 1.2, 0.22 * s);
     placeBetween(M.limbs['ua' + s], _s, _e); placeBetween(M.limbs['fa' + s], _e, _g);
   }
@@ -3930,6 +3954,7 @@ const NPC_BUS_GEO = GFX.on ? GFX.busGeo() : (() => { const G = { pos: [], nor: [
   boxInto(G, 11, 1.1, 2.48, 0, 0.95, 0, W); boxInto(G, 10.9, 1.05, 2.5, 0, 2.02, 0, K); boxInto(G, 11, 0.28, 2.48, 0, 2.68, 0, Wh); boxInto(G, 10.4, 0.36, 2.3, 0, 0.22, 0, T); return geoFrom(G); })();
 const matNpc = GFX.vehicle(new GFX.LMat({ vertexColors: true }));
 const matNpcFar = GFX.on ? GFX.vehicle(new GFX.LMat({ vertexColors: true }), GFX.CAR_NEAR) : null; GFX.initParked(NPC_CAR_GEO, matNpc);
+if (GFX.on) { const Mc = MODELS.car, me = new THREE.Mesh(NPC_CAR_GEO, matNpc); for (const o of Mc.roll.children) if (o.material === Mc.tail) o.position.set(-2.292, 0.77, 0.58 * Math.sign(o.position.z)); else o.visible = false; me.castShadow = me.receiveShadow = true; Mc.roll.add(me); } // 내 차도 같은 모형(후미등은 브레이크에 맞춰 켜짐)
 for (const g of GFX.on ? [...GFX.crownLow.round, ...GFX.crownLow.cone, NPC_CAR_LOW] : []) SHARED_GEO.add(g);
 SHARED_GEO.add(NPC_CAR_GEO); for (const g of [PLANE.body, PLANE.acc, PLANE.gear, PYLON.geo, HELI.geo]) SHARED_GEO.add(g); // 타일이 내려갈 때 공유 모형은 지우지 않는다
 // ------------------------------------------------------------------ 단지 부대시설: 놀이터 기구(면 23 고무 포장 = 새 단지·공원 복합 놀이대, 24 모래 = 옛 단지 철제 기구) · 지상주차 차(선 kind 4)
@@ -6196,7 +6221,7 @@ function mbBox(m, x, y, z0, ux, uy, hl, hw, h, col) { // 바닥 가운데 (x,y,z
 function mbMesh(m, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.c, 3)); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); }
 function subMats() {
   if (SUB.mat) return SUB.mat;
-  SUB.mat = { v: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }),
+  SUB.mat = { v: GFX.station(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })),
     glass: new THREE.MeshBasicMaterial({ color: 0xcfe6ee, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false }),
     day: new THREE.MeshBasicMaterial({ color: 0xf4f8fb, side: THREE.DoubleSide, fog: false }) };
   return SUB.mat;
@@ -6760,12 +6785,16 @@ function subTunnel(r, s, z, on) { // 터널 안: 어두운 벽 상자 + 12m 마�
 }
 
 // ---- 카메라·사람 모형
-function subPed() {
-  if (SUB.ped) return SUB.ped;
-  const g = new THREE.Group(), m = (col) => new THREE.MeshBasicMaterial({ color: col }), body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.42), m(0x2f4a6d));
-  body.position.y = 1.18; const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), m(0xe0b893)); head.position.y = 1.66;
-  const legs = [-0.1, 0.1].map((z) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.84, 0.14), m(0x23272c)); l.position.set(0, 0.44, z); g.add(l); return l; });
-  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.3), m(0x6b4a33)); bag.position.set(-0.2, 1.2, 0); g.add(body, head, bag); g.userData.legs = legs; scene.add(subL(g)); SUB.ped = g; return g;
+function subPed() { // 역 안을 걷는 나(배낭): 다리는 엉덩이에서 흔들린다
+  if (SUB.ped) return SUB.ped; const g = new THREE.Group(), m = (c) => GFX.soft(new THREE.MeshBasicMaterial({ color: c, fog: false })), top = m(0x2f4a6e), pant = m(0x2b2e34), skin = m(0xe0b896), hair = m(0x1d1713), pack = m(0x5b4636), shoe = m(0xd9d6cf);
+  const L = (pts, mt, x, y, z, sx = 1, sz = 1, par = g) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 16).scale(sx, 1, sz), mt); o.position.set(x, y, z); par.add(o); return o; };
+  const S = (r, mt, x, y, z, sx, sy, sz, par = g) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12).scale(sx, sy, sz), mt); o.position.set(x, y, z); par.add(o); return o; };
+  L([[0, 0], [0.13, 0.01], [0.138, 0.08], [0.128, 0.2], [0.14, 0.36], [0.146, 0.46], [0.12, 0.54], [0.06, 0.585], [0.05, 0.61], [0, 0.61]], top, 0, 0.88, 0, 0.78, 1.26);
+  L([[0.048, 0], [0.045, 0.09]], skin, 0, 1.46, 0); S(0.098, skin, 0.012, 1.625, 0, 1.0, 1.2, 0.86); S(0.104, hair, -0.012, 1.648, 0, 1.02, 1.12, 0.92);
+  const bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.17, 6, 14).scale(0.72, 1.05, 1.12), pack); bag.position.set(-0.165, 1.21, 0); g.add(bag);
+  for (const z of [-1, 1]) { S(0.062, top, 0, 1.385, 0.165 * z, 1, 1, 1); L([[0.036, 0], [0.046, 0.25], [0.056, 0.5], [0, 0.55]], top, 0.01, 0.88, 0.205 * z); S(0.036, skin, 0.015, 0.855, 0.208 * z, 0.9, 1.3, 0.7); }
+  const legs = [-0.088, 0.088].map((z) => { const l = new THREE.Group(); l.position.set(0, 0.92, z); g.add(l); L([[0.05, -0.86], [0.054, -0.55], [0.066, -0.42], [0.084, -0.1], [0.086, 0], [0, 0.03]], pant, 0, 0, 0, 1, 1, l); S(0.05, shoe, 0.04, -0.875, 0, 1.9, 0.75, 0.9, l); return l; });
+  g.userData.legs = legs; scene.add(subL(g)); SUB.ped = g; return g;
 }
 function subCamera(dt) {
   const fp = camMode === 1 || SUB.ride, p = subPed(); p.visible = SUB.on && !fp;

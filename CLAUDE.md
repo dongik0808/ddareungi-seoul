@@ -111,7 +111,11 @@
   조명 재질은 전부 `new GFX.LMat()`(켜면 MeshStandard, 끄면 Lambert). 켰을 때: 구름 하늘 → PMREM 환경 반사, 그림자 2단(가까이 ±120m 매 프레임 + 멀리 ±1100m 는 `SUN2` 가 가끔 갱신, ShaderChunk 를 고쳐 이어 붙임),
   HDR 4x MSAA → AO → 블룸 → AgX 톤매핑, 이름표는 `labelScene` 에서 톤매핑 뒤에 그림. 외벽은 `GFX.facade()` 가 FACADE_GLSL 문자열 몇 줄을 바꿔 끼우므로 그 줄을 고치면 여기도 맞춘다(안 맞으면 바로 오류).
   나무는 130m 안만 잎 카드(`setTrees`), 밖은 덩어리(셰이더에서 접음). 반사에 비치는 스카이라인·가게 안·블라인드는 실제 자료가 아닌 근사. 질감은 ambientCG CC0(`tools/make_gfx_tex.py` → web/gfx/*.webp, 보도블록은 200×100mm 규격 생성).
-  실제 비용(RTX 3060, 1280×800, 수직동기 끔) 중앙값 3.3~4.3ms(끄면 2.5~2.9). 확인 `.pw/rm_now.js`·`rm_more.js 접두어 a|b|c`·`rm_perf.js 0|1`, 여러 개 동시에 돌릴 땐 `.pw/serve.py`(LOCAL 환경변수).
+  gfx.js 를 고치면 index.html 의 `gfx.js?v=` 도 바꾼다(캐시). 창 깊이는 셰이더 시차(`gRect`·`gDep`, 형상 아님, 깊이 12~20cm 는 근사), 역 안은 `GFX.station()`(타일 질감) + 같은 후처리(AO 반경만 작게). 확인 `.pw/rm_now.js`·`rm_more.js 접두어 a|b|c`·`rm_perf.js 0|1`, 여러 개 동시에 돌릴 땐 `.pw/serve.py`(LOCAL 환경변수).
+- 성능 구조(2026-12-25): `TILE_STEPS` — 타일을 11단계로 나눠 프레임당 4ms 씩 짓는다(서 있는 타일이 비었으면 16ms). 새 건물·시설 함수는 여기 단계에 넣고, 멀면 숨길 작은 것은 셋째 칸 거리(m). 타일 그룹은 행렬을 다시 계산하지 않으니(`_still`)
+  지은 뒤 움직이는 물체를 넣지 말 것. `toGeo` 정점 배열은 GPU 에 올린 뒤 비운다(나중에 못 읽음). `tileLOD()` 거리별 나무·소품, 차는 60m 안만 자세한 모형(`setParked`·`TRAF.carLow`). 길 그래프는 Worker(`parseRG` — 바깥 변수 쓰지 말 것) + 500m 칸 색인.
+  `pace()` 화면 주사율이 높아도 60~75fps(설정 '부드러움'), `adaptPixels()` 느리면 해상도 자동 하향. 셰이더는 `GFX.warmUp()` 이 한꺼번에 준비. 측정 `.pw/opt_prof.js pc|light|mob`(끊김 주범까지), `.pw/tri.js`(삼각형 많은 물체), `.pw/routecmp.js`(배포본과 경로 비교).
+  첫 측정 → 뒤: PC 삼각형 1,580만 → 320만, 첫 화면 6.6 → 3.9초, 60m/s 이동 중 최대 끊김 256 → 48ms / 모바일(CPU 4배 느리게) 873 → 약 250~290ms.
 - 소리는 Web Audio 합성(배경음악 루프, 페달/체인/프리휠/바람/교통/새소리, 자동차·보트 엔진). `web/music/playlist.json` 이 있으면 실제 음악 파일을 셔플 재생.
 - 탈것(`veh`): bike/car/plane/boat. `STEP[veh]` 가 물리, `MODELS[veh]` 가 모델, `VEH[veh]` 가 카메라·안내 문구. 상태는 공용 `bike` 객체(x,y,z,h,v,vz,vh,agl…).
   bike·car 는 `groundMove()`(건물·물·NPC 충돌, 교량 상판 높이) 공유. 보트는 마스크 R(물) 위에서만, 비행기는 지붕 위 착지 가능.
