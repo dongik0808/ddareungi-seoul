@@ -475,14 +475,14 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
     <div class="setrow"><div>부드러움<small>60은 발열·배터리를 아껴요</small></div><div class="seg" data-set="fps"><button data-v="60">60</button><button data-v="0">최대</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
-    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 가게 소상공인시장진흥공단 상가(상권)정보(2026-09), 로고·상표는 각 회사 소유 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
+    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 가게 소상공인시장진흥공단 상가(상권)정보(2026-09), 로고·상표는 각 회사 소유 · 가로수·전봇대·안전표지·그늘막 서울특별시(열린데이터광장)·산림청·의정부시·광진구·경기데이터드림 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
   </div>
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import * as GFX from './gfx.js?v=20261226a'; import * as SHOP from './shops.js?v=20261226b'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
+import * as GFX from './gfx.js?v=20261226c'; import * as SHOP from './shops.js?v=20261226c'; import * as STREET from './street.js?v=20261226a'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -1857,9 +1857,11 @@ function buildHanok(B, pts, b, base, gavg, bi, passes) {
   }
   return roofTop;
 }
+const _treeC = new THREE.Color();
 function buildTrees(t, grp) {
   const ox = t.tx * TS, oy = t.ty * TS, list = [];
   for (const p of t.data.pts) if (p.kind === 12) list.push([p.x, p.y, 0]);
+  if (t.st) for (const [x, y, sp, d] of t.st.trees) if (!(t.mask[Math.floor((1 - y / TS) * 128) * 128 + Math.floor(x / TS * 128)] & 1)) list.push([x, y, 3, sp, d]); // 실제 가로수(위치·수종, web/street.js)
   let seed = (t.tx * 73856093) ^ (t.ty * 19349663);
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
   // 숲(마스크 2)은 위에서 보면 나무 꼭대기가 덮인 땅 — 바닥을 짙은 수관색(AREA_COL 2)으로 칠하고 나무 수는 PC 2000·모바일 1300 그루/km² 까지
@@ -1876,14 +1878,21 @@ function buildTrees(t, grp) {
     if ((t.mask[v * 128 + u] & 8) && !(t.mask[v * 128 + u] & 1) && rnd() < 0.8) list.push([x, y, 2]);
   }
   if (!list.length) return;
-  const nCone = list.filter((a) => { const r = hash01(a[0] * 10 | 0, a[1] * 10 | 0); return (a[2] === 1 && r < 0.45) || (a[2] === 2 && r < 0.18); }).length;
+  const nCone = list.filter((a) => { const r = hash01(a[0] * 10 | 0, a[1] * 10 | 0); return a[2] === 3 ? a[3] === 6 : (a[2] === 1 && r < 0.45) || (a[2] === 2 && r < 0.18); }).length;
   const trunk = new THREE.InstancedMesh(geoTrunk, GFX.matFarTrunk || matTrunk, list.length);
   const round = new THREE.InstancedMesh(GFX.geoFarRound || geoRound, GFX.matFar || matCrown, list.length - nCone);
   const cone = new THREE.InstancedMesh(GFX.geoFarCone || geoCone, GFX.matFar || matCrown, Math.max(1, nCone));
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
   let ir = 0, ic = 0; const near = []; Object.assign(near, { x0: ox, x1: ox + TS, z0: -oy - TS, z1: -oy });
-  list.forEach(([x, y, f], i) => {
+  list.forEach(([x, y, f, sp, d], i) => {
     const r = hash01(x * 10 | 0, y * 10 | 0), r2 = hash01(y * 7 | 0, x * 3 | 0);
+    if (f === 3) { // 가로수: 수종마다 모양(세로 비율 st)·색이 다르다
+      const gh = H(ox + x, oy + y), [th, cr, st, cn, c0] = STREET.treeShape(sp, d, r), k = 0.88 + r2 * 0.24, col = _treeC.copy(c0).multiplyScalar(k), ch = cr * (cn ? 1.0 : 1.05) * st;
+      mtx.compose(ps.set(x, gh - 0.3, -y), q, sc.set(0.6 + cr * 0.2, th + 0.8, 0.6 + cr * 0.2)); trunk.setMatrixAt(i, mtx); near.push([ox + x, gh, -(oy + y), th, cr, !!cn, col.r, col.g, col.b, st]);
+      if (cn) { mtx.compose(ps.set(x, gh + th + ch * 0.6, -y), q, sc.set(cr * 0.8, ch, cr * 0.8)); cone.setMatrixAt(ic, mtx); cone.setColorAt(ic++, col); }
+      else { mtx.compose(ps.set(x, gh + th + ch * 0.72, -y), q, sc.set(cr, ch, cr)); round.setMatrixAt(ir, mtx); round.setColorAt(ir++, col); }
+      return;
+    }
     const gh = H(ox + x, oy + y), th = f === 2 ? 2.2 + r * 2.4 : 1.8 + r * 1.6, cr = f === 2 ? 1.5 + r2 * 2.6 : 1.8 + r2 * 2.0; // 단지 조경수는 크기가 더 들쭉날쭉
     mtx.compose(ps.set(x, gh - 0.3, -y), q, sc.set(1, th + 0.5, 1)); trunk.setMatrixAt(i, mtx);
     const isCone = (f === 1 && r < 0.45) || (f === 2 && r < 0.18);
@@ -2396,7 +2405,7 @@ const TILE_STEPS = [
     const tex = new THREE.CanvasTexture(t.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(tex); t.canvas.width = t.canvas.height = 0; t.canvas = null; // GPU 에 올린 뒤엔 그림 메모리(4MB)를 놓는다
     const tm = new THREE.Mesh(terrainGeo(t.data.ox, t.data.oy), GFX.ground(new GFX.LMat({ map: tex, alphaTest: 0.5 }))); tm.receiveShadow = true; grp.add(tm); t.tex = tex; scene.add(grp); setMask(t, 1); t.masked = true; }, 0],
   ['roads', buildRoads, 0], ['lights', buildStreetLights, 1100], ['signals', (t, grp) => { registerEdges(t); buildSignals(t, grp); }, 900],
-  ['bld', buildBuildings, 0], ['trees', buildTrees, 0], ['apt', buildAptExtras, 900], ['st', (t, grp) => { buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); }, 900],
+  ['bld', buildBuildings, 0], ['trees', buildTrees, 0], ['street', (t, grp) => STREET.build(t, grp), 420], ['apt', buildAptExtras, 900], ['st', (t, grp) => { buildStations(t, grp); buildExits(t, grp); buildFences(t, grp); buildGates(t, grp); }, 900],
   ['etc', (t, grp) => { buildTolls(t, grp); buildPlanes(t, grp); buildPower(t, grp); buildHelipads(t, grp); buildHBTerminals(t, grp); buildBridgeStructs(t, grp); buildSigns(t, grp); collectLabels(t); }, 0],
 ];
 const _still = () => {}, TILE_MS = {};
@@ -2421,18 +2430,18 @@ function disposeTile(t) {
   t.disposed = true; tiles.delete(t.key); GFX.setTrees(t.key, null); GFX.setParked(t.key, null);
   if (t.group) {
     scene.remove(t.group);
-    t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat) { o.material.map.dispose(); o.material.dispose(); } });
+    t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat && !STREET.keep.has(o.material)) { o.material.map.dispose(); o.material.dispose(); } });
   }
   if (t.rkeys) hashRemove(roadHash, t.rkeys, t);
   unregisterEdges(t); t.lamps = null; t.heads = null; t.stops = null;
   if (t.bkeys) hashRemove(bldHash, t.bkeys, t);
   if (t.masked) setMask(t, 0);
-  t.data = null; t.canvas = null; t.mask = null; t.mc = null;
+  t.data = null; t.st = null; t.canvas = null; t.mask = null; t.mc = null;
 }
 async function requestTile(t) {
-  const pack = await getPack(Math.floor(t.tx / META.pack), Math.floor(t.ty / META.pack));
+  const px = Math.floor(t.tx / META.pack), py = Math.floor(t.ty / META.pack), [pack, st] = await Promise.all([getPack(px, py), STREET.pack(px, py)]);
   if (t.disposed) return;
-  t.pack = pack; t.state = 'parsed'; buildQueue.push(t);
+  t.pack = pack; t.st = st && st.get(t.key) || null; t.state = 'parsed'; buildQueue.push(t);
 }
 function updateTiles(force) {
   const ctx = Math.floor(bike.x / TS), cty = Math.floor(bike.y / TS), R = veh === 'plane' && bike.agl > 120 ? Math.max(settings.view, 3) : settings.view;
@@ -3881,7 +3890,9 @@ const matSLGlow = new THREE.MeshBasicMaterial({ map: SL_TEX, color: 0xffb860, tr
 matSLGlow.visible = false;
 const SL_GAP = { 1: 34, 2: 34, 3: 30, 4: 32, 5: 36, 6: 46 };
 function buildStreetLights(t, grp) {
-  const P = [];
+  const P = [], real = STREET.lampsOf(t), RL = new Map(), rk = (x, y) => Math.floor(x / 25) * 1000 + Math.floor(y / 25); // 실제 자리를 아는 가로등이 가까우면 간격으로 세우는 등은 뺀다
+  for (const l of real) { const k = rk(l.x, l.y); if (!RL.has(k)) RL.set(k, []); RL.get(k).push(l); }
+  const known = (x, y, d) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of RL.get(rk(x + i * 25, y + j * 25)) || []) if (Math.hypot(l.x - x, l.y - y) < d) return true; return false; };
   for (const r of t.data.roads) {
     const gap = SL_GAP[r.cls]; if (!gap || (r.fl & 2) || (r.fl & 8)) continue;
     const w = roadW(r);
@@ -3892,13 +3903,14 @@ function buildStreetLights(t, grp) {
       for (let d = gap - acc; d < L; d += gap) {
         const side = both ? (k & 1 ? 1 : -1) : 1; k++;
         const x = ax + ux * d - uy * side * (w / 2 + 0.7), y = ay + uy * d + ux * side * (w / 2 + 0.7);
-        if (x < 0 || y < 0 || x >= TS || y >= TS) continue;
+        if (x < 0 || y < 0 || x >= TS || y >= TS || (!(r.fl & 1) && real.length && known(x, y, Math.min(24, gap * 0.7)))) continue;
         const z = r.z ? r.z[i] + (r.z[i + 1] - r.z[i]) * d / L : H(t.tx * TS + x, t.ty * TS + y);
         P.push(x, y, z, Math.atan2(-side * uy, -side * ux), w); // 팔(-z)이 도로 쪽을 보게
       }
       acc = (acc + L) % gap;
     }
   }
+  for (const l of real) P.push(l.x, l.y, H(t.tx * TS + l.x, t.ty * TS + l.y), l.h + (l.left ? Math.PI : 0), 11);
   const N = P.length / 5; if (!N) return;
   const poles = new THREE.InstancedMesh(geoSLPole, matPole, N), heads = new THREE.InstancedMesh(geoSLHead, matSLHead, N), glows = new THREE.InstancedMesh(geoSLGlow, matSLGlow, N);
   const M = new THREE.Matrix4(), G = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), SG = new THREE.Vector3();
@@ -3913,6 +3925,7 @@ function buildStreetLights(t, grp) {
   for (const m of [poles, heads, glows]) { m.computeBoundingSphere(); grp.add(m); }
 }
 const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp, geoSLPole, geoSLHead, geoSLGlow]);
+STREET.init({ renderer, fetchBin, H: (x, y) => H(x, y), shared: SHARED_GEO, matHead: matSLHead }); // 가로수·전봇대·안전표지 …(web/street.js)
 function buildSignals(t, grp) {
   const sigNodes = detectSignals(t); t.heads = []; t.stops = []; t.sigN = sigNodes; // 노선 버스(BUS)도 이 신호를 지킨다
   if (!sigNodes.length) return;

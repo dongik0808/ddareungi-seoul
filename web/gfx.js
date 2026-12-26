@@ -334,16 +334,16 @@ function initTrees(scene) {
 }
 export function initParked(geo, mat) { if (!TR) return; const o = TR.car = new THREE.InstancedMesh(geo, mat, CMAX); o.count = 0; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.setColorAt(0, new THREE.Color(1, 1, 1)); SC.add(o); }
 export function setParked(key, list) { if (!TR) return; if (list) TR.cars.set(key, list); else TR.cars.delete(key); TR.dirty = true; } // list: [x, 높이, z, 방향, 색]
-export function setTrees(key, list) { if (!TR) return; if (list) TR.lists.set(key, list); else TR.lists.delete(key); TR.dirty = true; } // list: [x, y(높이), z, 줄기 높이, 수관 반지름, 원뿔?, 색 r,g,b] 월드 좌표
+export function setTrees(key, list) { if (!TR) return; if (list) TR.lists.set(key, list); else TR.lists.delete(key); TR.dirty = true; } // list: [x, y(높이), z, 줄기 높이, 수관 반지름, 원뿔?, 색 r,g,b, 수관 세로 비율(없으면 1)] 월드 좌표
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _g = new THREE.Color(0.85, 0.85, 0.85), UP = new THREE.Vector3(0, 1, 0);
 function updateTrees() {
   const cx = CAM.position.x, cz = CAM.position.z; if (!TR.dirty && Math.hypot(cx - TR.x, cz - TR.z) < 1.5) return; TR.x = cx; TR.z = cz; TR.dirty = false;
   let a = 0, b = 0, t = 0;
   for (const L of TR.lists.values()) { if (cx < L.x0 - NEAR || cx > L.x1 + NEAR || cz < L.z0 - NEAR || cz > L.z1 + NEAR) continue;
-    for (const e of L) { if (t >= NMAX) break; const d = Math.hypot(e[0] - cx, e[2] - cz); if (d >= NEAR) continue; const h = Math.abs(Math.sin(e[0] * 12.9 + e[2] * 78.2)) * 43758.5 % 1, cr = e[4];
+    for (const e of L) { if (t >= NMAX) break; const d = Math.hypot(e[0] - cx, e[2] - cz); if (d >= NEAR) continue; const h = Math.abs(Math.sin(e[0] * 12.9 + e[2] * 78.2)) * 43758.5 % 1, cr = e[4], sv = cr * (e[9] || 1);
       _q.setFromAxisAngle(UP, h * 6.283); _m.compose(_p.set(e[0], e[1] - 0.1, e[2]), _q, _s.set(cr * 0.62, e[3] + 0.35, cr * 0.62)); TR.trunk.setMatrixAt(t++, _m); _c.setRGB(e[6], e[7], e[8]).multiplyScalar(2.2).lerp(_g, 0.55);
-      if (e[5]) { _m.compose(_p.set(e[0], e[1] + e[3] + cr * 0.7, e[2]), _q, _s.set(cr * 0.95, cr * 1.25, cr * 0.95)); _c.multiplyScalar(0.62); TR.cone.setMatrixAt(b, _m); TR.cone.setColorAt(b++, _c); }
-      else { _m.compose(_p.set(e[0], e[1] + e[3] + cr * 0.72, e[2]), _q, _s.set(cr * 1.05, cr * (0.95 + h * 0.3), cr * 1.05)); TR.round.setMatrixAt(a, _m); TR.round.setColorAt(a++, _c); } } }
+      if (e[5]) { _m.compose(_p.set(e[0], e[1] + e[3] + sv * 0.7, e[2]), _q, _s.set(cr * 0.95, sv * 1.25, cr * 0.95)); _c.multiplyScalar(0.62); TR.cone.setMatrixAt(b, _m); TR.cone.setColorAt(b++, _c); }
+      else { _m.compose(_p.set(e[0], e[1] + e[3] + sv * 0.72, e[2]), _q, _s.set(cr * 1.05, sv * (0.95 + h * 0.3), cr * 1.05)); TR.round.setMatrixAt(a, _m); TR.round.setColorAt(a++, _c); } } }
   if (TR.car) { let n = 0; for (const L of TR.cars.values()) { if (cx < L.x0 - CAR_NEAR || cx > L.x1 + CAR_NEAR || cz < L.z0 - CAR_NEAR || cz > L.z1 + CAR_NEAR) continue;
     for (const e of L) if (n < CMAX && Math.hypot(e[0] - cx, e[2] - cz) < CAR_NEAR) { _m.compose(_p.set(e[0], e[1], e[2]), _q.setFromAxisAngle(UP, e[3]), _s.set(1, 1, 1)); TR.car.setMatrixAt(n, _m); TR.car.setColorAt(n++, e[4]); } }
     TR.car.count = n; TR.car.instanceMatrix.needsUpdate = TR.car.instanceColor.needsUpdate = true; }

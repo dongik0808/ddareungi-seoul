@@ -2,7 +2,7 @@
 // 상호·층·건물은 실제 자료, 벽에서의 자리·간판 모양·체인이 아닌 가게의 색은 근사. 로고는 비상업 전제(tools/shop_logos.txt). 플레이어 둘레 250m 칸만 만들고 멀어지면 지운다.
 // 한 칸 = 메시 하나(판 → 글자 순서라 멀면 drawRange 로 글자를 뺀다). 글자는 한 장짜리 글자판(R8, 42×42칸)에서 찍어 투명 처리 없이 판 색과 섞는다.
 import * as THREE from 'three';
-import * as GFX from './gfx.js?v=20261226a';
+import * as GFX from './gfx.js?v=20261226c';
 
 const mob = matchMedia('(pointer:coarse)').matches, R = mob ? 200 : 420, RT = mob ? 130 : 260, CH = 250, GRID = 42;
 export const S = { st: 0, h: null, cells: new Map(), chunks: new Map(), n: 0, ms: 0 };
