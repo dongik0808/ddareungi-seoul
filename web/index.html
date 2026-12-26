@@ -475,14 +475,14 @@ body.compact .keys-d { display: none; } body.compact .spot { padding: 7px 13px; 
     <div class="setrow"><div>부드러움<small>60은 발열·배터리를 아껴요</small></div><div class="seg" data-set="fps"><button data-v="60">60</button><button data-v="0">최대</button></div></div>
     <div class="setrow"><div>그림자</div><div class="seg" data-set="shadows"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="setrow"><div>현재 위치 실제로 보기<small>카카오맵에서 지도·로드뷰로 열어요</small></div><div class="row"><a class="btn" id="lkMap" target="_blank" rel="noopener">카카오맵</a><a class="btn" id="lkRv" target="_blank" rel="noopener">로드뷰</a></div></div>
-    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 가게 소상공인시장진흥공단 상가(상권)정보(2026-09), 로고·상표는 각 회사 소유 · 가로수·전봇대·안전표지·그늘막 서울특별시(열린데이터광장)·산림청·의정부시·광진구·경기데이터드림 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
+    <div class="setrow"><div>지도·데이터 출처<small>OpenStreetMap 기여자 · Overture Maps Foundation · 행정동 경계 통계청 SGIS · 지형 국토지리정보원·AWS Terrain Tiles · 실거래가 국토교통부 · 단지 정보 공동주택관리정보시스템 · 가게 소상공인시장진흥공단 상가(상권)정보(2026-09), 로고·상표는 각 회사 소유 · 가로수·전봇대·안전표지·신호등·횡단보도·그늘막 서울특별시(열린데이터광장)·산림청·의정부시·광진구·경기데이터드림 · 버스 노선·정류장 서울 열린데이터광장·경기데이터드림(BMS)·공공데이터포털(인천광역시·국토교통부)</small></div></div>
   </div>
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import * as GFX from './gfx.js?v=20261226c'; import * as SHOP from './shops.js?v=20261226c'; import * as STREET from './street.js?v=20261226a'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
+import * as GFX from './gfx.js?v=20261226c'; import * as SHOP from './shops.js?v=20261226c'; import * as STREET from './street.js?v=20261226a'; import * as SIGNAL from './signal.js?v=20261227a'; // 리마스터 그래픽(PC 기본, 모바일은 가볍게)
 
 const $ = (id) => document.getElementById(id);
 const FONT = '"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -2433,15 +2433,15 @@ function disposeTile(t) {
     t.group.traverse((o) => { if (o.geometry && ![geoTrunk, geoRound, geoCone, geoPost, geoPanel, geoRack].includes(o.geometry) && !SHARED_GEO.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.map && o.material !== matPaint && o.material !== HELI.mat && !STREET.keep.has(o.material)) { o.material.map.dispose(); o.material.dispose(); } });
   }
   if (t.rkeys) hashRemove(roadHash, t.rkeys, t);
-  unregisterEdges(t); t.lamps = null; t.heads = null; t.stops = null;
+  unregisterEdges(t); SIGNAL.dropStops(t); t.stops = null; t.sigUp = null;
   if (t.bkeys) hashRemove(bldHash, t.bkeys, t);
   if (t.masked) setMask(t, 0);
-  t.data = null; t.st = null; t.canvas = null; t.mask = null; t.mc = null;
+  t.data = null; t.st = null; t.sg = null; t.canvas = null; t.mask = null; t.mc = null;
 }
 async function requestTile(t) {
-  const px = Math.floor(t.tx / META.pack), py = Math.floor(t.ty / META.pack), [pack, st] = await Promise.all([getPack(px, py), STREET.pack(px, py)]);
+  const px = Math.floor(t.tx / META.pack), py = Math.floor(t.ty / META.pack), [pack, st, sg] = await Promise.all([getPack(px, py), STREET.pack(px, py), SIGNAL.pack(px, py)]);
   if (t.disposed) return;
-  t.pack = pack; t.st = st && st.get(t.key) || null; t.state = 'parsed'; buildQueue.push(t);
+  t.pack = pack; t.st = st && st.get(t.key) || null; t.sg = sg && sg.get(t.key) || null; t.state = 'parsed'; buildQueue.push(t);
 }
 function updateTiles(force) {
   const ctx = Math.floor(bike.x / TS), cty = Math.floor(bike.y / TS), R = veh === 'plane' && bike.agl > 120 ? Math.max(settings.view, 3) : settings.view;
@@ -3841,17 +3841,12 @@ const canArrive = (x) => x.end === 1 || !x.e.ow; // a car can drive INTO the nod
 const canLeave = (x) => x.end === 0 || !x.e.ow;
 
 // ---- signals
-const SIG_T = 36;
-function sigState(sig, grp, now) { // 0 green, 1 yellow, 2 red
-  const t = ((now / 1000 + sig.off) % SIG_T + SIG_T) % SIG_T;
-  if (grp === 0) return t < 15 ? 0 : t < 18 ? 1 : 2;
-  return t < 19 ? 2 : t < 32 ? 0 : t < 35 ? 1 : 2;
-}
+const sigState = SIGNAL.state; // 0 초록 1 노랑 2 빨강 3 좌회전 화살표(직진은 빨강)
 const sigGroup = (sig, e, end) => { const [dx, dy] = awayDir(e, end); return Math.abs(Math.cos(Math.atan2(dy, dx) - sig.axis)) > 0.7071 ? 0 : 1; };
 function detectSignals(t) {
   const cand = [];
   for (const k of t.nodeKeys) {
-    const n = nodes.get(k); if (!n || n.sig || Math.floor(n.x / TS) !== t.tx || Math.floor(n.y / TS) !== t.ty) continue; // owned by the containing tile
+    const n = nodes.get(k); if (!n || n.sig || Math.floor(n.x / TS) !== t.tx || Math.floor(n.y / TS) !== t.ty || SIGNAL.covered(t.sg, n.x - t.tx * TS, n.y - t.ty * TS)) continue; // owned by the containing tile · 서울은 실제 자료
     let major = 0, minor = 0, bad = false;
     for (const x of n.ends) { const e = x.e; if (!e.drive) continue; if (e.cls <= 2 || (e.r.fl & 11)) { bad = true; break; } if (e.cls <= 5) major++; if (e.cls <= 7) minor++; }
     if (!bad && (major >= 3 || (major >= 2 && minor >= 4))) cand.push(n);
@@ -3863,21 +3858,15 @@ function detectSignals(t) {
     if (!c) {
       let best = null; for (const x of n.ends) if (x.e.drive && (!best || x.e.cls < best.e.cls || (x.e.cls === best.e.cls && x.e.len > best.e.len))) best = x;
       const [dx, dy] = awayDir(best.e, best.end);
-      c = { x: n.x, y: n.y, axis: Math.atan2(dy, dx), off: hash01(Math.round(n.x), Math.round(n.y)) * SIG_T }; clusters.push(c);
+      c = { x: n.x, y: n.y, axis: Math.atan2(dy, dx), off: hash01(Math.round(n.x), Math.round(n.y)) * 36 }; clusters.push(c);
     }
     let hw = 0; for (const x of n.ends) if (x.e.drive) hw = Math.max(hw, x.e.w / 2);
     n.sig = { axis: c.axis, off: c.off, hw, stop: hw + 4.6 };
   }
   return cand;
 }
-// shared parts for signal heads and peds (never disposed with tiles)
-const geoPole = new THREE.CylinderGeometry(0.11, 0.13, 5.9, 6).translate(0, 2.95, 0);
-const geoArm = new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, -0.5);
-const geoHead = new THREE.BoxGeometry(0.32, 0.4, 1.36);
-const geoLamp = new THREE.CylinderGeometry(0.135, 0.135, 0.05, 12).rotateZ(Math.PI / 2);
 const matPole = new GFX.LMat({ color: 0x8c9196 }), matHead = new GFX.LMat({ color: 0x1d2024 });
 const matLamp = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const LAMP_ON = [new THREE.Color(0xff3b30), new THREE.Color(0xffc21a), new THREE.Color(0x22e27a)], LAMP_OFF = new THREE.Color(0x2a2d30);
 // 가로등: 큰길·이면도로 가장자리에 일정 간격. 낮엔 회색 등, 밤엔 등이 켜지고 바닥에 빛 웅덩이(가산 혼합 판, uNight 로 밝기)
 const geoSLPole = (() => { const G = { pos: [], nor: [], col: [], idx: [] }, W = [1, 1, 1]; boxInto(G, 0.16, 8, 0.16, 0, 4, 0, W); boxInto(G, 0.08, 0.08, 1.7, 0, 7.9, -0.85, W); return geoFrom(G); })();
 const geoSLHead = new THREE.BoxGeometry(0.34, 0.1, 0.6).translate(0, 7.83, -1.6);
@@ -3924,63 +3913,38 @@ function buildStreetLights(t, grp) {
   poles.castShadow = false; glows.renderOrder = 1; glows.frustumCulled = heads.frustumCulled = poles.frustumCulled = true;
   for (const m of [poles, heads, glows]) { m.computeBoundingSphere(); grp.add(m); }
 }
-const SHARED_GEO = new Set([geoPole, geoArm, geoHead, geoLamp, geoSLPole, geoSLHead, geoSLGlow]);
+const SHARED_GEO = new Set([geoSLPole, geoSLHead, geoSLGlow]);
+SIGNAL.init({ fetchBin, H: (x, y) => H(x, y), RLIFT, WHITE, shared: SHARED_GEO, matPole, matHead, matLamp }); // 신호등·횡단보도(web/signal.js)
 STREET.init({ renderer, fetchBin, H: (x, y) => H(x, y), shared: SHARED_GEO, matHead: matSLHead }); // 가로수·전봇대·안전표지 …(web/street.js)
 function buildSignals(t, grp) {
-  const sigNodes = detectSignals(t); t.heads = []; t.stops = []; t.sigN = sigNodes; // 노선 버스(BUS)도 이 신호를 지킨다
-  if (!sigNodes.length) return;
-  const ox = t.tx * TS, oy = t.ty * TS;
-  const CW = { pos: [], col: [], idx: [] };
-  const quad = (cx, cy, ux, uy, nx, ny, a0, a1, b0, b1, h) => { // rectangle in (along u, across n) coords, tile-local output
-    const base = CW.pos.length / 3;
-    for (const [a, b] of [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]) { const x = cx + ux * a + nx * b, y = cy + uy * a + ny * b; CW.pos.push(x - ox, h, -(y - oy)); CW.col.push(...WHITE); }
-    CW.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
-  };
-  for (const n of sigNodes) {
+  const nodes0 = detectSignals(t), ox = t.tx * TS, oy = t.ty * TS, poles = [], heads = [], peds = [], cw = []; t.stops = [];
+  for (const n of nodes0) { // 실제 자료가 없는 곳: 큰 교차로마다 규칙대로(횡단보도·정지선·가로형 신호등)
     const s = n.sig;
     for (const x of n.ends) {
-      const e = x.e; if (!e.drive || e.cls > 7 || e.len < s.stop + 1) continue;
-      const [ux, uy] = awayDir(e, x.end), nx = uy, ny = -ux; // n = right of the away direction
-      const hgt = (e.z ? NaN : H(n.x + ux * (s.hw + 2.5), n.y + uy * (s.hw + 2.5))) + RLIFT[e.cls] + 0.07; if (isNaN(hgt)) continue;
-      const a0 = s.hw + 1.0, half = e.w / 2 - 0.3;
-      for (let b = -half; b + 0.45 <= half + 0.01; b += 0.9) quad(n.x, n.y, ux, uy, nx, ny, a0, a0 + 3, b, b + 0.45, hgt);
-      if (canArrive(x)) {
-        t.stops.push({ x: n.x, y: n.y, ux, uy, ux2: nx, uy2: ny, w: e.w, z: hgt, line: a0 + 3.5, sig: s, grp: sigGroup(s, e, x.end), prev: null });
-        // arriving traffic travels -u; its lanes are on the -n side for two-way roads, the whole width when one-way
-        quad(n.x, n.y, ux, uy, nx, ny, a0 + 3.5, a0 + 3.85, -e.w / 2, e.ow ? e.w / 2 : 0, hgt);
-        // signal head: pole on the arriving traffic's right kerb just before the stop line, arm over the lanes
-        const px = n.x + ux * (a0 + 4.2) - nx * (e.w / 2 + 0.7), py = n.y + uy * (a0 + 4.2) - ny * (e.w / 2 + 0.7); // right kerb of arriving traffic (-n)
-        t.heads.push({ x: px, y: py, z: H(px, py), h: Math.atan2(-uy, -ux), arm: Math.min(e.ow ? e.w * 0.6 : e.w / 2, 6.5), sig: s, grp: sigGroup(s, e, x.end) });
-      }
+      const e = x.e; if (!e.drive || e.cls > 7 || e.len < s.stop + 1 || e.z) continue;
+      const [ux, uy] = awayDir(e, x.end), nx = uy, ny = -ux, g = sigGroup(s, e, x.end), a0 = s.hw + 1, d = Math.atan2(-uy, -ux); // n = right of the away direction
+      cw.push({ x: n.x + ux * (a0 + 1.5) - ox, y: n.y + uy * (a0 + 1.5) - oy, a: Math.atan2(uy, ux), hw: e.w / 2, cls: e.cls, z: null, k: 0 });
+      if (!canArrive(x)) continue;
+      const lx = n.x + ux * (a0 + 5), ly = n.y + uy * (a0 + 5); t.stops.push({ x: lx, y: ly, ux, uy, w: e.w, ow: e.ow, z: H(lx, ly) + RLIFT[e.cls] + 0.07, sig: s, grp: g, prev: null });
+      const px = n.x + ux * (a0 + 5.4) - nx * (e.w / 2 + 0.7), py = n.y + uy * (a0 + 5.4) - ny * (e.w / 2 + 0.7); // 오는 차의 오른쪽 보도 끝
+      poles.push({ x: px, y: py, tall: 1 }); heads.push({ x: px, y: py, arm: d + Math.PI / 2, len: Math.min(e.ow ? e.w * 0.6 : e.w / 2, 6.5), k: 2, n: 1, b: 0, d, sig: s, grp: g });
     }
   }
-  if (CW.idx.length) { const g = toGeo(CW); if (g) { const m = new THREE.Mesh(g, matMark); m.receiveShadow = true; grp.add(m); } }
-  if (!t.heads.length) return;
-  const N = t.heads.length, mk = (geo, mat, cnt) => { const m = new THREE.InstancedMesh(geo, mat, cnt); m.castShadow = geo !== geoLamp; grp.add(m); return m; };
-  const poles = mk(geoPole, matPole, N), arms = mk(geoArm, matPole, N), heads = mk(geoHead, matHead, N), lamps = mk(geoLamp, matLamp, N * 3);
-  const B = new THREE.Matrix4(), L = new THREE.Matrix4(), Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0);
-  t.heads.forEach((hd, i) => {
-    // local frame: +x = arriving travel direction, -z = left (over the road)
-    B.compose(new THREE.Vector3(hd.x - ox, hd.z, -(hd.y - oy)), q.setFromAxisAngle(yAxis, hd.h), new THREE.Vector3(1, 1, 1));
-    poles.setMatrixAt(i, B);
-    arms.setMatrixAt(i, Mx.multiplyMatrices(B, L.compose(new THREE.Vector3(0, 5.55, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1, hd.arm))));
-    heads.setMatrixAt(i, Mx.multiplyMatrices(B, L.makeTranslation(0, 5.55, -hd.arm)));
-    for (let k = 0; k < 3; k++) lamps.setMatrixAt(i * 3 + k, Mx.multiplyMatrices(B, L.makeTranslation(-0.17, 5.55, -hd.arm + (k - 1) * 0.42)));
-  });
-  for (let i = 0; i < N * 3; i++) lamps.setColorAt(i, LAMP_OFF);
-  t.lamps = lamps; t.lampState = new Int8Array(N).fill(-1);
-}
-function updateSignalLamps(now) {
-  for (const t of tiles.values()) {
-    if (!t.lamps) continue; let ch = false;
-    t.heads.forEach((hd, i) => {
-      const st = sigState(hd.sig, hd.grp, now); if (t.lampState[i] === st) return; t.lampState[i] = st; ch = true;
-      // horizontal Korean head, driver's view left→right: red, yellow, green
-      for (let k = 0; k < 3; k++) t.lamps.setColorAt(i * 3 + k, (k === 0 && st === 2) || (k === 1 && st === 1) || (k === 2 && st === 0) ? LAMP_ON[k] : LAMP_OFF);
-    });
-    if (ch) t.lamps.instanceColor.needsUpdate = true;
+  const S = t.sg;
+  if (S) { // 서울: T-GIS 실제 위치
+    for (const c of S.cw) cw.push(c);
+    for (const o of S.stop) { const x = ox + o.x, y = oy + o.y; t.stops.push({ x, y, ux: -Math.cos(o.d), uy: -Math.sin(o.d), w: o.hw * 2, ow: !!(o.f & 4), z: (o.z != null ? o.z : H(x, y)) + (RLIFT[o.cls] || 0.3) + 0.07, sig: SIGNAL.sigOf(o.id, o.f & 2), grp: o.f & 1, prev: null }); }
+    const P = S.pole.map(([x, y]) => ({ x: ox + x, y: oy + y, tall: 0 }));
+    for (const h of S.head) { const p = P[h.p]; if (h.k !== 5) p.tall = 1; heads.push({ x: p.x, y: p.y, arm: h.arm, len: h.len, k: h.k, n: h.n, b: h.b, d: h.d, sig: SIGNAL.sigOf(h.id, h.f & 2), grp: h.f & 1 }); }
+    for (const h of S.ped) { const p = P[h.p]; peds.push({ x: p.x, y: p.y, d: h.d, sig: SIGNAL.sigOf(h.id, h.f & 2), grp: h.f & 1 }); }
+    poles.push(...P);
+    if (S.ctl.length) for (const k of t.nodeKeys) { const n = nodes.get(k); if (!n || n.sig || n.ends.filter((x) => x.e.drive && x.e.cls <= 6).length < 3) continue; if (S.ctl.some((c) => Math.hypot(c[0] - n.x, c[1] - n.y) < c[2])) n.sig = { real: 1 }; } // 신호 교차로 안 갈림점: 양보 규칙을 안 쓴다
   }
+  const CW = { pos: [], col: [], idx: [] }; SIGNAL.paint(CW, cw, t.stops, ox, oy); SIGNAL.addStops(t);
+  if (CW.idx.length) { const g = toGeo(CW); if (g) { const m = new THREE.Mesh(g, matMark); m.receiveShadow = true; grp.add(m); } }
+  SIGNAL.build(t, grp, poles, heads, peds);
 }
+function updateSignalLamps(now) { for (const t of tiles.values()) if (t.sigUp && t.group && t.group.visible !== false) t.sigUp(now); }
 
 // ---- NPC cars and buses
 function boxInto(G, w, h, d, x, y, z, c, taper = 0) {
@@ -4172,12 +4136,7 @@ function updateCars(dt, now) {
     }
     for (const o of BUS.agents) { const dx = o.x - c.x, dy = o.y - c.y, a = dx * cx + dy * cy; if (a > 0 && a < 40 && Math.abs(-dx * cy + dy * cx) < 2.2 && Math.cos(o.h - c.h) > 0) gap = Math.min(gap, a - (o.len + c.len) / 2); }
     if (fwdOK) { const dx = bike.x - c.x, dy = bike.y - c.y, a = dx * cx + dy * cy; if (a > 0 && a < 30 && Math.abs(-dx * cy + dy * cx) < 2.4) gap = Math.min(gap, a - c.len / 2 - 2); }
-    // red light at the node we are driving into
-    const node = c.dir > 0 ? c.e.b : c.e.a, rem = c.e.len - c.s;
-    if (node && node.sig && rem < 70) {
-      const st = sigState(node.sig, sigGroup(node.sig, c.e, c.dir > 0 ? 1 : 0), now), toStop = rem - node.sig.stop - c.len / 2;
-      if (st === 2 || (st === 1 && toStop > c.v * 1.2)) { if (toStop > -1.5) gap = Math.min(gap, toStop); }
-    }
+    const node = c.dir > 0 ? c.e.b : c.e.a, rem = c.e.len - c.s; gap = Math.min(gap, SIGNAL.gapTo(c.x, c.y, c.z, c.h, c.len, c.v, now)); // 적신호 정지선
     // unsignalised junction: give way to the bigger road, else to whoever is closer / already inside
     if (node && !node.sig && rem < 24) {
       let nd = 0, hw = 0; for (const x of node.ends) if (x.e.drive) { nd++; hw = Math.max(hw, x.e.w / 2); }
@@ -4287,7 +4246,7 @@ const BUS_COL = { trunk: '#3d5bab', branch: '#5bb025', wide: '#e60012', circ: '#
   seat: '#dfe3e8', gg: '#dfe3e8', other: '#dfe3e8', tour: '#dfe3e8', airport: '#dfe3e8' }; // 경기 일반·좌석·공항 도색은 사진 확인 전이라 흰색
 const BUS_TNAME = { trunk: '간선', branch: '지선', wide: '광역', circ: '순환', night: '심야', town: '마을', express: '급행간선', seat: '좌석', gg: '일반', other: '기타', tour: '관광', airport: '공항' };
 const BUS_V = { trunk: 4.7, branch: 4.4, wide: 7.5, circ: 4.0, night: 6.5, town: 4.0, express: 6.0, seat: 5.5, gg: 5.0, other: 5.0, tour: 4.0, airport: 8.0 }; // 정차 포함 평균 속도 추정(m/s)
-const BUS = { st: 0, agents: [], cells: new Map(), off: store.get('busOff', 0), ride: null, near: null, want: null, stopGrp: null, stopC: null, lastT: 0, sigT: 0, sigs: [] };
+const BUS = { st: 0, agents: [], cells: new Map(), off: store.get('busOff', 0), ride: null, near: null, want: null, stopGrp: null, stopC: null, lastT: 0, sigs: [] };
 const busCol = (r) => BUS_COL[r.type] || '#dfe3e8';
 function busSec() { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000 + BUS.off; }
 function loadBus() {
@@ -4385,12 +4344,6 @@ function busEta(R, k, t) {
   }
   return best;
 }
-// 정류장 근처 신호 교차로(교통 그래프 노드) — 1초마다 모은다
-function busSignals() {
-  const cx = Math.floor(bike.x / TS), cy = Math.floor(bike.y / TS), out = [];
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const t = tiles.get((cx + dx) + '_' + (cy + dy)); if (t && t.state === 'ready' && t.sigN) for (const n of t.sigN) out.push(n); }
-  BUS.sigs = out;
-}
 function busSpawn(t) {
   const lvl = settings.traffic | 0, cap = settings.bus === 0 ? 0 : [0, 22, 40][lvl] * (matchMedia('(pointer:coarse)').matches ? 0.6 : 1);
   if (BUS.agents.length >= cap) return;
@@ -4448,11 +4401,7 @@ function busStep(a, dt, now) {
   for (const o of BUS.agents) if (o !== a) gap = Math.min(gap, busGap(a, o));
   if (!ride && veh !== 'plane') { const dx = bike.x - a.x, dy = bike.y - a.y, c = Math.cos(a.h), s = Math.sin(a.h), f = dx * c + dy * s; if (f > 0 && f < 30 && Math.abs(-dx * s + dy * c) < 2.4) gap = Math.min(gap, f - a.len / 2 - 2); }
   // 적신호
-  for (const n of BUS.sigs) {
-    const dx = n.x - a.x, dy = n.y - a.y, c = Math.cos(a.h), s = Math.sin(a.h), f = dx * c + dy * s; if (f < 2 || f > 70 || Math.abs(-dx * s + dy * c) > (a.hw || 4) + 6) continue;
-    const grp = Math.abs(Math.cos(a.h - n.sig.axis)) > 0.7071 ? 0 : 1, st = sigState(n.sig, grp, now), d = f - n.sig.stop - a.len / 2;
-    if (st === 2 || (st === 1 && d > a.v * 1.2)) if (d > -1.5) gap = Math.min(gap, d);
-  }
+  gap = Math.min(gap, SIGNAL.gapTo(a.x, a.y, a.z, a.h, a.len, a.v, now));
   // 정차: 마지막 정류장(종점)과 하차 벨·탈 사람이 있는 곳 + 그 밖엔 정류장마다(서울 버스는 대부분 서고 간다)
   if (a.dwell > 0) { a.dwell -= dt; a.v = 0; if (a.dwell <= 0) { a.dwell = 0; a.nextK++; } }
   else {
@@ -4492,7 +4441,6 @@ function updateBus(dt) {
   if (!BUS.st && started && DEM) loadBus();
   if (BUS.st !== 2) return;
   const t = busSec(), now = performance.now();
-  if (now - BUS.sigT > 1000) { BUS.sigT = now; busSignals(); }
   if (now - BUS.lastT > 700) { busSpawn(t); BUS.lastT = now; }
   if (!openOv) for (const a of BUS.agents) busStep(a, dt * (BUS.ride ? 1 : 1), now);
   for (const a of BUS.agents) if (a.dead) busDrop(a);
@@ -5933,9 +5881,9 @@ function checkViolations() {
     const t = tiles.get((cx + ix) + '_' + (cy + iy)); if (!t || !t.stops) continue;
     for (const s of t.stops) {
       const rx = bike.x - s.x, ry = bike.y - s.y; if (Math.abs(rx) > 45 || Math.abs(ry) > 45) { s.prev = null; continue; }
-      const along = rx * s.ux + ry * s.uy, lat = rx * s.ux2 + ry * s.uy2;
+      const along = rx * s.ux + ry * s.uy, lat = rx * s.uy - ry * s.ux;
       const inLane = Math.abs(lat) < s.w / 2 + 0.8 && Math.abs(bike.z - s.z) < 3 && hx * s.ux + hy * s.uy < -0.6;
-      if (inLane && s.prev != null && s.prev > s.line && along <= s.line) {
+      if (inLane && s.prev != null && s.prev > 0 && along <= 0) {
         const st = sigState(s.sig, s.grp, now);
         if (st === 2) {
           stats.viol = (stats.viol || 0) + 1; store.set('stats', stats);
@@ -7307,7 +7255,7 @@ async function boot(hotData) {
 }
 syncVehUI();
 DODGE.run = dodgeLabels;
-window.__ddr = { SHOP, DODGE, activeLabels, TILE_MS, PIX, renderer, scene, SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
+window.__ddr = { SIGNAL, SHOP, DODGE, activeLabels, TILE_MS, PIX, renderer, scene, SUB, subEnter, subExit, subPlan, subTripStart, subNext, subNextTrip, subTrainAt, subT, subGoExit, subGoBoard, subSkip, BUS, busUse, busSkipNext, busSkipWait, busGoRoute, busSec, busEta, busDeps, bike, tiles, LANDMARKS, MONO, HBUS, RACE, findRoute, loadRouteGraph, setRouteDest, setNavStart, startAuto, NAV, AUTO, inp, TRAF, nodes, stats, sigState, findWater, ACH, achIndex, achVisit, get admin() { return curAdmin; }, get veh() { return veh; }, roadAt, H, teleport, setVehicle, bridgeAt, currentBridge, get RT() { return RT; }, get labels() { return activeLabels; }, get RG() { return RG; }, bldAt, maskAt, get camMode() { return camMode; }, get imj() { return imj; }, openImj, rtAt, camera, setCam: (m) => { camMode = m; snapCam = true; } };
 window.claude?.hot?.snapshot?.(() => ({ pos: { x: bike.x, y: bike.y, h: bike.h } }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 </script>
